@@ -55,12 +55,12 @@ import {
   type RefObject,
 } from 'react';
 import { ChevronLeft, ChevronRight, CopyPlus, Download, FolderOpen, Minus, Plus, Redo2, Trash2, Undo2, X } from 'lucide-react';
-import { describeEvent, STEPS_PER_BAR, type PerformanceEvent, type PerformanceRecording } from '../lib/recording';
+import { describeEvent, STEPS_PER_BAR, type InitialState, type PerformanceEvent, type PerformanceRecording } from '../lib/recording';
 import { SCENE_SLOTS } from '../lib/contract';
 import { FILL_LENGTHS, FILL_LENGTH_LABEL, FILL_STYLES, FILL_STYLE_LABEL } from '../lib/fills';
 import { Segmented } from './controls';
 import type { TakeSource } from './EventsDrawer';
-import { SNAP_STEPS, snapAt, spanOf, type Arrangement, type ArrangementEvent, type Result as EditResult, type Snap, type UpdateProps } from '../lib/arrangement';
+import { MAX_BARS, SNAP_STEPS, snapAt, spanOf, type Arrangement, type ArrangementEvent, type Result as EditResult, type Snap, type UpdateProps } from '../lib/arrangement';
 import type { Instrument } from '../lib/instrument';
 
 /** `inst.arrangement` (Night 12, lib/arrangement): the working arrangement and its edits. */
@@ -415,6 +415,10 @@ export function ArrangementDrawer({
   );
   const selected = marks.find((m) => m.key === chosen) ?? null;
   const tabStop = selected ?? marks[0] ?? null;
+  // Selected with it (Shift or Ctrl/⌘ click, a conflict): edited together by nudge and Delete.
+  const selection = useMemo(() => new Set(editing ? (editor?.selection ?? []) : []), [editing, editor?.selection]);
+  const many = selection.size > 1;
+  const pointerMod = useRef(false);
 
   // The status line: a refusal's reason, the conversion's notes (once), what was done.
   const [status, setStatus] = useState<Status>(null);
@@ -522,7 +526,9 @@ export function ArrangementDrawer({
     setInlineRefusal(null);
     setStatus(opts.done ? { text: opts.done, tone: 'done' } : null);
     const next = r && typeof r === 'object' && r.ok && r.id ? r.id : opts.select;
-    if (next !== undefined) select(next, true);
+    // The edit chose the selection (a group nudge keeps the group): focus only.
+    if (next && editing && editor && editor.selected === next) focusKey.current = next;
+    else if (next !== undefined) select(next, true);
     return true;
   };
 
@@ -533,9 +539,19 @@ export function ArrangementDrawer({
     return (marks[i + 1] ?? marks[i - 1])?.key ?? null;
   };
   const doRemove = (key: string) => {
+    if (many && selection.has(key)) {
+      const n = selection.size;
+      act(editor!.removeSelection(), { done: `Deleted ${n} events` });
+      return;
+    }
     const next = neighbor(key);
     act(editor!.remove(key), { select: next, done: 'Deleted' });
   };
+  /** Nudge the selection when the event is part of a group, else the event. */
+  const doNudge = (key: string, dir: -1 | 1, by?: Snap, inline = false) =>
+    many && selection.has(key)
+      ? act(editor!.nudgeSelection(dir, by), { inline })
+      : act(editor!.nudge(key, dir, by), { inline, select: key });
 
   // ---- Keys: on a marker, and anywhere in the drawer while editing. ----
   const onMarkerKey = (event: KeyboardEvent<HTMLButtonElement>, m: Mark) => {
@@ -548,7 +564,7 @@ export function ArrangementDrawer({
     if (editing && m.w && editor) {
       if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !event.altKey && !isMod(event)) {
         event.preventDefault();
-        act(editor.nudge(m.key, event.key === 'ArrowLeft' ? -1 : 1, event.shiftKey ? 'bar' : undefined), { select: m.key });
+        doNudge(m.key, event.key === 'ArrowLeft' ? -1 : 1, event.shiftKey ? 'bar' : undefined);
         return;
       }
       if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -601,7 +617,8 @@ export function ArrangementDrawer({
   const drag = useRef<{ key: string; e: ArrangementEvent; x0: number; at0: number; at: number; moved: boolean; pointer: number } | null>(null);
   const [ghost, setGhost] = useState<{ key: string; at: number; back: boolean } | null>(null);
   const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>, m: Mark) => {
-    if (!editing || !m.w || event.button !== 0) return;
+    pointerMod.current = event.shiftKey || isMod(event);
+    if (!editing || !m.w || event.button !== 0 || pointerMod.current) return;
     drag.current = { key: m.key, e: m.w, x0: event.clientX, at0: m.start, at: m.start, moved: false, pointer: event.pointerId };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
@@ -836,8 +853,9 @@ export function ArrangementDrawer({
                 onClick={() => (sel ? act(editor.duplicate(sel.id), { done: 'Duplicated' }) : setStatus({ text: 'Select an event to duplicate', tone: 'refused' }))}>
                 <CopyPlus aria-hidden="true" size={14} strokeWidth={2.25} />
               </button>
-              <button type="button" className="arrangement-icon tap" aria-label="Delete" title="Delete (Delete or Backspace)"
+              <button type="button" className="arrangement-icon tap" aria-label={many ? `Delete ${selection.size} events` : 'Delete'}
                 aria-disabled={!sel || undefined}
+                title={many ? `Delete the ${selection.size} selected events (Delete or Backspace)` : 'Delete (Delete or Backspace)'}
                 onClick={() => (sel ? doRemove(sel.id) : setStatus({ text: 'Select an event to delete', tone: 'refused' }))}>
                 <Trash2 aria-hidden="true" size={14} strokeWidth={2.25} />
               </button>
@@ -917,10 +935,11 @@ export function ArrangementDrawer({
           {helpOpen ? (
             <div id={helpId} className="arrangement-help" role="note" aria-label="Keyboard shortcuts">
               <dl>
-                <div><dt>← →</dt><dd>Nudge by the snap</dd></div>
+                <div><dt>← →</dt><dd>Nudge by the snap (the selection together)</dd></div>
                 <div><dt>Shift ← →</dt><dd>Nudge a bar</dd></div>
                 <div><dt>Alt ← →, Home, End</dt><dd>Next, previous, first, last event</dd></div>
-                <div><dt>Delete</dt><dd>Delete</dd></div>
+                <div><dt>Shift or Ctrl/⌘ click</dt><dd>Add to, or take from, the selection</dd></div>
+                <div><dt>Delete</dt><dd>Delete (every selected event)</dd></div>
                 <div><dt>Ctrl/⌘ D</dt><dd>Duplicate</dd></div>
                 <div><dt>Ctrl/⌘ Z</dt><dd>Undo</dd></div>
                 <div><dt>Ctrl/⌘ Shift Z, Ctrl Y</dt><dd>Redo</dd></div>
@@ -988,19 +1007,26 @@ export function ArrangementDrawer({
                             data-flag={m.flag || undefined}
                             data-conflict={m.conflict || undefined}
                             aria-current={isSel || undefined}
+                            data-selected={(!isSel && selection.has(m.key)) || undefined}
                             aria-controls={inspectorId}
                             aria-describedby={m.conflict ? statusId : undefined}
                             tabIndex={tabStop === m ? 0 : -1}
-                            aria-label={m.conflict ? `${m.name}, in conflict` : m.name}
+                            aria-label={`${m.name}${m.conflict ? ', in conflict' : ''}${!isSel && selection.has(m.key) ? ', also selected' : ''}`}
                             title={m.name}
-                            onClick={() => {
+                            onClick={(event) => {
+                              pointerMod.current = false;
                               if (suppressClick.current) {
                                 suppressClick.current = false;
                                 return;
                               }
-                              select(m.key);
+                              if (editing && editor && (event.shiftKey || isMod(event))) editor.toggleSelect(m.key);
+                              else select(m.key);
                             }}
-                            onFocus={() => setChosen(m.key)}
+                            onFocus={() => {
+                              // A Shift or Ctrl/⌘ click adds to the selection: its focus must not replace it.
+                              if (pointerMod.current || selection.has(m.key)) return;
+                              setChosen(m.key);
+                            }}
                             onKeyDown={(event) => onMarkerKey(event, m)}
                             onPointerDown={(event) => onPointerDown(event, m)}
                             onPointerMove={onPointerMove}
@@ -1044,7 +1070,10 @@ export function ArrangementDrawer({
               title={`Select the ${c.ids.length === 1 ? 'event' : `${c.ids.length} events`} in it`}
               onClick={() => {
                 const first = c.ids[0];
-                if (first) select(first, true);
+                if (first && editor) {
+                  editor.selectMany(c.ids);
+                  focusKey.current = first;
+                }
                 setStatus({ text: c.message, tone: 'refused' });
               }}
             >
@@ -1062,11 +1091,12 @@ export function ArrangementDrawer({
           editor={editor}
           sceneName={sceneName}
           refusal={inlineRefusal}
+          also={many ? selection.size - 1 : 0}
           act={(r) => act(r, { inline: true })}
-          onNudge={(dir) => selected?.w && act(editor.nudge(selected.key, dir), { inline: true, select: selected.key })}
+          onNudge={(dir) => selected?.w && doNudge(selected.key, dir, undefined, true)}
         />
       ) : (
-        <Inspector id={inspectorId} placed={selected?.t ?? null} />
+        <Inspector id={inspectorId} placed={selected?.t ?? null} initial={take?.initial ?? null} sceneName={sceneName} />
       )}
     </section>
   );
@@ -1077,11 +1107,12 @@ function laneLabelPx(scroller: HTMLElement): number {
 }
 
 /** What the selected event was, where, and how it went: a labeled region, not a live one. */
-function Inspector({ id, placed }: { id: string; placed: Placed | null }) {
+function Inspector({ id, placed, initial, sceneName }: { id: string; placed: Placed | null; initial: InitialState | null; sceneName: (slot: string) => string }) {
   if (!placed) {
     return (
       <section id={id} className="arrangement-inspector" aria-label="Selected event">
         <p className="arrangement-inspector-hint">Select an event to inspect it. Left and Right step through them.</p>
+        {initial ? <InitialFacts initial={initial} sceneName={sceneName} /> : null}
       </section>
     );
   }
@@ -1124,6 +1155,38 @@ function Inspector({ id, placed }: { id: string; placed: Placed | null }) {
   );
 }
 
+/** What the take started from (`initial`, take v2): shown when nothing is selected. */
+function InitialFacts({ initial, sceneName }: { initial: InitialState; sceneName: (slot: string) => string }) {
+  const scene = initial.scene.slot ? `${sceneName(initial.scene.slot)}${initial.scene.modified ? ', changed' : ''}` : 'None';
+  const style = initial.fill.style in FILL_STYLE_LABEL ? FILL_STYLE_LABEL[initial.fill.style as keyof typeof FILL_STYLE_LABEL] : cap(initial.fill.style);
+  return (
+    <dl className="arrangement-facts arrangement-initial" aria-label="At Record">
+      <div>
+        <dt>At Record</dt>
+        <dd>{initial.bpm} BPM{initial.swing ? ` · swing ${Math.round(initial.swing * 100)}%` : ''}</dd>
+      </div>
+      <div>
+        <dt>Scene</dt>
+        <dd>{scene}</dd>
+      </div>
+      <div>
+        <dt>Fill</dt>
+        <dd>{style} · {FILL_LENGTH_LABEL[initial.fill.length] ?? initial.fill.length}</dd>
+      </div>
+      <div>
+        <dt>Repeat</dt>
+        <dd>1/{initial.repeatDivision}</dd>
+      </div>
+      <div>
+        <dt>Loop</dt>
+        <dd>{initial.loopBars ? `${initial.loopBars} bar${initial.loopBars === 1 ? '' : 's'}` : 'Off'}</dd>
+      </div>
+    </dl>
+  );
+}
+
+const cap = (t: string) => (t ? t[0]!.toUpperCase() + t.slice(1) : t);
+
 const REPEAT_LENGTHS = [
   { value: 2, label: '2 steps' },
   { value: 4, label: '1 beat' },
@@ -1139,6 +1202,7 @@ function EditInspector({
   editor,
   sceneName,
   refusal,
+  also,
   act,
   onNudge,
 }: {
@@ -1147,6 +1211,8 @@ function EditInspector({
   editor: ArrangementApi;
   sceneName: (slot: string) => string;
   refusal: string | null;
+  /** How many more are selected with it. */
+  also: number;
   act: (r: EditResult) => void;
   onNudge: (dir: -1 | 1) => void;
 }) {
@@ -1155,6 +1221,8 @@ function EditInspector({
     return (
       <section id={id} className="arrangement-inspector" aria-label="Selected event">
         <p className="arrangement-inspector-hint">Select an event to edit it: drag it, or use the arrows. Insert adds at bar 1, or after the selection.</p>
+        {editor.working ? <LengthField editor={editor} act={act} /> : null}
+        {refusal ? <p className="arrangement-refusal">{refusal}</p> : null}
       </section>
     );
   }
@@ -1166,6 +1234,7 @@ function EditInspector({
       <p className="arrangement-inspector-title">
         <span className="arrangement-inspector-kind">{W_KIND[e.kind]}</span>
         <span className="arrangement-inspector-label">{mark.text}</span>
+        {also ? <span className="arrangement-inspector-also">and {also} more selected</span> : null}
       </p>
       <div className="arrangement-field arrangement-at">
         <span className="control-label">At</span>
@@ -1241,6 +1310,58 @@ function EditInspector({
       ) : null}
       {refusal ? <p className="arrangement-refusal">{refusal}</p> : null}
     </section>
+  );
+}
+
+/** The arrangement's length in bars: a phrase (4 bars) at a time, or typed; never shorter than its events. */
+function LengthField({ editor, act }: { editor: ArrangementApi; act: (r: EditResult) => void }) {
+  const bars = editor.working?.lengthBars ?? 0;
+  const [text, setText] = useState(String(bars));
+  useEffect(() => setText(String(bars)), [bars]);
+  const commit = () => {
+    const n = Number(text);
+    if (n === bars) return;
+    act(editor.setLength(Number.isFinite(n) ? Math.round(n) : NaN));
+    setText(String(editor.working?.lengthBars ?? bars));
+  };
+  const by = (d: number) => act(editor.setLength(Math.min(MAX_BARS, Math.max(editor.minLength, bars + d))));
+  const inputId = useId();
+  return (
+    <div className="arrangement-field arrangement-length">
+      <label className="control-label" htmlFor={inputId}>Length</label>
+      <button type="button" className="arrangement-length-step tap" aria-label="Four bars shorter" title={`Four bars shorter (not under ${editor.minLength})`}
+        aria-disabled={bars <= editor.minLength || undefined} onClick={() => by(-4)}>
+        <Minus aria-hidden="true" size={12} strokeWidth={2.5} />
+      </button>
+      <input
+        className="arrangement-length-input"
+        type="number"
+        inputMode="numeric"
+        min={editor.minLength}
+        max={MAX_BARS}
+        step={1}
+        id={inputId}
+        aria-describedby={`${inputId}-unit`}
+        value={text}
+        onChange={(ev) => setText(ev.target.value)}
+        onBlur={commit}
+        onKeyDown={(ev) => {
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            commit();
+          } else if (ev.key === 'Escape' && text !== String(bars)) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            setText(String(bars));
+          }
+        }}
+      />
+      <span id={`${inputId}-unit`} className="value-unit">bars</span>
+      <button type="button" className="arrangement-length-step tap" aria-label="Four bars longer" title="Four bars longer"
+        aria-disabled={bars >= MAX_BARS || undefined} onClick={() => by(4)}>
+        <Plus aria-hidden="true" size={12} strokeWidth={2.5} />
+      </button>
+    </div>
   );
 }
 

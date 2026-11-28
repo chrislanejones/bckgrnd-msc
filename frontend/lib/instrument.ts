@@ -2009,6 +2009,10 @@ export function useInstrument() {
     canRedo: a.canRedo,
     snap: a.snap,
     selected: a.selected,
+    /** Every selected event, `selected` first. */
+    selection: a.selection,
+    /** The fewest bars that hold every event and landing. */
+    minLength: a.minLength(),
   });
   const [arrangementView, setArrangementView] = useState(() => arrangementOf(arranger));
   useEffect(() => arranger.subscribe(() => setArrangementView(arrangementOf(arranger))), [arranger]);
@@ -2036,6 +2040,11 @@ export function useInstrument() {
       writeChoice(SNAP_PREF, arranger.snap);
     },
     select: (id: string | null) => arranger.select(id),
+    selectMany: (ids: readonly string[]) => arranger.selectMany(ids),
+    toggleSelect: (id: string) => arranger.toggleSelect(id),
+    nudgeSelection: (dir: -1 | 1, by?: Snap) => arranger.nudgeSelection(dir, by),
+    removeSelection: () => arranger.removeSelection(),
+    setLength: (bars: number) => arranger.setLength(bars),
     move: (id: string, at: number) => arranger.move(id, at),
     nudge: (id: string, dir: -1 | 1, by?: Snap) => arranger.nudge(id, dir, by),
     remove: (id: string) => arranger.remove(id),
