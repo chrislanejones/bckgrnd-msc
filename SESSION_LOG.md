@@ -610,3 +610,51 @@ Branch `night12/run`, worktree `~/ai-repo/bckgrnd-night12`, from `night11/run` a
 | verify:desktop | **11 of 11** stages, **1,658** ok checks (`3d3cf21`) |
 | Wasm | 251,517 B, unchanged |
 | Render parity | No engine change; bypass unchanged from Night 11 |
+
+# Night 12 parking lot pass (11-28-2026, morning)
+
+Branch `night12/parking` from `night12/run` (`4cec3e2`, PR #15). Chris: "go ahead and push
+and do parking lot". `night12/run` was already pushed to both remotes; this pass works the
+Night 12 and 11B parking lot items that need no decision from Chris.
+
+## Work
+
+| Item | Commit | Result |
+|---|---|---|
+| **Arrangement length** | `5e962e9`, `4b95e29` | `setLength`, refused under `minLength()`; Length field (- and + by 4 bars, or typed) with nothing selected |
+| **Multi-select** | `5e962e9`, `4b95e29` | Selection is a list; Shift or Ctrl/⌘ click; a conflict selects all its events; Delete and arrows act on all |
+| **Take inspector shows `initial`** | `4b95e29` | "At Record": tempo, swing, scene, fill, repeat, loop |
+| **Stalled audio thread** | `29bd71f` | "Audio has stalled" alert after 1.5 s with no telemetry while playing; clears itself |
+| Check fixes | `a048d75` | Three timing and order mistakes in the new UI checks, not app bugs |
+| Model checks | `5e962e9` | **90** checks (was 68), **29** mutants (was 22), all caught |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Group nudge uses the coarsest grid among the selection | Every event stays on its own grid; no event drifts off it |
+| A stall is said, not acted on | A stall can clear itself; stopping the transport would be a guess |
+| Drag still moves one event | A group drag needs a ghost per event; parked |
+| No chris-voice pass on ARRANGEMENT.md | A developer contract, like PERFORMANCE_EVENTS.md |
+| No ADR | No file format, dependency or boundary changed; `lengthBars` was already in v1 |
+| No MCP resync | No engine or shared contract file changed |
+
+## Skipped or not claimed
+
+| Item | Why |
+|---|---|
+| MCP resync for `arrangement.json` | Waits on PR #15 merging |
+| `58b725d wip(ui):` | Rewriting history under a merge; left |
+| Listening, installed native app | Chris's steps |
+
+## Final gates
+
+| Gate | Result |
+|---|---|
+| cargo fmt, clippy -D warnings | Pass (`29bd71f`) |
+| cargo test --release | **370 pass**, 0 fail (`29bd71f`; no Rust changed) |
+| PHPUnit | **OK** (`29bd71f`) |
+| typecheck, lint | Pass; lint has the same 5 warnings as `night12/run` |
+| build:netlify, verify:web | Pass (`a048d75`) |
+| verify:desktop | **12 of 12** stages, **1,709** ok checks (`a048d75`, was 1,658) |
+| Wasm | 251,517 B, unchanged |
