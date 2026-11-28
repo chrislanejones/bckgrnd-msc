@@ -17,10 +17,11 @@
  * | Name | What it is |
  * |---|---|
  * | `inst.arrangement.working` | The `Arrangement`, or null. Read only: a new object after every change |
- * | `.dirty`, `.conflicts`, `.notes`, `.canUndo`, `.canRedo`, `.snap`, `.selected` | Reactive state |
- * | `.setSnap(s)`, `.select(id)` | The snap preference (`bckgrnd-msc:arrangement-snap`), the selection |
+ * | `.dirty`, `.conflicts`, `.notes`, `.canUndo`, `.canRedo`, `.snap`, `.selected`, `.selection` | Reactive state |
+ * | `.setSnap(s)`, `.select(id)`, `.selectMany(ids)`, `.toggleSelect(id)` | The snap preference (`bckgrnd-msc:arrangement-snap`), the selection |
  * | `.fromTake()`, `.startEmpty()`, `.open(text, filename?)`, `.close()` | Make, open or close one |
  * | `.move(id, at)`, `.nudge(id, dir, by?)`, `.remove(id)`, `.duplicate(id)`, `.insert(kind, at, props?)`, `.update(id, props)` | Edits: `Result` |
+ * | `.nudgeSelection(dir, by?)`, `.removeSelection()`, `.setLength(bars)`, `.minLength()` | Edits on the whole selection, and the length |
  * | `.undo()`, `.redo()` | History, 200 steps, selection included |
  * | `.save()`, `.exportArrangement()` | Download, or `{ filename, json }` |
  *
@@ -556,7 +557,10 @@ export function openArrangementText(text: string, opts: { now?: Date } = {}): Op
 
 // ---- The editor -----------------------------------------------------------------------
 
-type Entry = { doc: Arrangement; selected: string | null };
+const NONE: readonly string[] = Object.freeze([]);
+
+/** `selection[0]` is the selected event (the one the inspector shows); the rest are selected with it. */
+type Entry = { doc: Arrangement; selection: readonly string[] };
 
 export type InsertProps = {
   scene: Partial<Pick<SceneEvent, 'slot' | 'crash'>>;
@@ -601,8 +605,14 @@ export class ArrangementEditor {
     return this.entry?.doc ?? null;
   }
 
+  /** The selected event: the first of the selection, the one the inspector shows. */
   get selected(): string | null {
-    return this.entry?.selected ?? null;
+    return this.entry?.selection[0] ?? null;
+  }
+
+  /** Every selected event, the selected one first. */
+  get selection(): readonly string[] {
+    return this.entry?.selection ?? NONE;
   }
 
   get conflicts(): Conflict[] {
@@ -631,7 +641,7 @@ export class ArrangementEditor {
 
   /** Start from a document: history cleared, not dirty. */
   load(doc: Arrangement, notes: string[] = []): void {
-    this.entry = { doc, selected: null };
+    this.entry = { doc, selection: NONE };
     this.past = [];
     this.future = [];
     this.saved = doc;
@@ -662,7 +672,23 @@ export class ArrangementEditor {
   /** Select an event (or nothing). Not an undo step. */
   select(id: string | null): void {
     if (!this.entry || (id !== null && !this.find(id))) return;
-    this.entry = { ...this.entry, selected: id };
+    this.entry = { ...this.entry, selection: id === null ? NONE : [id] };
+    this.emit();
+  }
+
+  /** Select several events, the first the selected one (a conflict's events). Unknown ids are left out. */
+  selectMany(ids: readonly string[]): void {
+    if (!this.entry) return;
+    const known = [...new Set(ids)].filter((id) => this.find(id));
+    this.entry = { ...this.entry, selection: known };
+    this.emit();
+  }
+
+  /** Add an event to the selection (it becomes the selected one), or take it out. */
+  toggleSelect(id: string): void {
+    if (!this.entry || !this.find(id)) return;
+    const rest = this.entry.selection.filter((x) => x !== id);
+    this.entry = { ...this.entry, selection: rest.length < this.entry.selection.length ? rest : [id, ...rest] };
     this.emit();
   }
 
@@ -709,6 +735,62 @@ export class ArrangementEditor {
     const next = { ...doc, events: doc.events.filter((x) => x.id !== id) };
     const after = this.neighbor(doc, e);
     return this.commit(next, after, `Can't remove the ${eventName(e)}`);
+  }
+
+  /**
+   * Move every selected event one place earlier (-1) or later (1), together, by the
+   * coarsest grid among them, so each stays on its own grid. One undo step.
+   */
+  nudgeSelection(dir: -1 | 1, by?: Snap): Result {
+    const events = this.selectedEvents();
+    if (events.length === 0) return { ok: false, reason: 'Select an event first.' };
+    if (events.length === 1) return this.nudge(events[0]!.id, dir, by);
+    const step = Math.max(...events.map((e) => effectiveGrid(e, by ?? this.snap).step));
+    const moved = new Map<string, ArrangementEvent>();
+    for (const e of events) {
+      const to = e.at + dir * step;
+      if (to < kindGrid(e).offset) return { ok: false, reason: `The ${eventName(e)} is already at the start.` };
+      moved.set(e.id, { ...e, at: to });
+    }
+    const doc = this.working!;
+    const next = { ...doc, events: sortEvents(doc.events.map((x) => moved.get(x.id) ?? x)) };
+    return this.commit(next, this.entry!.selection, `Can't nudge the ${events.length} events`);
+  }
+
+  /** Delete every selected event. One undo step; the event after them is selected. */
+  removeSelection(): Result {
+    const events = this.selectedEvents();
+    if (events.length === 0) return { ok: false, reason: 'Select an event first.' };
+    if (events.length === 1) return this.remove(events[0]!.id);
+    const doc = this.working!;
+    const gone = new Set(events.map((e) => e.id));
+    const next = { ...doc, events: doc.events.filter((x) => !gone.has(x.id)) };
+    const last = Math.max(...events.map((e) => doc.events.indexOf(e)));
+    const after = doc.events.slice(last + 1).find((x) => !gone.has(x.id)) ?? [...doc.events.slice(0, last)].reverse().find((x) => !gone.has(x.id));
+    return this.commit(next, after ? [after.id] : NONE, `Can't delete the ${events.length} events`);
+  }
+
+  /** The fewest bars that still hold every event and landing (at least 1). */
+  minLength(): number {
+    const doc = this.working;
+    if (!doc) return 1;
+    let end = 0;
+    for (const e of doc.events) {
+      const landing = e.kind === 'scene' ? null : landingOf(e);
+      end = Math.max(end, spanOf(e)[1], landing === null ? 0 : landing + 1);
+    }
+    return Math.max(1, Math.ceil(end / STEPS_PER_BAR));
+  }
+
+  /** Change the length in bars (1 to 1024). Shorter than an event's end or landing is refused. */
+  setLength(bars: number): Result {
+    const doc = this.working;
+    if (!doc) return { ok: false, reason: 'No arrangement open.' };
+    if (!Number.isInteger(bars) || bars < 1 || bars > MAX_BARS) return { ok: false, reason: `An arrangement is 1 to ${MAX_BARS} bars long.` };
+    if (bars === doc.lengthBars) return { ok: true };
+    const min = this.minLength();
+    if (bars < min) return { ok: false, reason: `It can't be shorter than ${min} bar${min === 1 ? '' : 's'}: an event runs or lands there.` };
+    return this.commit({ ...doc, lengthBars: bars }, this.entry!.selection, `Can't make it ${bars} bars`);
   }
 
   /** A copy at the next free place after it, on its effective grid. */
@@ -822,6 +904,10 @@ export class ArrangementEditor {
 
   // ---- inside ----
 
+  private selectedEvents(): ArrangementEvent[] {
+    return this.selection.map((id) => this.find(id)).filter((e): e is ArrangementEvent => e !== null);
+  }
+
   private find(id: string): ArrangementEvent | null {
     return this.working?.events.find((e) => e.id === id) ?? null;
   }
@@ -856,7 +942,7 @@ export class ArrangementEditor {
   }
 
   /** Apply `next` unless it adds a conflict. One undo step. */
-  private commit(next: Arrangement, selected: string | null | undefined, refused: string): Result {
+  private commit(next: Arrangement, selected: string | readonly string[] | null | undefined, refused: string): Result {
     const doc = this.working;
     if (!doc || !this.entry) return { ok: false, reason: 'No arrangement open.' };
     const fresh = added(doc, next);
@@ -865,9 +951,10 @@ export class ArrangementEditor {
     const limit = this.opts.limit ?? HISTORY_LIMIT;
     if (this.past.length > limit) this.past.splice(0, this.past.length - limit);
     this.future = [];
-    this.entry = { doc: next, selected: selected ?? null };
+    const selection = typeof selected === 'string' ? [selected] : (selected ?? NONE);
+    this.entry = { doc: next, selection };
     this.emit();
-    return selected ? { ok: true, id: selected } : { ok: true };
+    return selection[0] ? { ok: true, id: selection[0] } : { ok: true };
   }
 
   private emit() {

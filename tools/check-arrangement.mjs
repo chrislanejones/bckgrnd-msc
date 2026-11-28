@@ -222,6 +222,53 @@ async function runChecks(a, check) {
     let n = 0;
     while (capped.undo()) n += 1;
     check('undo is capped', n === 5 && a.HISTORY_LIMIT === 200, `${n}`);
+    // Length, multi-select and edits on the whole selection (Night 12 parking lot).
+    {
+      const L = structuredClone(empty);
+      L.events = [
+        { id: 's1', kind: 'scene', at: 16, slot: 'sparse', crash: false },
+        { id: 'f1', kind: 'fill', at: 44, style: null, length: 'beat' },
+        { id: 'r1', kind: 'rise', at: 64, slot: 'drop', bars: 4, withFill: false, crash: false },
+      ];
+      const el = editor(L, 'sixteenth');
+      check('length: the fewest bars run to the Rise landing', el.minLength() === 9, `${el.minLength()}`);
+      refuses('length: shorter than a landing is refused', el.setLength(8), /can't be shorter than 9 bars/);
+      refuses('length: not a whole number of bars', el.setLength(12.5), /1 to 1024 bars/);
+      refuses('length: past the most', el.setLength(1025), /1 to 1024 bars/);
+      check('length: refused changes nothing', el.working.lengthBars === 16 && !el.canUndo);
+      const sh = el.setLength(9);
+      check('length: shorten to the landing', sh.ok && el.working.lengthBars === 9 && el.dirty && el.conflicts.length === 0, JSON.stringify(sh));
+      check('length: lengthen, then undo walks it back', el.setLength(32).ok && el.working.lengthBars === 32 && el.undo() && el.working.lengthBars === 9 && el.undo() && el.working.lengthBars === 16 && !el.dirty);
+      check('length: the same length is no undo step', el.setLength(16).ok && !el.canUndo);
+
+      el.selectMany(['r1', 'nope', 's1', 'r1']);
+      check('select many: unknown ids left out, no repeats, the first is the selected one',
+        JSON.stringify(el.selection) === '["r1","s1"]' && el.selected === 'r1', JSON.stringify(el.selection));
+      el.toggleSelect('f1');
+      check('toggle: adds, and becomes the selected one', JSON.stringify(el.selection) === '["f1","r1","s1"]' && el.selected === 'f1');
+      el.toggleSelect('r1');
+      check('toggle: takes out', JSON.stringify(el.selection) === '["f1","s1"]');
+      el.selectMany(['s1', 'f1', 'r1']);
+      // Coarsest grid among them: the beat fill and the Rise are on bar steps, so all move 16.
+      const n = el.nudgeSelection(1);
+      const at = (id) => el.working.events.find((e) => e.id === id)?.at;
+      check('nudge selection: all move together by the coarsest grid', n.ok && at('s1') === 32 && at('f1') === 60 && at('r1') === 80, JSON.stringify(n));
+      check('nudge selection: the selection is kept', JSON.stringify(el.selection) === '["s1","f1","r1"]');
+      check('nudge selection: one undo step, the selection with it', el.undo() && at('s1') === 16 && at('f1') === 44 && at('r1') === 64 && el.selection.length === 3);
+      el.selectMany(['s1', 'f1']);
+      check('nudge selection: earlier together', el.nudgeSelection(-1).ok && at('s1') === 0 && at('f1') === 28);
+      refuses('nudge selection: one at the start stops them all', el.nudgeSelection(-1), /Scene .* already at the start/);
+      check('nudge selection: a refusal moves none', at('s1') === 0 && at('f1') === 28 && el.undo() && at('s1') === 16);
+      el.selectMany(['s1', 'r1']);
+      const rm = el.removeSelection();
+      check('remove selection: both gone in one step, the one left selected', rm.ok && el.working.events.length === 1 && el.working.events[0].id === 'f1' && el.selected === 'f1', JSON.stringify(el.working.events.map((e) => e.id)));
+      check('remove selection: one undo brings both back, selected', el.undo() && el.working.events.length === 3 && JSON.stringify(el.selection) === '["s1","r1"]');
+      el.selectMany(['s1', 'f1']);
+      check('remove selection: the event after them is selected', el.removeSelection().ok && el.selected === 'r1');
+      el.select('r1');
+      check('select: one id replaces the selection', JSON.stringify(el.selection) === '["r1"]');
+      check('nothing selected: group edits refuse', (el.select(null), el.nudgeSelection(1).ok === false && el.removeSelection().ok === false));
+    }
     check('insert: the next scene slot after the one sounding', (() => {
       const e2 = editor(empty);
       e2.insert('scene', 16, { slot: 'build' });
@@ -301,7 +348,13 @@ const MUTANTS = [
   ['recaptures not chained', "if (e.endedBy === 'recapture') openChain.set(e.token, current);", "if (false) openChain.set(e.token, current);"],
   ['bar 1 not the first bar line', 'const x = (onset: number) => onset + lead;', 'const x = (onset: number) => onset;'],
   ['duplicate does not skip conflicts', 'if (added(doc, next).length === 0) return this.commit(next, copyId, \'\');', 'return this.commit(next, copyId, \'\');'],
-  ['undo forgets the selection', 'this.entry = this.past.pop()!;', 'this.entry = { ...this.past.pop()!, selected: null };'],
+  ['undo forgets the selection', 'this.entry = this.past.pop()!;', 'this.entry = { ...this.past.pop()!, selection: [] };'],
+  ['length ignores landings', 'end = Math.max(end, spanOf(e)[1], landing === null ? 0 : landing + 1);', 'end = Math.max(end, e.at + 1);'],
+  ['length is not checked', 'if (bars < min) return', 'if (bars < 0) return'],
+  ['group nudge by the finest grid', 'const step = Math.max(...events.map((e) => effectiveGrid(e, by ?? this.snap).step));', 'const step = Math.min(...events.map((e) => effectiveGrid(e, by ?? this.snap).step));'],
+  ['group nudge moves only the first', 'moved.set(e.id, { ...e, at: to });', 'if (e === events[0]) moved.set(e.id, { ...e, at: to });'],
+  ['group remove deletes only the first', 'const gone = new Set(events.map((e) => e.id));', 'const gone = new Set([events[0].id]);'],
+  ['toggle never takes out', 'selection: rest.length < this.entry.selection.length ? rest : [id, ...rest]', 'selection: [id, ...rest]'],
   ['the history is not capped', 'if (this.past.length > limit) this.past.splice(0, this.past.length - limit);', ''],
   ['newer versions open', 'if (d.version > ARRANGEMENT_VERSION) {', 'if (d.version > 99) {'],
   ['project files open as nothing in particular', "if (d.format === 'bckgrnd-msc/project') {", "if (d.format === 'nope') {"],
