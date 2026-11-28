@@ -537,6 +537,9 @@ export function useInstrument() {
 
   // A fault on the audio thread is otherwise silent, so surface it.
   useEffect(() => engine.onError((message) => { setError(message); setPlaying(false); }), []);
+  // The render thread stopped answering while playing (engine.onStall): said, not acted on.
+  const [audioStalled, setAudioStalled] = useState(false);
+  useEffect(() => engine.onStall(setAudioStalled), []);
 
   const songStep = step < 0 ? -1 : step % STEPS;
   const bar = songStep < 0 ? 0 : Math.floor(songStep / 16);
@@ -2152,6 +2155,8 @@ export function useInstrument() {
     // data
     library,
     error,
+    /** The audio thread has stopped answering while playing (no telemetry for 1.5 s); clears itself. */
+    audioStalled,
     track,
     cued,
     tracks,

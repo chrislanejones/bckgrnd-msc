@@ -289,6 +289,11 @@ export function App() {
       data-inspector={(phone ? knobsOpen : inspectorOpen) ? 'open' : 'closed'}
     >
       {error && <div className="audio-error" role="alert"><span>{error}</span><button onClick={() => void inst.togglePlay()}>Resume Audio</button></div>}
+      {inst.audioStalled && !error && (
+        <div className="audio-error" role="alert" data-stalled="yes">
+          <span>Audio has stalled: the audio thread stopped answering. It may come back by itself; if not, Stop, then Play.</span>
+        </div>
+      )}
       <TransportBar
         track={track}
         playing={inst.playing}

@@ -215,6 +215,15 @@ type WorkletMessage =
 
 type Listener = (telemetry: Telemetry) => void;
 type ErrorListener = (message: string) => void;
+type StallListener = (stalled: boolean) => void;
+
+/**
+ * No telemetry for this long while playing, with the context still `running`: the
+ * render thread has stopped calling `process`. Frames come every ~33 ms, so this is
+ * some 45 missed frames, past any ordinary hiccup (PARKING_LOT.md, Night 12).
+ */
+export const STALL_MS = 1500;
+const STALL_CHECK_MS = 250;
 type SceneEventListener = (events: readonly EngineEvent[]) => void;
 /** Where a running build has moved the live deck's base: 44 scene-vector values. */
 export type BuildBaseListener = (requestId: number, values: readonly number[]) => void;
@@ -267,6 +276,12 @@ export class EngineHost {
   private transportSerial = 0;
 
   private mixEndHandler: (() => void) | null = null;
+
+  /** When the last telemetry frame arrived (stale ones too: the thread is alive). */
+  private lastFrameAt = 0;
+  private stalled = false;
+  private stallTimer: ReturnType<typeof setInterval> | null = null;
+  private stallListeners = new Set<StallListener>();
 
   /**
    * Boot the audio graph. Safe to call repeatedly; the work is done once.
@@ -326,6 +341,8 @@ export class EngineHost {
     node.port.onmessage = (event: MessageEvent<WorkletMessage>) => this.onMessage(event.data);
     node.connect(ctx.destination);
     this.node = node;
+    this.lastFrameAt = performance.now();
+    this.stallTimer = setInterval(() => this.checkStall(), STALL_CHECK_MS);
 
     // The processor needs the context's real rate, which it also knows as a global;
     // passing it explicitly keeps the two from disagreeing after a device change.
@@ -360,6 +377,8 @@ export class EngineHost {
       return;
     }
     if (message.type === 'telemetry') {
+      this.lastFrameAt = performance.now();
+      if (this.stalled) this.setStalled(false);
       const f = message.frame;
       // Measured before the worklet handled the newest transport command: stale.
       // The next frame, after it, follows within a block or two. (`[15]` is absent
@@ -560,6 +579,42 @@ export class EngineHost {
     return () => this.listeners.delete(listener);
   }
 
+  /**
+   * Whether the audio thread has stopped answering while playing: no telemetry for
+   * `STALL_MS` with the context still `running`. `onstatechange` covers a context that
+   * leaves `running`; this covers the render thread stalling inside it, which otherwise
+   * freezes the meters and playhead with no word. Cleared by the next frame. A hidden
+   * tab is not watched (its timers are throttled).
+   */
+  private checkStall(): void {
+    const now = performance.now();
+    if (typeof document !== 'undefined' && document.hidden) {
+      this.lastFrameAt = now;
+      return;
+    }
+    if (this.stalled || !this.telemetry.playing || this.ctx?.state !== 'running') {
+      if (this.ctx?.state !== 'running') this.lastFrameAt = now;
+      return;
+    }
+    if (now - this.lastFrameAt > STALL_MS) this.setStalled(true);
+  }
+
+  private setStalled(stalled: boolean): void {
+    this.stalled = stalled;
+    for (const listener of this.stallListeners) listener(stalled);
+  }
+
+  /** Subscribe to stall changes (`checkStall`). Called now with the current state. */
+  onStall(listener: StallListener): () => void {
+    this.stallListeners.add(listener);
+    listener(this.stalled);
+    return () => this.stallListeners.delete(listener);
+  }
+
+  get isStalled(): boolean {
+    return this.stalled;
+  }
+
   /** Subscribe to audio-thread faults. Returns an unsubscribe function. */
   onError(listener: ErrorListener): () => void {
     this.errorListeners.add(listener);
@@ -599,6 +654,9 @@ export class EngineHost {
       for (const waiting of map.values()) for (const resolve of waiting) resolve(false);
       map.clear();
     }
+    if (this.stallTimer) clearInterval(this.stallTimer);
+    this.stallTimer = null;
+    if (this.stalled) this.setStalled(false);
     this.node?.disconnect();
     this.node = null;
     if (this.ctx) this.ctx.onstatechange = null;

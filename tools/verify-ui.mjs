@@ -1298,6 +1298,57 @@ try {
     await page.close();
   }
 
+  // ---- A stalled audio thread says so (Night 12 parking lot). -------------------
+  // The render thread stops calling `process` with the context still running: no
+  // telemetry arrives. Forced by dropping every frame on the page while playing.
+  {
+    const { page, errors } = await open(1440, 1000);
+    try {
+      await page.addInitScript(() => {
+        const tel = (window.__STALL_TEL__ = { drop: false });
+        const desc = Object.getOwnPropertyDescriptor(MessagePort.prototype, 'onmessage');
+        Object.defineProperty(MessagePort.prototype, 'onmessage', {
+          configurable: true,
+          get() { return desc.get.call(this); },
+          set(handler) {
+            desc.set.call(this, handler && ((e) => (e.data?.type === 'telemetry' && tel.drop ? undefined : handler.call(this, e))));
+          },
+        });
+      });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForSelector('article.stem');
+      const banner = page.locator('.audio-error[data-stalled]');
+      await page.getByRole('button', { name: 'Play the track' }).click();
+      await page.waitForFunction(() => document.querySelector('.app')?.getAttribute('data-playing') === 'yes', null, { timeout: 5000 });
+      // Frames flowing: two seconds, more than the stall time, with no word.
+      await page.waitForTimeout(2000);
+      check('stall: playing with telemetry flowing says nothing', (await banner.count()) === 0);
+      const t0 = Date.now();
+      await page.evaluate(() => { window.__STALL_TEL__.drop = true; });
+      const said = await banner.waitFor({ state: 'visible', timeout: 4000 }).then(() => true, () => false);
+      const took = Date.now() - t0;
+      check('stall: no telemetry while playing says "Audio has stalled"', said && /Audio has stalled/.test((await banner.textContent()) ?? ''), `${took} ms`);
+      check('stall: not before the stall time (1.5 s)', took >= 1400, `${took} ms`);
+      check('stall: it is an alert, with no Resume button', (await banner.getAttribute('role')) === 'alert' && (await banner.locator('button').count()) === 0);
+      check('stall: the transport still reads playing (said, not acted on)', (await page.locator('.app').getAttribute('data-playing')) === 'yes');
+      await page.evaluate(() => { window.__STALL_TEL__.drop = false; });
+      const gone = await banner.waitFor({ state: 'detached', timeout: 2000 }).then(() => true, () => false);
+      check('stall: frames again clear it', gone);
+      await page.getByRole('button', { name: 'Stop the track', exact: true }).click();
+      await page.waitForFunction(() => document.querySelector('.app')?.getAttribute('data-playing') === 'no', null, { timeout: 5000 });
+      // A few frames after Stop, so the last one taken says stopped.
+      await page.waitForTimeout(300);
+      await page.evaluate(() => { window.__STALL_TEL__.drop = true; });
+      await page.waitForTimeout(2500);
+      check('stall: stopped, missing frames say nothing', (await banner.count()) === 0);
+      await page.evaluate(() => { window.__STALL_TEL__.drop = false; });
+    } catch (e) {
+      check('stall: the walk-through ran to the end', false, String(e.message).split('\n')[0]);
+    }
+    check('stall: no page errors', errors.length === 0, errors.join('; '));
+    await page.close();
+  }
+
   // ---- Rise (Night 7 timed builds), the rest of the contract: tools/verify-ui-rise.mjs.
   await riseChecks({ open, check });
 

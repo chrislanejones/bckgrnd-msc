@@ -377,6 +377,59 @@ export async function arrangementChecks({ open, check }) {
       await page.locator('.arrangement-inspector select').first().selectOption('busy');
       check('editor: the inspector edits the selection (fill style)', /Busy/.test((await page.locator('.arrangement-marker[data-kind="fill"]').first().textContent()) ?? ''));
 
+      at = 'length';
+      const lengthBars = () => page.evaluate(() => window.__BCKGRND_ARRANGEMENT__().working.lengthBars);
+      const status = () => page.locator('.arrangement-status').textContent();
+      await page.keyboard.press('Escape');
+      const len0 = await lengthBars();
+      const lengthInput = arr.getByLabel('Length', { exact: true });
+      check('length: with nothing selected, the inspector shows the length', (await lengthInput.inputValue()) === String(len0), `${await lengthInput.inputValue()} / ${len0}`);
+      await arr.getByRole('button', { name: 'Four bars longer', exact: true }).click();
+      check('length: + adds a phrase (4 bars)', (await lengthBars()) === len0 + 4 && (await lengthInput.inputValue()) === String(len0 + 4));
+      await lengthInput.fill('1');
+      await lengthInput.press('Enter');
+      check('length: shorter than the events is refused, and says why', (await lengthBars()) === len0 + 4 && /can't be shorter than \d+ bars/.test((await status()) ?? '')
+        && (await lengthInput.inputValue()) === String(len0 + 4), await status());
+      await lengthInput.fill(String(len0 + 8));
+      await lengthInput.press('Enter');
+      check('length: a typed length is taken on Enter', (await lengthBars()) === len0 + 8);
+      const minLen = await page.evaluate(() => window.__BCKGRND_ARRANGEMENT__().minLength());
+      let edits = 2;
+      for (let i = 0; i < 300 && (await lengthBars()) > minLen; i++) {
+        await arr.getByRole('button', { name: 'Four bars shorter', exact: true }).click();
+        edits += 1;
+      }
+      // One more at the fewest: refused, no undo step.
+      await arr.getByRole('button', { name: 'Four bars shorter', exact: true }).click();
+      check('length: - stops at the fewest bars that hold the events', (await lengthBars()) === minLen
+        && (await arr.getByRole('button', { name: 'Four bars shorter', exact: true }).getAttribute('aria-disabled')) === 'true', `${await lengthBars()} / ${minLen}`);
+      await page.locator('.arrangement-marker').first().focus();
+      for (let i = 0; i < edits; i++) await page.keyboard.press('Control+z');
+      check('length: undo walks every change back, one step each', (await lengthBars()) === len0, `${edits} undos -> ${await lengthBars()} / ${len0}`);
+
+      at = 'multi-select';
+      await page.keyboard.press('Escape');
+      const nm0 = await count();
+      const firstScene = page.locator('.arrangement-marker[data-kind="scene"]').first();
+      const firstFill = page.locator('.arrangement-marker[data-kind="fill"]').first();
+      await firstScene.click();
+      await firstFill.click({ modifiers: ['Shift'] });
+      check('multi-select: Shift+click adds; the new one is the selected one, the other marked',
+        (await firstFill.getAttribute('aria-current')) === 'true' && (await firstScene.getAttribute('data-selected')) === 'true'
+          && /also selected/.test((await firstScene.getAttribute('aria-label')) ?? ''));
+      check('multi-select: the inspector says how many more', /and 1 more selected/.test((await page.locator('.arrangement-inspector').textContent()) ?? ''));
+      await firstFill.click({ modifiers: ['Control'] });
+      check('multi-select: Ctrl+click takes one out', (await page.locator('.arrangement-marker[data-selected]').count()) === 0
+        && (await page.locator('.arrangement-marker[aria-current="true"]').count()) === 1);
+      await firstFill.click({ modifiers: ['Shift'] });
+      await firstFill.focus();
+      await page.keyboard.press('Delete');
+      check('multi-select: Delete removes every selected event, in one step', (await count()) === nm0 - 2 && /Deleted 2 events/.test((await status()) ?? ''), `${nm0} -> ${await count()}: ${await status()}`);
+      await page.keyboard.press('Control+z');
+      check('multi-select: one undo brings both back, still selected', (await count()) === nm0 && (await page.locator('.arrangement-marker[data-selected]').count()) === 1);
+      await page.keyboard.press('Escape');
+      check('multi-select: Esc clears the whole selection', (await page.locator('.arrangement-marker[data-selected], .arrangement-marker[aria-current="true"]').count()) === 0);
+
       at = '? hint';
       await arr.getByRole('button', { name: 'Keyboard shortcuts', exact: true }).click();
       check('editor: "?" lists the shortcuts', /Nudge a bar/.test((await page.locator('.arrangement-help').textContent()) ?? ''));
@@ -396,11 +449,33 @@ export async function arrangementChecks({ open, check }) {
       await page.waitForFunction((w) => [...document.querySelectorAll('.arrangement-marker')].map((m) => `${m.dataset.kind}@${m.parentElement.style.left}:${m.textContent}`).sort().join('|') === w, was, { timeout: 5000 }).catch(() => {});
       check('editor: Open reads the saved file back: the same events in the same places', (await snapshot()) === was);
 
+      at = 'a conflict selects all its events';
+      {
+        const doc = JSON.parse((await import('node:fs')).readFileSync(file, 'utf8'));
+        const sc = doc.events.find((e) => e.kind === 'scene');
+        doc.events.push({ ...sc, id: 'clash', slot: sc.slot === 'drop' ? 'full' : 'drop' });
+        await page.locator('.arrangement input[type="file"]').setInputFiles({ name: 'clash.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) });
+        const conflict = page.locator('.arrangement-conflict').first();
+        await conflict.waitFor({ state: 'visible', timeout: 5000 });
+        await conflict.click();
+        const picked = await page.evaluate(() => [...window.__BCKGRND_ARRANGEMENT__().selection]);
+        check('conflict: clicking it selects every event in it', picked.length === 2 && picked.includes('clash') && picked.includes(sc.id)
+          && (await page.locator('.arrangement-marker[aria-current="true"]').count()) === 1 && (await page.locator('.arrangement-marker[data-selected]').count()) === 1, JSON.stringify(picked));
+        await page.locator('.arrangement-marker[aria-current="true"]').focus();
+        await page.keyboard.press('Delete');
+        check('conflict: Delete then clears it (both gone)', (await page.locator('.arrangement-conflict').count()) === 0
+          && (await page.evaluate(() => window.__BCKGRND_ARRANGEMENT__().working.events.filter((e) => e.id === 'clash').length)) === 0);
+        await page.locator('.arrangement input[type="file"]').setInputFiles({ name: download.suggestedFilename(), mimeType: 'application/json', buffer: (await import('node:fs')).readFileSync(file) });
+        await page.waitForFunction((w) => [...document.querySelectorAll('.arrangement-marker')].map((m) => `${m.dataset.kind}@${m.parentElement.style.left}:${m.textContent}`).sort().join('|') === w, was, { timeout: 5000 }).catch(() => {});
+      }
+
       at = 'take unchanged';
       check('editor: the take is unchanged by every edit', JSON.stringify(await page.evaluate(() => window.__BCKGRND_RECORDING__.recording())) === takeBefore);
       await arr.getByRole('radio', { name: 'Take', exact: true }).click();
       check('editor: Take | Edit shows the take, read only, beside it',
         (await page.locator('.arrangement').getAttribute('data-source')) === 'current' && (await page.locator('.arrangement-toolbar [aria-label="Undo"]').count()) === 0);
+      const initialText = (await page.locator('.arrangement-initial').textContent().catch(() => '')) ?? '';
+      check('take inspector: with nothing selected, it shows what the take started from', /At Record\s*\d+ BPM/.test(initialText) && /Scene/.test(initialText) && /Repeat\s*1\/\d+/.test(initialText), initialText);
       await arr.getByRole('radio', { name: 'Edit', exact: true }).click();
 
       at = 'resize';
