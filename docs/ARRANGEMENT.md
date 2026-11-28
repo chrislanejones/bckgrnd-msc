@@ -138,8 +138,16 @@ restore the selection with the document. A refused edit adds no step.
 | `duplicate(id)` | A copy at the next free place after it on its grid, or refused if none before the end. |
 | `insert(kind, at, props?)` | A `scene` (the slot after the one sounding there, so Full, then Sparse...) or a `fill` (the current Fill style and length), snapped. |
 | `update(id, props)` | Changes its own fields: a scene's `slot`, `crash`; a fill's `style`, `length`, `into` (null removes it, and its crash), `crash`; a Rise's `slot`, `bars`, `withFill`, `crash`; a repeat's `division`, `length`; anything's `at`. A change of grid snaps. |
+| `nudgeSelection(dir, by?)` | Every selected event one place earlier or later, together, by the **coarsest** grid among them, so each stays on its own grid. One at the start refuses them all. |
+| `removeSelection()` | Every selected event, in one undo step; the event after them is selected. |
+| `setLength(bars)` | 1 to 1024 bars. Shorter than `minLength()`, the last event's end or landing, is refused. |
 
 Each returns `{ ok: true, id? }` (the event now selected) or `{ ok: false, reason }`.
+
+The selection is a list, the **selected** event first (the one the inspector shows):
+`select(id)` makes it one event, `selectMany(ids)` several (a conflict's events),
+`toggleSelect(id)` adds one (it becomes the selected one) or takes it out. A single-event
+edit (`move`, `nudge`, `remove`, `duplicate`, `update`) leaves just its result selected.
 
 ## Files
 
@@ -174,9 +182,13 @@ inst.arrangement: {
   canUndo: boolean;
   canRedo: boolean;
   snap: Snap;                     // 'bar' | 'beat' | 'sixteenth'
-  selected: string | null;
+  selected: string | null;        // the selected event: selection[0]
+  selection: readonly string[];   // every selected event
+  minLength: number;              // the fewest bars that hold every event and landing
   setSnap(s: Snap): void;         // remembered
   select(id: string | null): void;
+  selectMany(ids: readonly string[]): void;
+  toggleSelect(id: string): void;
   fromTake(): Result;             // inst.recording.opened ?? the live take; never changes it
   startEmpty(): Result;           // the current track, 16 bars, the mix as it is
   move(id, at): Result;
@@ -185,6 +197,9 @@ inst.arrangement: {
   duplicate(id): Result;
   insert(kind: 'scene' | 'fill', at, props?): Result;
   update(id, props): Result;
+  nudgeSelection(dir: -1 | 1, by?: Snap): Result;
+  removeSelection(): Result;
+  setLength(bars: number): Result;
   undo(): boolean;
   redo(): boolean;
   save(): boolean;                // downloads it; no longer dirty
@@ -203,6 +218,6 @@ console and the checks.
 ## Checks
 
 `node tools/check-arrangement.mjs` covers the conversion, snapping, every conflict rule,
-duplicate, undo and redo, and save → open with its refusals. With `--mutants` (as
-`verify-suite` runs it) it also runs every check against 22 broken copies of the module
-and fails unless each one is caught.
+duplicate, undo and redo, the length, the selection and its group edits, and save → open
+with its refusals. With `--mutants` (as `verify-suite` runs it) it also runs every check
+against 29 broken copies of the module and fails unless each one is caught.

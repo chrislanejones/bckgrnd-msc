@@ -384,8 +384,10 @@ export async function arrangementChecks({ open, check }) {
       const len0 = await lengthBars();
       const lengthInput = arr.getByLabel('Length', { exact: true });
       check('length: with nothing selected, the inspector shows the length', (await lengthInput.inputValue()) === String(len0), `${await lengthInput.inputValue()} / ${len0}`);
+      // The field follows the model after a render: wait for it, don't race it.
+      const fieldReads = (v) => page.waitForFunction(([want]) => document.querySelector('.arrangement-length-input')?.value === want, [String(v)], { timeout: 3000 }).then(() => true, () => false);
       await arr.getByRole('button', { name: 'Four bars longer', exact: true }).click();
-      check('length: + adds a phrase (4 bars)', (await lengthBars()) === len0 + 4 && (await lengthInput.inputValue()) === String(len0 + 4));
+      check('length: + adds a phrase (4 bars)', (await lengthBars()) === len0 + 4 && (await fieldReads(len0 + 4)), `${await lengthBars()} / field ${await lengthInput.inputValue()}`);
       await lengthInput.fill('1');
       await lengthInput.press('Enter');
       check('length: shorter than the events is refused, and says why', (await lengthBars()) === len0 + 4 && /can't be shorter than \d+ bars/.test((await status()) ?? '')
@@ -399,8 +401,8 @@ export async function arrangementChecks({ open, check }) {
         await arr.getByRole('button', { name: 'Four bars shorter', exact: true }).click();
         edits += 1;
       }
-      // One more at the fewest: refused, no undo step.
-      await arr.getByRole('button', { name: 'Four bars shorter', exact: true }).click();
+      // One more at the fewest: refused, no undo step. (aria-disabled: Playwright won't click it.)
+      await arr.getByRole('button', { name: 'Four bars shorter', exact: true }).dispatchEvent('click');
       check('length: - stops at the fewest bars that hold the events', (await lengthBars()) === minLen
         && (await arr.getByRole('button', { name: 'Four bars shorter', exact: true }).getAttribute('aria-disabled')) === 'true', `${await lengthBars()} / ${minLen}`);
       await page.locator('.arrangement-marker').first().focus();
@@ -408,7 +410,7 @@ export async function arrangementChecks({ open, check }) {
       check('length: undo walks every change back, one step each', (await lengthBars()) === len0, `${edits} undos -> ${await lengthBars()} / ${len0}`);
 
       at = 'multi-select';
-      await page.keyboard.press('Escape');
+      // (No Esc first: with nothing selected, Esc closes the drawer.)
       const nm0 = await count();
       const firstScene = page.locator('.arrangement-marker[data-kind="scene"]').first();
       const firstFill = page.locator('.arrangement-marker[data-kind="fill"]').first();
