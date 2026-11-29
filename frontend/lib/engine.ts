@@ -31,10 +31,38 @@ export type Telemetry = {
   peak: [number, number];
   /** Some output sample since the last frame went past full scale. */
   clipped: boolean;
+  /**
+   * The live deck's arrangement playback (docs/NIGHT13_SPEC.md): the position sounding,
+   * in steps from bar 1 (-1 when none plays), and the pass (1 from Play, 0 when none).
+   */
+  arrangement: { position: number; pass: number };
 };
 
 /** The telemetry frame's index for the last transport command the worklet handled. */
 const TELEMETRY_SERIAL = 15;
+/** The telemetry frame's indices for the arrangement position and pass. */
+const TELEMETRY_ARRANGEMENT = 16;
+
+/**
+ * Request ids from this one up are an arrangement's cues (`0x40000000 + event * 4 +
+ * part`, docs/NIGHT13_SPEC.md); the app's own count up from 1. Their events go to
+ * `onArrangementEvents` only, never to the live request books or the recorder.
+ */
+export const ARRANGEMENT_ID_BASE = 0x40000000;
+
+/** Arrangement events (docs/NIGHT13_SPEC.md, Events). */
+export const ARRANGEMENT_EVENT = { started: 71, cue: 72, wrapped: 73, ended: 74 } as const;
+
+/** What the worklet says about an arrangement Play: 0 playing, otherwise the reason. */
+export type ArrangementResult = { reason: number; part: string };
+
+/** A compiled arrangement as the worklet takes it (`compileArrangement`). */
+export type ArrangementWire = {
+  header: number[];
+  cues: number[];
+  vectors: number[];
+  lanes: Array<{ cue: number; data: Float32Array }>;
+};
 
 /** When a queued scene applies (docs/NIGHT3_PROTOCOL.md, Timing). */
 export const SCENE_TIMING = { now: 0, beat: 1, bar: 2 } as const;
@@ -211,7 +239,8 @@ type WorkletMessage =
   | { type: 'patternsCancelResult'; deck: Deck; requestId: number; cancelled: boolean }
   | { type: 'buildCancelResult'; deck: Deck; requestId: number; cancelled: boolean }
   | { type: 'buildBase'; deck: Deck; requestId: number; values: number[] }
-  | { type: 'gestureBeginResult'; deck: Deck; token: number; accepted: boolean };
+  | { type: 'gestureBeginResult'; deck: Deck; token: number; accepted: boolean }
+  | { type: 'arrangementResult'; deck: Deck; reason: number; part: string };
 
 type Listener = (telemetry: Telemetry) => void;
 type ErrorListener = (message: string) => void;
@@ -240,6 +269,8 @@ export class EngineHost {
   private errorListeners = new Set<ErrorListener>();
   private sceneListeners = new Set<SceneEventListener>();
   private buildBaseListeners = new Set<BuildBaseListener>();
+  private arrangementListeners = new Set<SceneEventListener>();
+  private arrangementResultListeners = new Set<(result: ArrangementResult) => void>();
   /** `cancelScene` callers waiting on the worklet's answer, by request id. */
   private cancelWaiters = new Map<number, Array<(cancelled: boolean) => void>>();
   /** `cancelFill` callers, kept apart: scene and fill ids may coincide. */
@@ -268,6 +299,7 @@ export class EngineHost {
     mixing: false,
     peak: [0, 0],
     clipped: false,
+    arrangement: { position: -1, pass: 0 },
   };
 
   private bootPromise: Promise<void> | null = null;
@@ -392,6 +424,10 @@ export class EngineHost {
         mixing: f[11] === 1,
         peak: [f[12] ?? 0, f[13] ?? 0],
         clipped: f[14] === 1,
+        arrangement: {
+          position: f.length > TELEMETRY_ARRANGEMENT ? f[TELEMETRY_ARRANGEMENT]! : -1,
+          pass: f.length > TELEMETRY_ARRANGEMENT + 1 ? f[TELEMETRY_ARRANGEMENT + 1]! : 0,
+        },
       };
       for (const listener of this.listeners) listener(this.telemetry);
       return;
@@ -403,17 +439,21 @@ export class EngineHost {
     if (message.type === 'sceneEvents') {
       const raw = message.events;
       const events: EngineEvent[] = [];
+      const arranged: EngineEvent[] = [];
       for (let k = 0; k + 3 < raw.length; k += 4) {
-        events.push({
+        const event: EngineEvent = {
           deck: message.deck,
           kind: raw[k],
           requestId: raw[k + 1],
           a: raw[k + 2],
           b: raw[k + 3],
           s: message.s[k / 4],
-        });
+        };
+        // An arrangement's own: never the live books', never a take's.
+        (event.requestId >= ARRANGEMENT_ID_BASE ? arranged : events).push(event);
       }
       if (events.length > 0) for (const listener of this.sceneListeners) listener(events);
+      if (arranged.length > 0) for (const listener of this.arrangementListeners) listener(arranged);
       return;
     }
     if (message.type === 'sceneCancelResult') {
@@ -438,6 +478,10 @@ export class EngineHost {
     }
     if (message.type === 'gestureBeginResult') {
       settle(this.gestureWaiters, message.token, message.accepted);
+      return;
+    }
+    if (message.type === 'arrangementResult') {
+      for (const listener of this.arrangementResultListeners) listener({ reason: message.reason, part: message.part });
     }
   }
 
@@ -952,6 +996,42 @@ export class EngineHost {
    */
   panic(): void {
     this.post({ type: 'panic', serial: this.transportCommand() });
+  }
+
+  // -- Arrangement playback (docs/NIGHT13_SPEC.md) ---------------------------
+
+  /**
+   * Play a compiled arrangement on the live deck from bar 1, looping at its end with
+   * `loop`. Playing one already restarts it. The worklet answers with
+   * `onArrangementResult` (0, or why not); then events 71-74 and the cues' own events
+   * arrive through `onArrangementEvents`, and telemetry carries the position.
+   */
+  async arrangementPlay(program: ArrangementWire, loop: boolean): Promise<void> {
+    await this.boot();
+    await this.resume();
+    this.post({ type: 'arrangement', action: 'play', ...program, loop, serial: this.transportCommand() });
+  }
+
+  /** Stop the arrangement playing: the transport stops and the live state comes back. */
+  arrangementStop(): void {
+    this.post({ type: 'arrangement', action: 'stop', serial: this.transportCommand() });
+  }
+
+  /** Loop the arrangement at its end, or not, from now on. */
+  arrangementLoop(on: boolean): void {
+    this.post({ type: 'arrangement', action: 'loop', on });
+  }
+
+  /** Events about arrangement ids (and 71-74). Returns an unsubscribe function. */
+  onArrangementEvents(listener: SceneEventListener): () => void {
+    this.arrangementListeners.add(listener);
+    return () => this.arrangementListeners.delete(listener);
+  }
+
+  /** The worklet's answer to each `arrangementPlay`. Returns an unsubscribe function. */
+  onArrangementResult(listener: (result: ArrangementResult) => void): () => void {
+    this.arrangementResultListeners.add(listener);
+    return () => this.arrangementResultListeners.delete(listener);
   }
 
   /** Post `message` and resolve with the worklet's yes/no answer for `key`. */

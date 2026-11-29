@@ -154,7 +154,23 @@ type Inbound =
   | { type: 'gestureEnd'; token: number }
   | { type: 'gestureRenew'; token: number }
   | { type: 'releaseGestures' }
-  | { type: 'panic' };
+  | { type: 'panic' }
+  /**
+   * Arrangement playback on the live deck (docs/NIGHT13_SPEC.md): load a compiled
+   * program and play it from bar 1, stop it, or loop at its end.
+   */
+  | {
+      type: 'arrangement';
+      action: 'play';
+      header: number[];
+      cues: number[];
+      vectors: number[];
+      /** The lanes each scene, Fill into or Rise cue sets, as pattern payloads. */
+      lanes: Array<{ cue: number; data: Float32Array }>;
+      loop: boolean;
+    }
+  | { type: 'arrangement'; action: 'stop' }
+  | { type: 'arrangement'; action: 'loop'; on: boolean };
 
 type DeckId = 'a' | 'b';
 
@@ -166,13 +182,15 @@ type DeckId = 'a' | 'b';
  * last frame (linear, of what actually leaves the worklet), `[14]` 1 if any sample
  * since the last frame went past full scale, `[15]` the `serial` of the last
  * transport command handled (Play, Stop, Panic, Cue, a mix; 0 before any), so the
- * host can drop a frame measured before its newest one. One array instead of an
+ * host can drop a frame measured before its newest one. `[16]` the live deck's
+ * arrangement position (steps from bar 1, -1 when none plays) and `[17]` its pass
+ * (docs/NIGHT13_SPEC.md). One array instead of an
  * object because this crosses the thread ~30 times a second and the meters are read
  * every frame.
  *
  * Telemetry is transient: none of it is ever saved (contracts/README.md).
  */
-const TELEMETRY_LEN = 16;
+const TELEMETRY_LEN = 18;
 
 /** Stem indices, in the order of `Stem::ALL` in the engine. */
 const STEM_KICK = 0;
@@ -607,6 +625,10 @@ class EngineProcessor extends AudioWorkletProcessor {
         this.panic();
         return;
 
+      case 'arrangement':
+        this.arrangement(message);
+        return;
+
       case 'build':
         this.queueBuild(message);
         // A refusal from the engine is in its ring; say so now, not a block later.
@@ -893,6 +915,48 @@ class EngineProcessor extends AudioWorkletProcessor {
   }
 
   /**
+   * Arrangement playback on the live deck (docs/NIGHT13_SPEC.md). Play loads the
+   * program, its lanes, and plays it; any refusal is posted as `arrangementResult`
+   * with the engine's reason (6 during an auto-mix) and leaves the deck as it was. The
+   * engine reports what happens next as events 71-74.
+   */
+  private arrangement(message: Extract<Inbound, { type: 'arrangement' }>): void {
+    const engine = this.engines[this.live];
+    if (message.action === 'stop') {
+      engine?.arrangement_stop();
+      this.drainEvents(this.live, engine);
+      return;
+    }
+    if (message.action === 'loop') {
+      engine?.arrangement_set_loop(Boolean(message.on));
+      return;
+    }
+    const result = (reason: number, part: string) =>
+      this.port.postMessage({ type: 'arrangementResult', deck: this.live, reason, part });
+    if (!engine) return result(REASON_NOT_PLAYING, 'engine');
+    if (this.mix) return result(REASON_MIXING, 'mix');
+    const loaded = engine.arrangement_load(
+      Float64Array.from(message.header),
+      Float64Array.from(message.cues),
+      Float32Array.from(message.vectors),
+    );
+    if (loaded !== 0) {
+      this.drainEvents(this.live, engine);
+      return result(loaded, 'program');
+    }
+    for (const { cue, data } of message.lanes ?? []) {
+      if (!engine.arrangement_lanes(cue >>> 0, data)) return result(REASON_INVALID, 'lanes');
+    }
+    // Whatever the host had pending on this deck is cancelled by the engine.
+    this.scenePendingId = -1;
+    this.buildPendingId = -1;
+    this.buildShownId = -1;
+    const played = engine.arrangement_play(Boolean(message.loop));
+    this.drainEvents(this.live, engine);
+    result(played, played === 0 ? 'ok' : 'play');
+  }
+
+  /**
    * Post events four numbers each, with `s` the onset serial of each
    * (docs/NIGHT3_PROTOCOL.md, Events). Events the worklet raises itself (refusals) are
    * stamped with the deck engine's serial now, 0 before it exists.
@@ -1028,6 +1092,8 @@ class EngineProcessor extends AudioWorkletProcessor {
     }
     // The outgoing deck's pending scene and fill were for the track that is leaving
     // (`track`), and its held gestures go with it.
+    // An arrangement can't cross decks: it ends, the live state back, before the mix.
+    if (from.arrangement_active()) from.arrangement_stop();
     from.cancel_pending(REASON_TRACK);
     from.release_gestures();
     this.scenePendingId = -1;
@@ -1293,6 +1359,8 @@ class EngineProcessor extends AudioWorkletProcessor {
       this.telemetry[13] = this.peakR;
       this.telemetry[14] = this.peakL > 1 || this.peakR > 1 ? 1 : 0;
       this.telemetry[15] = this.transportSerial;
+      this.telemetry[16] = live ? live.arrangement_position() : -1;
+      this.telemetry[17] = live ? live.arrangement_pass() : 0;
       this.peakL = 0;
       this.peakR = 0;
       this.port.postMessage({ type: 'telemetry', frame: this.telemetry.slice() });

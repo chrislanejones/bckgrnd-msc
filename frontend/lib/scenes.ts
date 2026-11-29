@@ -348,6 +348,7 @@ export const REASON: Record<number, string> = {
   9: 'the track changed',
   10: 'cancelled',
   11: 'its Rise was replaced',
+  12: 'not while an arrangement plays',
 };
 
 /**
