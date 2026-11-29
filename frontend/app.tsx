@@ -223,6 +223,8 @@ export function App() {
         void inst.togglePlay();
         return;
       }
+      // While an arrangement plays the live instrument waits: Space (Stop) only.
+      if (inst.arranging) return;
       // Shift+1–4 launch a scene. Checked by physical key, because Shift+1 types "!".
       const digit = /^Digit([1-4])$/.exec(event.code);
       if (event.shiftKey && digit) {
@@ -345,7 +347,7 @@ export function App() {
         }
       />
 
-      <div className="workspace">
+      <div className="workspace" data-arranging={inst.arranging || undefined}>
         {!libraryDocked && libraryOpen ? (
           <button
             type="button"
@@ -378,7 +380,7 @@ export function App() {
           />
         </aside>
 
-        <main className="perform-area" aria-label="Performance">
+        <main className="perform-area" aria-label="Performance" inert={inst.arranging || undefined}>
           <InstrumentPanel title="Decks" views={['perform']} hideTitle>
             <div className="decks">
               {(['a', 'b'] as const).map((side) => (
@@ -686,7 +688,7 @@ export function App() {
 
         </main>
 
-        <aside id="inspector" className="inspector panel" aria-label="Inspector">
+        <aside id="inspector" className="inspector panel" aria-label="Inspector" inert={inst.arranging || undefined}>
           <Inspector
             tab={inspectorTab}
             onTab={setInspectorTab}

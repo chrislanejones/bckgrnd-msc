@@ -54,7 +54,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react';
-import { ChevronLeft, ChevronRight, CopyPlus, Download, FolderOpen, Minus, Plus, Redo2, Trash2, Undo2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CopyPlus, Download, FolderOpen, Minus, Play, Plus, Redo2, Repeat, RotateCcw, Square, Trash2, Undo2, X } from 'lucide-react';
+import { positionLabel } from '../lib/arrangement-player';
 import { describeEvent, STEPS_PER_BAR, type InitialState, type PerformanceEvent, type PerformanceRecording } from '../lib/recording';
 import { SCENE_SLOTS } from '../lib/contract';
 import { FILL_LENGTHS, FILL_LENGTH_LABEL, FILL_STYLES, FILL_STYLE_LABEL } from '../lib/fills';
@@ -431,6 +432,19 @@ export function ArrangementDrawer({
   }, [notes]);
   const [inlineRefusal, setInlineRefusal] = useState<string | null>(null);
 
+  // ---- Playback (Night 13): Play, Stop, Restart, Loop and the playhead. ----
+  const playback = editor?.playback;
+  const playing = Boolean(playback && playback.state !== 'stopped');
+  const position = playing ? (playback?.position ?? -1) : -1;
+  const playStatus = playback?.status ?? null;
+  useEffect(() => {
+    if (playStatus) setStatus({ text: playStatus, tone: 'note' });
+  }, [playStatus]);
+  const playNotes = playback?.notes;
+  useEffect(() => {
+    if (playNotes && playNotes.length) setStatus({ text: playNotes.join(' · '), tone: 'note' });
+  }, [playNotes]);
+
   const [helpOpen, setHelpOpen] = useState(false);
 
   // ---- Height (resizable, remembered) ----
@@ -671,6 +685,17 @@ export function ArrangementDrawer({
   // ---- Header words ----
   const empty = marks.length === 0;
   const width = Math.max(bars, 1) * barPx;
+  // The playhead stays in view: past the right edge (or before the left), the lanes
+  // turn the page so it sits a bar in from the left.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || position < 0) return;
+    const x = laneLabelPx(el) + position * pps;
+    const left = el.scrollLeft + laneLabelPx(el);
+    if (x < left || x > el.scrollLeft + el.clientWidth - pps * 2) {
+      el.scrollLeft = Math.max(0, x - laneLabelPx(el) - barPx);
+    }
+  }, [position, pps, barPx]);
   const summary = editing
     ? `${marks.length} event${marks.length === 1 ? '' : 's'} · ${bars} bar${bars === 1 ? '' : 's'}`
     : empty
@@ -837,8 +862,46 @@ export function ArrangementDrawer({
       {editor ? (
         <div className="arrangement-toolbar">
           <div className="arrangement-tools" role="toolbar" aria-label="Arrangement tools" aria-orientation="horizontal">
-          {editing ? (
+          {editing && playback ? (
+            <div className="arrangement-transport" role="group" aria-label="Playback">
+              {playing ? (
+                <button type="button" className="arrangement-action is-primary tap" data-play="stop"
+                  title="Stop the arrangement: the live mix comes back"
+                  onClick={() => playback.stop()}>
+                  <Square aria-hidden="true" size={11} strokeWidth={2.75} /> Stop
+                </button>
+              ) : (
+                <button type="button" className="arrangement-action is-primary tap" data-play="play"
+                  title="Play the arrangement from bar 1"
+                  onClick={() => {
+                    const r = playback.play();
+                    if (!r.ok) setStatus({ text: r.reason, tone: 'refused' });
+                  }}>
+                  <Play aria-hidden="true" size={11} strokeWidth={2.75} /> Play
+                </button>
+              )}
+              <button type="button" className="arrangement-icon tap" aria-label="Restart" title="Restart from bar 1"
+                aria-disabled={!playing || undefined}
+                onClick={() => {
+                  if (!playing) return setStatus({ text: 'Play first: Restart starts it again from bar 1', tone: 'refused' });
+                  const r = playback.play();
+                  if (!r.ok) setStatus({ text: r.reason, tone: 'refused' });
+                }}>
+                <RotateCcw aria-hidden="true" size={13} strokeWidth={2.25} />
+              </button>
+              <button type="button" className="arrangement-icon tap" aria-label="Loop" title="Loop at the end"
+                aria-pressed={playback.loop} onClick={() => playback.setLoop(!playback.loop)}>
+                <Repeat aria-hidden="true" size={13} strokeWidth={2.25} />
+              </button>
+              <span className="arrangement-position" aria-label="Position">
+                <span className="value-number" data-position={position}>{positionLabel(position)}</span>
+                <span className="value-unit"> / {working?.lengthBars ?? 0}{playing && playback.pass > 1 ? ` · pass ${playback.pass}` : ''}</span>
+              </span>
+            </div>
+          ) : null}
+          {editing && !playing ? (
             <>
+              <span className="arrangement-sep" aria-hidden="true" />
               <button type="button" className="arrangement-action tap" title={`Insert a scene at ${takePosition(insertAt)}`}
                 onClick={() => act(editor.insert('scene', insertAt), { done: 'Scene inserted' })}>
                 <Plus aria-hidden="true" size={12} strokeWidth={2.5} /> Scene
@@ -901,9 +964,11 @@ export function ArrangementDrawer({
               </button>
             </>
           ) : null}
-          <button type="button" className="arrangement-action tap" title="Open an arrangement file, or a take (v2)" onClick={() => fileInput.current?.click()}>
-            <FolderOpen aria-hidden="true" size={12} strokeWidth={2.5} /> Open
-          </button>
+          {playing ? null : (
+            <button type="button" className="arrangement-action tap" title="Open an arrangement file, or a take (v2)" onClick={() => fileInput.current?.click()}>
+              <FolderOpen aria-hidden="true" size={12} strokeWidth={2.5} /> Open
+            </button>
+          )}
           <input
             ref={fileInput}
             type="file"
@@ -916,7 +981,7 @@ export function ArrangementDrawer({
               event.currentTarget.value = '';
             }}
           />
-          {editing ? (
+          {editing && !playing ? (
             <button
               type="button"
               className="arrangement-icon arrangement-help-toggle tap"
@@ -966,7 +1031,10 @@ export function ArrangementDrawer({
           data-beats={barPx >= 64 || undefined}
           style={{ ['--bar-px' as string]: `${barPx}px`, ['--step-px' as string]: `${pps}px` }}
         >
-          <div className="arrangement-grid" style={{ width: `calc(var(--lane-label) + ${width}px)` }}>
+          <div className="arrangement-grid" data-playing={playing || undefined} style={{ width: `calc(var(--lane-label) + ${width}px)` }}>
+            {editing && position >= 0 ? (
+              <div className="arrangement-playhead" aria-hidden="true" style={{ left: `calc(var(--lane-label) + ${position * pps}px)` }} />
+            ) : null}
             <div className="arrangement-ruler" aria-hidden="true">
               <span className="arrangement-corner">Bar</span>
               <div className="arrangement-ruler-track" style={{ width }}>
@@ -1006,6 +1074,7 @@ export function ArrangementDrawer({
                             data-open={m.open || undefined}
                             data-flag={m.flag || undefined}
                             data-conflict={m.conflict || undefined}
+                            data-sounding={(editing && playing && playback?.current === m.key) || undefined}
                             aria-current={isSel || undefined}
                             data-selected={(!isSel && selection.has(m.key)) || undefined}
                             aria-controls={inspectorId}

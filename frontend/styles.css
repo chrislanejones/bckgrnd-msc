@@ -1120,6 +1120,63 @@ body {
   cursor: not-allowed;
 }
 
+/* Playback (Night 13): Play or Stop, Restart, Loop and the position, ahead of the
+   edit tools, which step aside while it plays. Touch sizes: the coarse-pointer rule
+   for .arrangement-action and .arrangement-icon below. */
+.arrangement-transport {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.arrangement-icon[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--color-acid) 60%, var(--color-line));
+  color: var(--color-acid);
+}
+
+.arrangement-position {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 4.5rem;
+  padding-inline: var(--space-1);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.arrangement-position .value-number {
+  font-weight: 800;
+}
+
+.arrangement-grid {
+  position: relative;
+}
+
+/* Above the lanes, under the sticky lane labels. Moved by the engine's own position. */
+.arrangement-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--color-acid);
+  pointer-events: none;
+}
+
+/* While an arrangement plays, the live instrument can't be touched (it is inert); it
+   says so by fading back. */
+[data-arranging] > .perform-area,
+[data-arranging] > .inspector {
+  opacity: 0.55;
+}
+
+.arrangement-marker[data-sounding] {
+  outline: 2px solid var(--color-acid);
+  outline-offset: 1px;
+}
+
 .arrangement-sep {
   flex: none;
   width: 1px;

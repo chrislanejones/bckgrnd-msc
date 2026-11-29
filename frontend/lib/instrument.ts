@@ -16,6 +16,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_REPEAT_DIVISION, engine, GESTURE_KIND, REPEAT_DIVISIONS, SCENE_ACCENT, SCENE_TIMING } from './engine';
 import type { Deck as DeckId, EngineEvent as WireEvent, RepeatDivision, SceneAccent } from './engine';
+import { ARRANGEMENT_EVENT } from './engine';
+import { compileArrangement, type CompiledArrangement } from './arrangement-player';
 import { emptyFlags, fetchLibrary, fetchTrack } from './api';
 import {
   PARAMETERS,
@@ -219,6 +221,35 @@ const CONTINUOUS_MASKS: Mask[] = ['full', 'nodrums', 'nomusic'];
 
 /** The held effects (temporary overrides), and the engine gesture each one is. */
 export type HeldKind = 'echo' | 'filter' | 'repeat';
+
+/** Whether the arrangement drawer's Loop is on, per viewer. */
+export const ARRANGEMENT_LOOP_PREF = 'bckgrnd-msc:arrangement-loop';
+
+/** What `arrangement ended` (74) says, by its reason (docs/NIGHT13_SPEC.md, Ending). */
+export const ARRANGEMENT_ENDED: Record<number, string> = {
+  0: 'The arrangement played to the end',
+  2: 'Arrangement stopped',
+  3: 'Arrangement stopped: Play started the track',
+  4: 'Arrangement stopped: the track changed',
+  5: 'Arrangement stopped by Panic',
+  10: 'Arrangement stopped',
+};
+
+/** Arrangement playback as the drawer shows it (`inst.arrangement.playback`). */
+export type ArrangementPlayback = {
+  /** `starting`: sent, the engine hasn't said it started yet. */
+  state: 'stopped' | 'starting' | 'playing';
+  /** 1 from Play, up by one each loop; 0 when stopped. */
+  pass: number;
+  loop: boolean;
+  /** The last thing to say about it, or null. */
+  status: string | null;
+  /** The arrangement event whose cue ran last, while playing. */
+  current: string | null;
+  /** What the compile had to decide (a missing `initial` id, say). */
+  notes: string[];
+  lengthSteps: number;
+};
 const HELD_KINDS: readonly HeldKind[] = ['echo', 'filter', 'repeat'];
 const HELD_GESTURE: Record<HeldKind, (typeof GESTURE_KIND)[keyof typeof GESTURE_KIND]> = {
   echo: GESTURE_KIND.echoThrow,
@@ -262,6 +293,8 @@ export function useInstrument() {
   /** Each stem's echo send. A track change puts them back to the stems' own amounts. */
   const [sends, setSends] = useState<Record<StemId, number>>(defaultSends);
   const [mixing, setMixing] = useState<string | null>(null);
+  /** An arrangement is starting or playing (docs/NIGHT13_SPEC.md): live commands wait. */
+  const arrangingRef = useRef(false);
   const [nextId, setNextId] = useState<string>('');
   /**
    * Continuous mix. `swap` also steps the stem groups on at each handover; `plain`
@@ -627,6 +660,8 @@ export function useInstrument() {
   /** A project opens stopped, even if this engine was already playing. */
   async function openProject(p: Project) {
     if (mixing) throw new Error('Open is available after the mix finishes.');
+    // An arrangement playing stops (and says so) before the project replaces its world.
+    if (arrangingRef.current) engine.arrangementStop();
     const arranged = await loadArrangement(p.trackId);
     if (!arranged) throw new Error(`Missing source track: ${p.trackId}`);
     cancelTempoGlide();
@@ -1928,7 +1963,8 @@ export function useInstrument() {
   );
 
   const startRecording = () => {
-    if (!track) return;
+    // An arrangement playing is not a performance: nothing it does goes in a take.
+    if (!track || arrangingRef.current) return;
     recordedTrack.current = track.id;
     // Armed if the engine's last frame was playing; otherwise by its first one that is.
     recordSawPlaying.current = framePlaying.current;
@@ -2020,6 +2056,10 @@ export function useInstrument() {
   const [arrangementView, setArrangementView] = useState(() => arrangementOf(arranger));
   useEffect(() => arranger.subscribe(() => setArrangementView(arrangementOf(arranger))), [arranger]);
 
+  /** While an arrangement plays, its document holds still (docs/NIGHT13_SPEC.md). */
+  const LOCKED: ArrangementResult = { ok: false, reason: 'Stop the arrangement to edit it.' };
+  const unlessPlaying = <A extends unknown[]>(f: (...args: A) => ArrangementResult) =>
+    (...args: A): ArrangementResult => (arrangingRef.current ? LOCKED : f(...args));
   const arrangementActions = useStable({
     /** Arrange the opened take, else the live one. The take itself is never changed. */
     fromTake: (): ArrangementResult => {
@@ -2045,17 +2085,18 @@ export function useInstrument() {
     select: (id: string | null) => arranger.select(id),
     selectMany: (ids: readonly string[]) => arranger.selectMany(ids),
     toggleSelect: (id: string) => arranger.toggleSelect(id),
-    nudgeSelection: (dir: -1 | 1, by?: Snap) => arranger.nudgeSelection(dir, by),
-    removeSelection: () => arranger.removeSelection(),
-    setLength: (bars: number) => arranger.setLength(bars),
-    move: (id: string, at: number) => arranger.move(id, at),
-    nudge: (id: string, dir: -1 | 1, by?: Snap) => arranger.nudge(id, dir, by),
-    remove: (id: string) => arranger.remove(id),
-    duplicate: (id: string) => arranger.duplicate(id),
-    insert: <K extends 'scene' | 'fill'>(kind: K, at: number, props?: InsertProps[K]) => arranger.insert(kind, at, props),
-    update: (id: string, props: UpdateProps) => arranger.update(id, props),
-    undo: () => arranger.undo(),
-    redo: () => arranger.redo(),
+    nudgeSelection: unlessPlaying((dir: -1 | 1, by?: Snap) => arranger.nudgeSelection(dir, by)),
+    removeSelection: unlessPlaying(() => arranger.removeSelection()),
+    setLength: unlessPlaying((bars: number) => arranger.setLength(bars)),
+    move: unlessPlaying((id: string, at: number) => arranger.move(id, at)),
+    nudge: unlessPlaying((id: string, dir: -1 | 1, by?: Snap) => arranger.nudge(id, dir, by)),
+    remove: unlessPlaying((id: string) => arranger.remove(id)),
+    duplicate: unlessPlaying((id: string) => arranger.duplicate(id)),
+    insert: <K extends 'scene' | 'fill'>(kind: K, at: number, props?: InsertProps[K]): ArrangementResult =>
+      (arrangingRef.current ? LOCKED : arranger.insert(kind, at, props)),
+    update: unlessPlaying((id: string, props: UpdateProps) => arranger.update(id, props)),
+    undo: () => !arrangingRef.current && arranger.undo(),
+    redo: () => !arrangingRef.current && arranger.redo(),
     /** The arrangement as its own file, or null with none open. */
     exportArrangement: () => (arranger.working ? arrangementFile(arranger.working) : null),
     /** Download it (`bckgrnd-arrangement-<track>-<YYYY-MM-DD-HHmm>.json`); no longer dirty. */
@@ -2068,12 +2109,120 @@ export function useInstrument() {
     },
     /** Open an arrangement file, or a take v2 file (converted). A refusal leaves what was open. */
     open: (text: string, filename?: string): ArrangementResult => {
+      if (arrangingRef.current) return LOCKED;
       const opened = openArrangementText(text);
       if (!opened.ok) return { ok: false, reason: filename ? `Couldn't open ${filename}: ${opened.reason}` : opened.reason };
       arranger.load(opened.arrangement, opened.notes);
       return { ok: true };
     },
-    close: () => arranger.close(),
+    close: () => {
+      if (arrangingRef.current) engine.arrangementStop();
+      arranger.close();
+    },
+  });
+
+  // ---- Arrangement playback (docs/NIGHT13_SPEC.md) ----------------------------------
+  //
+  // The working arrangement compiled and played by the engine on its own clock, from
+  // bar 1. The live instrument is left alone: while it plays, the performance area is
+  // inert and live commands are refused, and when it ends (any way) the engine puts
+  // back the mix, tempo, loop and lanes from before Play. Its events never reach the
+  // request books or a take (`engine.onArrangementEvents`).
+  const [playback, setPlayback] = useState<ArrangementPlayback>(() => ({
+    state: 'stopped',
+    pass: 0,
+    loop: readChoice(ARRANGEMENT_LOOP_PREF, ['on', 'off'] as const, 'off') === 'on',
+    status: null,
+    current: null,
+    notes: [],
+    lengthSteps: 0,
+  }));
+  const [arrangementPosition, setArrangementPosition] = useState(-1);
+  arrangingRef.current = playback.state !== 'stopped';
+  const compiledRef = useRef<CompiledArrangement | null>(null);
+  useEffect(() => engine.subscribe((t) => setArrangementPosition(t.arrangement.position)), []);
+  useEffect(
+    () =>
+      engine.onArrangementEvents((events) => {
+        for (const e of events) {
+          if (e.kind === ARRANGEMENT_EVENT.started) {
+            setPlayback((p) => ({ ...p, state: 'playing', pass: 1, current: null, status: 'Playing the arrangement from bar 1' }));
+          } else if (e.kind === ARRANGEMENT_EVENT.cue) {
+            const id = compiledRef.current?.events.get(e.requestId) ?? null;
+            setPlayback((p) => ({ ...p, current: id }));
+          } else if (e.kind === ARRANGEMENT_EVENT.wrapped) {
+            setPlayback((p) => ({ ...p, pass: e.a, current: null, status: `Looping: pass ${e.a}` }));
+          } else if (e.kind === ARRANGEMENT_EVENT.ended) {
+            setPlayback((p) => ({ ...p, state: 'stopped', pass: 0, current: null, status: ARRANGEMENT_ENDED[e.b] ?? 'Arrangement stopped' }));
+          }
+        }
+      }),
+    [],
+  );
+  useEffect(
+    () =>
+      engine.onArrangementResult((r) => {
+        if (r.reason === 0) return;
+        setPlayback((p) => ({ ...p, state: 'stopped', status: `Couldn't play the arrangement: ${REASON[r.reason] ?? 'refused'}` }));
+      }),
+    [],
+  );
+
+  const playbackActions = useStable({
+    /** Compile the working arrangement and play it from bar 1. Playing it already restarts it. */
+    play: (): ArrangementResult => {
+      const doc = arranger.working;
+      const fail = (reason: string): ArrangementResult => {
+        setPlayback((p) => ({ ...p, status: reason }));
+        return { ok: false, reason };
+      };
+      if (!doc) return fail('No arrangement to play.');
+      if (!track || !scenes) return fail('Load a track first.');
+      if (mixing) return fail('Arrangements play after the mix finishes.');
+      const lanes = (sets: ScenePatterns | undefined) => (sets && Object.keys(sets).length ? patterns.scenePayload(sets) : null);
+      const compiled = compileArrangement(doc, {
+        track: track.id,
+        scenes: Object.fromEntries(scenes.slots.map((s) => [s.slot, { mix: s, lanes: lanes(s.patterns) }])),
+        fillStyles: liveStyles,
+        beatFills: liveBeats,
+        live: { mix: workingMix(), swing },
+        stemDefaults: projectFromTrack(track).stems,
+      });
+      if (!compiled.ok) return fail(compiled.reason);
+      // An arrangement is not a performance: a take recording ends here, and held
+      // effects are let go (the engine lets go of them too).
+      if (recorder.state === 'recording') recorder.interrupt('stop', lastPlayingStep.current);
+      clearHeld('echo');
+      clearHeld('filter');
+      clearHeld('repeat');
+      cancelTempoGlide();
+      compiledRef.current = compiled.program;
+      setPlayback((p) => ({
+        ...p,
+        state: 'starting',
+        current: null,
+        notes: compiled.program.notes,
+        lengthSteps: compiled.program.lengthSteps,
+        status: 'Starting the arrangement',
+      }));
+      engine.clearError();
+      void engine.arrangementPlay(compiled.program.wire, playback.loop).catch((e: Error) => {
+        setError(e.message);
+        setPlayback((p) => ({ ...p, state: 'stopped', status: `Couldn't play the arrangement: ${e.message}` }));
+      });
+      return { ok: true };
+    },
+    /** Stop it: the transport stops and the live instrument is as it was before Play. */
+    stop: () => {
+      if (!arrangingRef.current) return;
+      engine.arrangementStop();
+    },
+    /** Loop at the end, or not: remembered, and taken by a playing arrangement at once. */
+    setLoop: (on: boolean) => {
+      writeChoice(ARRANGEMENT_LOOP_PREF, on ? 'on' : 'off');
+      engine.arrangementLoop(on);
+      setPlayback((p) => ({ ...p, loop: on }));
+    },
   });
 
   // The developer log: `__BCKGRND_RECORDING__.table()` in the console, and the checks.
@@ -2247,7 +2396,14 @@ export function useInstrument() {
     /** The performance recording: what Lacey's Record indicator binds to. */
     recording: { ...recordingView, ...openedView, ...recordingActions },
     /** The working arrangement and its edits (docs/ARRANGEMENT.md): what the arrangement editor binds to. */
-    arrangement: { ...arrangementView, ...arrangementActions },
+    arrangement: {
+      ...arrangementView,
+      ...arrangementActions,
+      /** Playback of the working arrangement (docs/NIGHT13_SPEC.md). */
+      playback: { ...playback, position: arrangementPosition, ...playbackActions },
+    },
+    /** True while an arrangement plays: the performance area is inert. */
+    arranging: playback.state !== 'stopped',
     // intents, each with one identity for the life of the app
     ...actions,
   };
