@@ -696,8 +696,8 @@ agents. Timebox about two hours.
 ## Panic
 
 The two intermittent Panic checks ("repeat: Panic stops the transport", "mixing: Panic
-abandons the mix") were watched in the full `verify-ui` run below; their outcome is in the
-gates. Arrangement Panic was traced by reading and tested: the worklet handles `play`
+abandons the mix") both passed in the one full `verify-ui` run. One run proves nothing about
+an intermittent failure; they stay open in the parking lot with their diagnostics. Arrangement Panic was traced by reading and tested: the worklet handles `play`
 then `panic` in order, the engine ends the arrangement inside `panic()` after the cancels
 and before the latch goes, and the host drops telemetry older than either command (both
 carry the transport serial). No retry was added anywhere.
@@ -711,3 +711,26 @@ carry the transport serial). No retry was added anywhere.
 | Browser and native render-parity legs | `tools/verify-render-parity.mjs` needs `NATIVE_CDP`. The engine-level parity ran instead (below) |
 | Bit-exact audio across restarts | The engine's noise is one stream per thread (Night 11 parking lot). Events repeat exactly |
 | npm publish, deploy | Not asked; not done |
+
+## Final gates (`7a98c6a`)
+
+| Gate | Result |
+|---|---|
+| cargo fmt --check, clippy --all-targets -D warnings | Pass |
+| cargo test --release (no_alloc included) | **382 pass**, 0 fail, 1 ignored (329 lib, was 319; no_alloc 10, was 9) |
+| Engine render parity, no arrangement loaded | **40 of 40** render hashes identical to `6c5577f` (`examples/render_hashes.rs`: 20 tracks, plain and with a live scene, fill and Rise) |
+| check-arrangement-player | **29** pass (compiler, then compiled programs on the built wasm) |
+| check-arrangement --mutants, contract, scenes, recording, editing | Pass |
+| typecheck, lint | Pass; lint the same 5 warnings |
+| verify-ui (full, `php artisan serve`) | **1,111 ok, 1 fail**: "playback: Stop ends it" read `data-playing` before the telemetry frame after the stop event. Fixed in the check (`7a98c6a`, waits up to 5 s, prints what it read); the playback checks then passed 3 runs of 3 |
+| Both old Panic checks | Passed in that run |
+| PHPUnit | 318 tests, **3 fail**, the same 3 on the untouched `6c5577f` in this container (root, PHP 8.3) |
+| Wasm | **263,869 B** (+12,352, +4.9%) |
+| verify:web, verify:desktop as suites, build:netlify | Not run as suites: the stages above ran one by one; no static build or Netlify build was made |
+| Installed native app, browser/native render parity | Not run (no installed app) |
+
+## Stacked PRs
+
+Integration order is unchanged and bottom-up: #12 (`night9/run`) → #13 → #14 → #15 →
+#16 → this branch. MCP #5 (synced to `aad127b`, Night 11) follows #14; resync the MCP once
+#15 and #16 are in. No PR opened for this branch.
