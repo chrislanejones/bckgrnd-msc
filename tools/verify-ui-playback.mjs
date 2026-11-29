@@ -41,6 +41,17 @@ export async function playbackChecks({ open, check }) {
   const status = () => drawer.locator('.arrangement-status').textContent();
   const playingAttr = () => page.locator('.app').getAttribute('data-playing');
   const waitStatus = (re) => page.waitForFunction((src) => new RegExp(src).test(document.querySelector('.arrangement .arrangement-status')?.textContent ?? ''), re.source, RT);
+  // `data-playing` follows telemetry (~30 Hz); the status line follows the engine's
+  // events, which can arrive a frame earlier. Wait for the telemetry to agree, and say
+  // what it read if it never does (a frame stuck on "playing" is a real failure).
+  const stoppedWithin = async (ms = 5000) => {
+    try {
+      await page.waitForFunction(() => document.querySelector('.app')?.getAttribute('data-playing') === 'no', null, { timeout: ms });
+      return { ok: true };
+    } catch {
+      return { ok: false, detail: `data-playing ${await playingAttr()} ${ms} ms after "${await status()}", position ${await position()}` };
+    }
+  };
   const playButton = drawer.locator('[data-play="play"]');
   const stopButton = drawer.locator('[data-play="stop"]');
   try {
@@ -98,7 +109,7 @@ export async function playbackChecks({ open, check }) {
     check('playback: the playhead moved across the lanes', left > 0);
     check('playback: each event lit as it sounded', ['p1', 'p2', 'p3', 'p4'].every((k) => sounding.has(k)), [...sounding].join(','));
     await waitStatus(/played to the end/);
-    check('playback: it ends by itself and says so', (await playingAttr()) === 'no' && /played to the end/.test(await status()));
+    { const r = await stoppedWithin(); check('playback: it ends by itself and says so', r.ok && /played to the end/.test(await status()), r.detail); }
     check('playback: the live instrument comes back', await page.evaluate(() => !document.querySelector('.perform-area')?.inert));
     check('playback: Shift+2 launched nothing while it played', (await page.locator('.scene-slot').nth(1).locator('.scene-pad').getAttribute('aria-pressed')) !== 'true');
 
@@ -113,19 +124,19 @@ export async function playbackChecks({ open, check }) {
     check('playback: Restart goes back to bar 1', (await position()) < 16 && (await playingAttr()) === 'yes');
     await stopButton.click();
     await waitStatus(/^Arrangement stopped$/);
-    check('playback: Stop ends it', (await playingAttr()) === 'no');
+    { const r = await stoppedWithin(); check('playback: Stop ends it', r.ok, r.detail); }
 
     // Panic, and the transport's own Stop.
     await playButton.click();
     await page.waitForFunction(() => Number(document.querySelector('.arrangement-position [data-position]')?.getAttribute('data-position')) >= 2, null, RT);
     await page.getByRole('button', { name: 'Panic', exact: true }).first().click();
     await waitStatus(/stopped by Panic/);
-    check('playback: Panic ends it', (await playingAttr()) === 'no');
+    { const r = await stoppedWithin(); check('playback: Panic ends it', r.ok, r.detail); }
     await playButton.click();
     await page.waitForFunction(() => Number(document.querySelector('.arrangement-position [data-position]')?.getAttribute('data-position')) >= 2, null, RT);
     await page.getByRole('button', { name: 'Stop the track', exact: true }).click();
     await waitStatus(/^Arrangement stopped$/);
-    check('playback: the transport Stop ends it', (await playingAttr()) === 'no');
+    { const r = await stoppedWithin(); check('playback: the transport Stop ends it', r.ok, r.detail); }
 
     // Loop: a second pass.
     await drawer.getByRole('button', { name: 'Loop' }).click();
