@@ -553,3 +553,90 @@ fn beat_repeat_events_and_the_serial_column_allocate_and_free_nothing() {
         "a serial went down"
     );
 }
+
+/// A pattern payload with two lanes: drum lane `index` with one hit, and a bass lane
+/// (engine lane 4) with one note at `step`, so a note lane swaps too.
+fn drum_and_bass(index: usize, step: usize, velocity: f32) -> Vec<f32> {
+    let mut out = drum(index, step, velocity);
+    out[0] = 2.0;
+    // Bass: one event, NOTE_WIDTH floats: step, len, vel, accent, count, six pitches.
+    out.extend([4.0, 1.0, 1.0]);
+    out.extend([
+        step as f32,
+        2.0,
+        0.8,
+        0.0,
+        1.0,
+        40.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0,
+    ]);
+    out
+}
+
+/// Night 13: an arrangement with every cue kind, lanes on its scene, Fill into and Rise
+/// (drum and note lanes), looping twice and then playing to its end, which stops the
+/// transport and puts the live state back, all inside `process()`.
+#[test]
+fn arrangement_playback_allocates_and_frees_nothing_on_the_audio_path() {
+    use bckgrnd_msc_engine::scene::arrangement::{cue, end_mode};
+    let mut rig = Rig::new();
+    let base = faders(&rig.e, 0.7);
+    let a = faders(&rig.e, 0.4);
+    let b = faders(&rig.e, 0.9);
+    let vectors: Vec<f32> = [base, a, b].concat();
+    let c = |at: u32, kind: u8, event: u32, vector: u32, arg: u32| {
+        [
+            at as f64,
+            kind as f64,
+            event as f64,
+            vector as f64,
+            0.0,
+            0.0,
+            arg as f64,
+            1.0,
+        ]
+    };
+    let cues: Vec<f64> = [
+        c(4, cue::SCENE, 0, 1, 0),
+        c(16, cue::FILL, 1, 0, 0),
+        c(32, cue::FILL_INTO, 2, 2, 0),
+        c(64, cue::RISE, 3, 1, 2),
+        c(80, cue::RISE_FILL, 3, 0, 0),
+        c(100, cue::REPEAT_ON, 4, 0, 8),
+        c(108, cue::REPEAT_OFF, 4, 0, 0),
+        c(112, cue::REPEAT_ON, 5, 0, 16),
+        c(128, cue::REPEAT_OFF, 5, 0, 0),
+    ]
+    .concat();
+    let header = [1.0, 128.0, 180.0, 0.1, 0.0, 8.0, 0.0, end_mode::STOP as f64];
+    // Message handlers: these may allocate.
+    assert_eq!(rig.e.arrangement_load(&header, &cues, &vectors), 0);
+    assert!(rig.e.arrangement_lanes(0, &drum_and_bass(0, 8, 0.9)));
+    assert!(rig.e.arrangement_lanes(2, &drum_and_bass(1, 52, 0.9)));
+    assert!(rig.e.arrangement_lanes(3, &drum_and_bass(2, 100, 0.9)));
+    assert_eq!(
+        rig.call("arrangement_play", |e| e.arrangement_play(true)),
+        0
+    );
+    rig.until(event::ARRANGEMENT_WRAPPED);
+    rig.until(event::ARRANGEMENT_WRAPPED);
+    rig.call("arrangement_set_loop", |e| e.arrangement_set_loop(false));
+    rig.until(event::ARRANGEMENT_ENDED);
+    assert!(rig.allocs.is_empty(), "allocated: {:?}", rig.allocs);
+    for kind in [
+        event::SCENE_APPLIED,
+        event::PATTERNS_APPLIED,
+        event::FILL_STARTED,
+        event::BUILD_APPLIED,
+        event::REPEAT_STARTED,
+        event::REPEAT_ENDED,
+    ] {
+        assert!(rig.seen.iter().any(|x| x[0] == kind as f64), "event {kind}");
+    }
+    assert!(!rig.e.is_playing());
+    assert!(!rig.e.arrangement_active());
+}

@@ -60,7 +60,9 @@ impl Engine {
         phrase_bars: u8,
         length: u8,
     ) -> u8 {
-        let verdict = if !self.fill_args_ok(index, phrase_bars, length) {
+        let verdict = if self.arranging() {
+            reason::ARRANGEMENT
+        } else if !self.fill_args_ok(index, phrase_bars, length) {
             reason::INVALID
         } else if !self.transport.playing {
             reason::NOT_PLAYING
@@ -122,7 +124,9 @@ impl Engine {
         values: &[f32],
         accent: u8,
     ) -> u8 {
-        let (verdict, part) = if !scheduler::valid(values) || accent > scheduler::accent::CRASH {
+        let (verdict, part) = if self.arranging() {
+            (reason::ARRANGEMENT, detail::NONE)
+        } else if !scheduler::valid(values) || accent > scheduler::accent::CRASH {
             (reason::INVALID, detail::SCENE)
         } else if !self.fill_args_ok(index, phrase_bars, length) {
             (reason::INVALID, detail::FILL)
@@ -178,6 +182,9 @@ impl Engine {
     ///   partner would. A waiting fill is cancelled with it; one already playing runs
     ///   its bar and is unlinked (52).
     pub fn cancel_fill(&mut self, request_id: u32) -> bool {
+        if crate::arrangement::is_arrangement_id(request_id) {
+            return false;
+        }
         match self.scheduler.fill_state(request_id) {
             Some((true, Link::None)) => self.scheduler.cancel_fill(request_id),
             Some((_, Link::Scene(scene))) => self.cancel_scene(scene),

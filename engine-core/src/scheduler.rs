@@ -256,6 +256,15 @@ pub mod event {
     /// last onset, -1 if none since a seek or Play, `b` = [`crate::perform::repeat_ended`]).
     pub const REPEAT_STARTED: u8 = 61;
     pub const REPEAT_ENDED: u8 = 62;
+    /// Arrangement playback (`docs/NIGHT13_SPEC.md`, Events): started (`id` =
+    /// [`crate::scene::arrangement::ID_BASE`], `a` = its length in steps, `b` = loop
+    /// 0/1), a cue run (`id` = the cue's request id, `a` = the position, `b` = the cue
+    /// kind), a loop wrap (`a` = the pass now starting) and the end (`a` = the position,
+    /// `b` = the reason, 0 for having played to the end).
+    pub const ARRANGEMENT_STARTED: u8 = 71;
+    pub const ARRANGEMENT_CUE: u8 = 72;
+    pub const ARRANGEMENT_WRAPPED: u8 = 73;
+    pub const ARRANGEMENT_ENDED: u8 = 74;
 }
 
 /// The accent a scene, a Fill into's scene or a Rise's landing carries
@@ -291,6 +300,8 @@ pub mod reason {
     /// One part of a linked request was cancelled because its partner was replaced
     /// (`docs/NIGHT8_PROTOCOL.md`).
     pub const LINKED: u8 = 11;
+    /// Refused because an arrangement is playing (`docs/NIGHT13_SPEC.md`).
+    pub const ARRANGEMENT: u8 = 12;
 }
 
 /// Numbers per event: `[kind, request id, a, b, serial]`. The serial is the
@@ -606,6 +617,39 @@ impl Scheduler {
             link,
         });
         self.announce_fill(t);
+    }
+
+    /// Put fill `index` (already checked against the track) in the fill slot, due on the
+    /// current onset: an arrangement's cue, run before this onset's fill step
+    /// (`docs/NIGHT13_SPEC.md`). Not announced. False, and nothing changed, if a fill
+    /// is already waiting.
+    pub fn place_fill(&mut self, request_id: u32, index: u32, length: u8, link: Link) -> bool {
+        if self.fill.is_some() {
+            return false;
+        }
+        self.fill = Some(PendingFill {
+            request_id,
+            index,
+            phrase_bars: 0,
+            length,
+            start_serial: self.serial,
+            link,
+        });
+        true
+    }
+
+    /// End the active fill if it has played its last step, as this onset's fill step
+    /// would have: for an arrangement ending on the onset after it.
+    pub fn finish_fill(&mut self, step: usize) {
+        if let Some(a) = self.active_fill.filter(|a| a.pos + 1 >= FILL_STEPS) {
+            self.active_fill = None;
+            self.events.push(
+                event::FILL_ENDED,
+                a.request_id,
+                step as f64,
+                reason::OK as f64,
+            );
+        }
     }
 
     /// Time the waiting fill tied to `partner` for the bar starting on onset serial

@@ -267,7 +267,9 @@ impl Engine {
     ) -> u8 {
         let with_fill = fill_id != 0;
         let replacing = self.build.as_ref().map(|b| b.request_id);
-        let (verdict, part) = if !BUILD_BARS.contains(&bars) {
+        let (verdict, part) = if self.arranging() {
+            (reason::ARRANGEMENT, detail::NONE)
+        } else if !BUILD_BARS.contains(&bars) {
             (reason::INVALID, detail::BARS)
         } else if !scheduler::valid(target) {
             (reason::INVALID, detail::TARGET)
@@ -370,6 +372,9 @@ impl Engine {
     /// from, and its landing scene never lands. False when it is not queued or
     /// running: already applied, replaced, cancelled, or never queued.
     pub fn cancel_build(&mut self, request_id: u32) -> bool {
+        if crate::arrangement::is_arrangement_id(request_id) {
+            return false;
+        }
         if self
             .build
             .as_ref()
@@ -569,6 +574,35 @@ impl Engine {
         self.touch(stem_bits(stem, field));
     }
 
+    /// An arrangement's Rise (`docs/NIGHT13_SPEC.md`): a build of `bars` to `target`, with
+    /// no separate landing (a live Rise's shape), started by this onset's build step.
+    /// Not announced. A build still there is replaced, as by a newer request.
+    pub(crate) fn arrangement_build(
+        &mut self,
+        request_id: u32,
+        bars: u32,
+        target: &[f32; SCENE_LEN],
+        accent: bool,
+    ) {
+        self.replace_build(request_id);
+        self.build = Some(Build {
+            request_id,
+            bars,
+            // Only an onset after `queued_at` starts it: this one.
+            queued_at: self.scheduler.serial().saturating_sub(1),
+            started: false,
+            elapsed: 0,
+            from: [0.0; SCENE_LEN],
+            target: *target,
+            land: None,
+            restore: [0.0; SCENE_LEN],
+            inherited: false,
+            keep: 0,
+            touched: 0,
+            accent,
+        });
+    }
+
     /// Report `build queued` for the waiting build with a fresh prediction of its bar
     /// line. Called when it is queued and again whenever the loop changes under it.
     pub(crate) fn announce_build(&mut self) {
@@ -726,6 +760,7 @@ impl Engine {
                     debug_assert_eq!(lanes.link, b.request_id);
                     self.apply_patterns(lanes, step as i32);
                 }
+                self.arrangement_landed(b.request_id, step as i32);
                 if b.accent {
                     self.accent_due = Some(b.request_id);
                 }
