@@ -714,3 +714,34 @@ not. Things to settle before or while building it:
 - **The stall alert can show during the stale-telemetry check.** That check drops frames
   for over a second on purpose; the alert comes and goes with them. Harmless, and the
   check doesn't read it. (Tara)
+
+## Found in Night 13 arrangement playback (11-29-2026)
+
+- **Bar 1 plays from song step 0.** An arrangement made from a take was cut at the bar of
+  the take's first event, wherever that was in the song; it now plays over the song from
+  its top. Playing it over the bars it was performed on needs the song step of bar 1 in
+  the document: an optional field is a format change (v1 readers refuse unknown keys).
+  Chris's call. (Night 14 render will have the same answer.)
+- **A Rise + Fill plays Classic, a bar.** The `rise` event has no fill style or length
+  (ADR-028), so the compiler plays the track's Classic bar fill. A take whose Rise ended
+  with a Busy beat fill replays with a Classic bar. Fix: give `rise` a `fillStyle` and
+  `fillLength` (format change, with the above).
+- **Initial lanes are the project's at Play.** Take v2's `initial` records the mix but not
+  the pattern lanes, so a take recorded over edited lanes replays over whatever lanes the
+  project has now.
+- **No seek, pause or resume.** Starting mid-arrangement means rebuilding a Rise part-way
+  (its `from` base), a fill mid-bar and a held repeat's slice. Not attempted rather than
+  approximated. The player's `pos`, `next` and journal are the state a seek would set.
+- **The engine's noise is one stream per thread** (Night 11): two plays of one
+  arrangement give identical events but not identical samples. A per-engine seeded noise
+  changes every render's bytes once; worth doing before Night 14 if the render must be
+  repeatable to the byte.
+- **The inspector still offers the Length field while playing.** It is refused with the
+  reason; hiding it would be tidier. (Small.)
+- **PHPUnit in a root container fails 3 tests on the untouched Night 12 base too**
+  (`ProjectFilesTest::test_failed_write_keeps_previous_bytes` and two
+  `TrackApiTest` export checks). Root can write a read-only file, and the lockfile wants
+  PHP 8.4 (installed with `--ignore-platform-req=php` on 8.3). Environment, not app.
+- **The MCP isn't resynced.** Nothing it reads changed and renders without an arrangement
+  are byte-identical; resync with the stack once #15 and #16 merge, before Night 15's
+  arrangement tools.

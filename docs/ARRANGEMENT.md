@@ -7,8 +7,10 @@ format and take v2 are unchanged. The schema is
 [`contracts/arrangement.json`](../contracts/arrangement.json); the code is
 `frontend/lib/arrangement.ts`. Where this file and the code disagree, the code is wrong.
 
-There is no replay and no audio. This is the editing model the arrangement editor
-binds to.
+This is the editing model the arrangement editor binds to. Playing it (Night 13) is
+`docs/NIGHT13_SPEC.md`: the document is compiled into a cue program the engine runs
+from bar 1, and nothing here changes while it plays (edits are refused with "Stop the
+arrangement to edit it.").
 
 ## The document
 
@@ -205,9 +207,26 @@ inst.arrangement: {
   save(): boolean;                // downloads it; no longer dirty
   exportArrangement(): { filename: string; json: string } | null;
   open(text: string, filename?: string): Result;   // an arrangement, or a take v2 file
-  close(): void;
+  close(): void;                   // stops a playing arrangement first
+  playback: {                      // Night 13, docs/NIGHT13_SPEC.md
+    state: 'stopped' | 'starting' | 'playing';
+    position: number;              // steps from bar 1, from the engine; -1 when stopped
+    pass: number;                  // 1 from Play, up each loop; 0 when stopped
+    loop: boolean;                 // `bckgrnd-msc:arrangement-loop`
+    status: string | null;         // what it last said ("…played to the end")
+    current: string | null;        // the event whose cue ran last
+    notes: string[];               // what the compile decided (a missing initial id)
+    lengthSteps: number;
+    play(): Result;                // compile and play from bar 1; playing, restarts
+    stop(): void;
+    setLoop(on: boolean): void;
+  };
 }
 ```
+
+While `playback.state` isn't `stopped`, every edit above returns `{ ok: false, reason:
+'Stop the arrangement to edit it.' }`, and `inst.arranging` is true (the performance
+area is inert).
 
 `Result` is `{ ok: true; id?: string } | { ok: false; reason: string }`. For drawing,
 `frontend/lib/arrangement.ts` also exports `spanOf(e)`, `landingOf(e)`, `sceneChanges(a)`,

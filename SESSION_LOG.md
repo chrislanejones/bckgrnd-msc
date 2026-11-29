@@ -658,3 +658,56 @@ Night 12 and 11B parking lot items that need no decision from Chris.
 | build:netlify, verify:web | Pass (`a048d75`) |
 | verify:desktop | **12 of 12** stages, **1,709** ok checks (`a048d75`, was 1,658) |
 | Wasm | 251,517 B, unchanged |
+
+# Night 13 session log (11-29-2026)
+
+Branch `ccr-19b2d875-gdlrlf`, a cloud session, from `night12/parking` at `6c5577f` (PR #16,
+not merged; it stacks on #15 at `4cec3e2`). Spec: the Night 13 brief (arrangement
+playback). Written up in [docs/NIGHT13_SPEC.md](docs/NIGHT13_SPEC.md). One session, no
+agents. Timebox about two hours.
+
+## Work
+
+| Task | Where | Result |
+|---|---|---|
+| **Compiler** | `frontend/lib/arrangement-player.ts` | Arrangement + project → a flat cue program. Refuses conflicts, another track, a missing scene, beat fills a track lacks. A missing `initial` id starts from its default and says so (the Night 11B parking-lot rule) |
+| **Player** | `engine-core/src/arrangement.rs` | Cues run inside `process()` through the live scene, fill, build and Beat Repeat paths, one position per onset, never wrapping with the song. Loop wrap puts the song back on step 0 and the initial state back. Lanes swap with an undo journal |
+| Ending | same | Completion, Stop, `arrangement_stop`, Restart, Play, Panic and a track load each end it with their own reason and put back the mix, tempo, swing, loop, division and latch from before Play |
+| Live commands refused | `lib.rs`, `fills.rs`, `build.rs` | Reason 12 for scenes, fills, builds and patterns; gestures, cue, loop, brake, backspin, scratch and nudge do nothing |
+| Host | `engine.ts`, `engine-processor.ts` | One `arrangement` message; telemetry `[16]` position, `[17]` pass; ids from `0x40000000` go to `onArrangementEvents` only, never the request books or a take |
+| **UI** | `ArrangementDrawer.tsx`, `instrument.ts`, `app.tsx` | Play/Stop, Restart, Loop and the position in the drawer's toolbar; a playhead; the sounding event outlined; edit tools step aside; the performance area and inspector inert; a take recording ends at Play |
+| ADR-030 | `docs/adr/` | **Draft.** 029 left for the take v2 split |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| The engine runs the program, the host only compiles it | The engine's clock is the only one that doesn't drift, and the Night 14 render needs the same player |
+| Cues go through the live paths, placed due on their own onset | One implementation of what a fill, a Fill into, a Rise and a repeat sound like |
+| A Rise + Fill's fill is placed on its last bar, not queued at the Rise's start | Live, the Rise's fill holds the one fill slot from the start; an arrangement may have a plain fill earlier in the Rise |
+| Bar 1 plays from song step 0 | The arrangement records no song step for bar 1; adding one is a format change (parked) |
+| Initial lanes are the project's at Play | Take v2's `initial` has no lanes |
+| A Rise + Fill plays Classic, a bar | The `rise` event has no fill style or length (ADR-028); the Fill menu is a live preference |
+| Playback leaves no trace | The UI never followed it (inert), so the engine puts back what the UI still shows |
+| Completion live = Stop (tails cleared); render = `end_score` | Matches the app's Stop; the header's end mode keeps the render's tails |
+| No seek, pause or resume | Stretch; a partial state (half a Rise, a held repeat) would be guessed |
+| No MCP resync | No contract the MCP reads changed; renders without an arrangement are byte-identical; this session can't push to the MCP repo |
+
+## Panic
+
+The two intermittent Panic checks ("repeat: Panic stops the transport", "mixing: Panic
+abandons the mix") were watched in the full `verify-ui` run below; their outcome is in the
+gates. Arrangement Panic was traced by reading and tested: the worklet handles `play`
+then `panic` in order, the engine ends the arrangement inside `panic()` after the cancels
+and before the latch goes, and the host drops telemetry older than either command (both
+carry the transport serial). No retry was added anywhere.
+
+## Skipped or not claimed
+
+| Item | Why |
+|---|---|
+| Listening | Nobody listened. Event timing is tested; the sound is not |
+| Installed native app, `verify:desktop` in full | No installed app in a cloud container; the browser stages ran against `php artisan serve` |
+| Browser and native render-parity legs | `tools/verify-render-parity.mjs` needs `NATIVE_CDP`. The engine-level parity ran instead (below) |
+| Bit-exact audio across restarts | The engine's noise is one stream per thread (Night 11 parking lot). Events repeat exactly |
+| npm publish, deploy | Not asked; not done |
