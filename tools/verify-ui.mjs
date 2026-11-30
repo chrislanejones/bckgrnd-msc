@@ -15,6 +15,11 @@ import { chromium } from 'playwright';
 import { existsSync } from 'node:fs';
 import { riseChecks } from './verify-ui-rise.mjs';
 import { fillChecks } from './verify-ui-fills.mjs';
+import { repeatChecks } from './verify-ui-repeat.mjs';
+import { recordingChecks } from './verify-ui-recording.mjs';
+import { drawerChecks } from './verify-ui-drawer.mjs';
+import { arrangementChecks } from './verify-ui-arrangement.mjs';
+import { playbackChecks } from './verify-ui-playback.mjs';
 
 const baseUrl = process.argv[2] ?? 'http://127.0.0.1:8080';
 const executablePath =
@@ -1014,7 +1019,21 @@ try {
       const beforeCutoff = await shown('Cutoff');
       const beforeRes = await shown('Resonance');
       const namesBefore = JSON.stringify(await names());
+      // Compare A/B folds into the scenes header (Night 9B): folded with nothing stored,
+      // unfolded by its toggle, and held open by a capture, with a press saying why.
+      const cmpToggle = page.getByRole('button', { name: 'Compare A/B' });
+      check('compare: folded with nothing stored, the toolbar two rows',
+        (await cmpToggle.getAttribute('aria-expanded')) === 'false' && (await page.locator('.compare-bar').count()) === 0);
+      await cmpToggle.click();
+      check('compare: the header toggle unfolds the row it controls',
+        (await cmpToggle.getAttribute('aria-expanded')) === 'true' &&
+          (await page.locator('.compare-bar').getAttribute('id')) === (await cmpToggle.getAttribute('aria-controls')));
       await page.getByRole('button', { name: 'Capture A' }).click();
+      await cmpToggle.click({ force: true });
+      const heldWhy = await page.locator('.scene-status').textContent();
+      check('compare: a capture holds the row open, and pressing the toggle says why',
+        (await cmpToggle.getAttribute('aria-disabled')) === 'true' && (await page.locator('.compare-bar').isVisible()) &&
+          /stays open while comparing/.test(heldWhy ?? ''), heldWhy);
       check('compare: Capture A, and A is what is heard', (await chipText(0)) === 'A · Listening', await chipText(0));
       await page.getByRole('slider', { name: 'Cutoff' }).fill('300');
       const bCutoff = await shown('Cutoff');
@@ -1112,9 +1131,43 @@ try {
   {
     const { page, errors } = await open(1440, 1000);
     try {
+      // Night 11B: "Panic abandons the mix" fails only in the full suite. Keep a trail
+      // of what crosses the worklet port (messages sent, telemetry and mixEnd
+      // received) so a failure says which half failed and what happened after Panic.
+      await page.addInitScript(() => {
+        const trail = (window.__MIX_TRAIL__ = { sent: [], got: [], last: null });
+        const t0 = performance.now();
+        const at = () => Math.round(performance.now() - t0);
+        const post = MessagePort.prototype.postMessage;
+        MessagePort.prototype.postMessage = function (message, ...rest) {
+          const type = message && typeof message === 'object' ? message.type : typeof message;
+          if (type && !['volume', 'send'].includes(type)) trail.sent.push([at(), type, message?.action ?? message?.deck ?? '']);
+          return post.call(this, message, ...rest);
+        };
+        const desc = Object.getOwnPropertyDescriptor(MessagePort.prototype, 'onmessage');
+        Object.defineProperty(MessagePort.prototype, 'onmessage', {
+          configurable: true,
+          get() { return desc.get.call(this); },
+          set(handler) {
+            desc.set.call(this, handler && ((e) => {
+              const m = e.data;
+              if (m?.type === 'telemetry') {
+                const f = m.frame;
+                const now = { playing: f[9] === 1, deck: f[10] === 0 ? 'a' : 'b', mixing: f[11] === 1, step: f[8] };
+                const was = trail.last;
+                if (!was || was.playing !== now.playing || was.deck !== now.deck || was.mixing !== now.mixing) trail.got.push([at(), 'telemetry', JSON.stringify(now)]);
+                trail.last = now;
+              } else if (m?.type && m.type !== 'sceneEvents') trail.got.push([at(), m.type, m.deck ?? '']);
+              return handler.call(this, e);
+            }));
+          },
+        });
+      });
+      await page.reload({ waitUntil: 'networkidle' });
       await page.waitForSelector('.scene-slot');
       await page.getByRole('button', { name: 'Play the track' }).click();
       await page.waitForFunction(() => document.querySelector('.app')?.getAttribute('data-playing') === 'yes');
+      await page.getByRole('button', { name: 'Compare A/B' }).click();
       await page.getByRole('button', { name: 'Capture A' }).click();
       await page.getByRole('button', { name: /^Auto mix/ }).click();
       await page.waitForFunction(() => document.querySelector('.scene-pad')?.disabled === true, null, { timeout: 8000 });
@@ -1129,6 +1182,10 @@ try {
       const fill = page.locator('.fill-button');
       check('mixing: Fill is disabled, and says why',
         (await fill.isDisabled()) && (await fill.getAttribute('title')) === 'Available after mix', await fill.getAttribute('title'));
+      // A press (a touch user's only way to ask: there is no tooltip) says it in the status line.
+      await fill.click({ force: true });
+      const fillWhy = (await page.locator('.scene-status').textContent())?.trim();
+      check('mixing: pressing Fill says why in the status line', fillWhy === 'Fill: Available after mix', fillWhy);
       await page.locator('body').click({ position: { x: 5, y: 600 } });
       await page.keyboard.press('Shift+Digit2');
       await page.waitForTimeout(200);
@@ -1143,6 +1200,10 @@ try {
       const refusedStatus = await page.locator('.scene-status').textContent();
       check('mixing: the refused effect explains when it is available', /available after mix/i.test(refusedStatus), refusedStatus);
       await page.mouse.up();
+      const panicAt = await page.evaluate(() => {
+        const t = window.__MIX_TRAIL__;
+        return t ? t.sent.length : 0;
+      });
       await page.getByRole('button', { name: 'Panic', exact: true }).click();
       // The pads come back at once; playback reports stopped on the next telemetry
       // frame. Wait for both rather than reading the second straight after the first.
@@ -1152,13 +1213,140 @@ try {
         null,
         { timeout: 8000 },
       ).catch(() => {});
-      check('mixing: Panic abandons the mix and the pads come back',
-        (await page.locator('.app').getAttribute('data-playing')) === 'no' &&
-          (await page.locator('.scene-pad').evaluateAll((els) => els.every((el) => !el.disabled))));
+      const afterPanic = await page.evaluate((from) => {
+        const t = window.__MIX_TRAIL__;
+        return {
+          playing: document.querySelector('.app')?.getAttribute('data-playing'),
+          padsOn: [...document.querySelectorAll('.scene-pad')].map((el) => (el.disabled ? 0 : 1)).join(''),
+          lines: [...document.querySelectorAll('.scene-line')].map((el) => el.textContent?.trim()).join(' | '),
+          status: document.querySelector('.scene-status')?.textContent?.trim(),
+          liveWave: [...document.querySelectorAll('.deck-wave')].map((el) => el.getAttribute('data-live')).join(','),
+          telemetry: t?.last,
+          sentAfterPanic: t?.sent.slice(Math.max(0, from - 2)),
+          got: t?.got.slice(-8),
+        };
+      }, panicAt);
+      const panicOk = afterPanic.playing === 'no' && !afterPanic.padsOn.includes('0');
+      check('mixing: Panic abandons the mix and the pads come back', panicOk, panicOk ? '' : JSON.stringify(afterPanic));
     } catch (e) {
       check('mixing: the walk-through ran to the end', false, String(e.message).split('\n')[0]);
     }
     check('mixing: no page errors', errors.length === 0, errors.join('; '));
+    await page.close();
+  }
+
+  // ---- Panic against a stale telemetry frame (Night 12). -------------------------
+  // A frame the worklet posted just before it handled Panic can be read just after
+  // the host applied Panic. It said "playing", and if the audio thread then stalled
+  // nothing corrected it: the transport read playing after Panic. Forced here: hold
+  // the last frame before Panic, drop every later one (a stalled render thread with
+  // the context still running), deliver the held frame after Panic, and read it.
+  {
+    const { page, errors } = await open(1440, 1000);
+    try {
+      await page.addInitScript(() => {
+        const tel = (window.__STALE_TEL__ = { mode: 'pass', deliver: null });
+        const desc = Object.getOwnPropertyDescriptor(MessagePort.prototype, 'onmessage');
+        Object.defineProperty(MessagePort.prototype, 'onmessage', {
+          configurable: true,
+          get() { return desc.get.call(this); },
+          set(handler) {
+            desc.set.call(this, handler && ((e) => {
+              if (e.data?.type === 'telemetry' && tel.mode !== 'pass') {
+                if (tel.mode === 'hold' && e.data.frame[9] === 1) tel.deliver = () => handler.call(this, e);
+                return;
+              }
+              return handler.call(this, e);
+            }));
+          },
+        });
+      });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForSelector('article.stem');
+      const playing = () => page.locator('.app').getAttribute('data-playing');
+      const waitPlaying = (want) => page.waitForFunction((w) => document.querySelector('.app')?.getAttribute('data-playing') === w, want, { timeout: 5000 });
+      await page.getByRole('button', { name: 'Play the track' }).click();
+      await waitPlaying('yes');
+      // Keep the newest frame that says playing, then let none through.
+      await page.evaluate(() => { window.__STALE_TEL__.mode = 'hold'; });
+      await page.waitForFunction(() => window.__STALE_TEL__.deliver !== null, null, { timeout: 5000 });
+      await page.evaluate(() => { window.__STALE_TEL__.mode = 'drop'; });
+      await page.getByRole('button', { name: 'Panic', exact: true }).click();
+      await waitPlaying('no');
+      await page.evaluate(() => window.__STALE_TEL__.deliver());
+      // Not a wait for something to change: nothing should, and a second is ~30
+      // frames' worth of time in which none arrive.
+      await page.waitForTimeout(1000);
+      const after = await playing();
+      check('stale telemetry: a frame from before Panic, read after it, does not say playing again', after === 'no', after);
+      await page.evaluate(() => { window.__STALE_TEL__.mode = 'pass'; });
+      await page.waitForTimeout(300);
+      check('stale telemetry: frames after Panic still say stopped', (await playing()) === 'no');
+      // Play sets "playing" itself; the bar readout shows and moves only on telemetry,
+      // so it moving shows current frames are taken.
+      await page.getByRole('button', { name: 'Play the track' }).click();
+      const readout = () => page.evaluate(() => document.querySelector('.bar-readout .tabular-nums')?.textContent ?? null);
+      const shown = await page.waitForFunction(() => Boolean(document.querySelector('.bar-readout .tabular-nums')?.textContent), null, { timeout: 8000 })
+        .then(() => true, () => false);
+      const bar = await readout();
+      const moved = shown && await page.waitForFunction((was) => document.querySelector('.bar-readout .tabular-nums')?.textContent !== was, bar, { timeout: 8000 })
+        .then(() => true, () => false);
+      check('stale telemetry: after Panic, Play plays and the playhead moves (current frames are taken)', moved && (await playing()) === 'yes', `${bar} -> ${await readout()}`);
+    } catch (e) {
+      check('stale telemetry: the walk-through ran to the end', false, String(e.message).split('\n')[0]);
+    }
+    check('stale telemetry: no page errors', errors.length === 0, errors.join('; '));
+    await page.close();
+  }
+
+  // ---- A stalled audio thread says so (Night 12 parking lot). -------------------
+  // The render thread stops calling `process` with the context still running: no
+  // telemetry arrives. Forced by dropping every frame on the page while playing.
+  {
+    const { page, errors } = await open(1440, 1000);
+    try {
+      await page.addInitScript(() => {
+        const tel = (window.__STALL_TEL__ = { drop: false });
+        const desc = Object.getOwnPropertyDescriptor(MessagePort.prototype, 'onmessage');
+        Object.defineProperty(MessagePort.prototype, 'onmessage', {
+          configurable: true,
+          get() { return desc.get.call(this); },
+          set(handler) {
+            desc.set.call(this, handler && ((e) => (e.data?.type === 'telemetry' && tel.drop ? undefined : handler.call(this, e))));
+          },
+        });
+      });
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForSelector('article.stem');
+      const banner = page.locator('.audio-error[data-stalled]');
+      await page.getByRole('button', { name: 'Play the track' }).click();
+      await page.waitForFunction(() => document.querySelector('.app')?.getAttribute('data-playing') === 'yes', null, { timeout: 5000 });
+      // Frames flowing: two seconds, more than the stall time, with no word.
+      await page.waitForTimeout(2000);
+      check('stall: playing with telemetry flowing says nothing', (await banner.count()) === 0);
+      const t0 = Date.now();
+      await page.evaluate(() => { window.__STALL_TEL__.drop = true; });
+      const said = await banner.waitFor({ state: 'visible', timeout: 4000 }).then(() => true, () => false);
+      const took = Date.now() - t0;
+      check('stall: no telemetry while playing says "Audio has stalled"', said && /Audio has stalled/.test((await banner.textContent()) ?? ''), `${took} ms`);
+      check('stall: not before the stall time (1.5 s)', took >= 1400, `${took} ms`);
+      check('stall: it is an alert, with no Resume button', (await banner.getAttribute('role')) === 'alert' && (await banner.locator('button').count()) === 0);
+      check('stall: the transport still reads playing (said, not acted on)', (await page.locator('.app').getAttribute('data-playing')) === 'yes');
+      await page.evaluate(() => { window.__STALL_TEL__.drop = false; });
+      const gone = await banner.waitFor({ state: 'detached', timeout: 2000 }).then(() => true, () => false);
+      check('stall: frames again clear it', gone);
+      await page.getByRole('button', { name: 'Stop the track', exact: true }).click();
+      await page.waitForFunction(() => document.querySelector('.app')?.getAttribute('data-playing') === 'no', null, { timeout: 5000 });
+      // A few frames after Stop, so the last one taken says stopped.
+      await page.waitForTimeout(300);
+      await page.evaluate(() => { window.__STALL_TEL__.drop = true; });
+      await page.waitForTimeout(2500);
+      check('stall: stopped, missing frames say nothing', (await banner.count()) === 0);
+      await page.evaluate(() => { window.__STALL_TEL__.drop = false; });
+    } catch (e) {
+      check('stall: the walk-through ran to the end', false, String(e.message).split('\n')[0]);
+    }
+    check('stall: no page errors', errors.length === 0, errors.join('; '));
     await page.close();
   }
 
@@ -1167,6 +1355,21 @@ try {
 
   // ---- Fills (Night 8: Fill at, Fill → Drop, Rise + Fill, prefs): tools/verify-ui-fills.mjs.
   await fillChecks({ open, check });
+
+  // ---- Beat Repeat (Night 10: the held pad, its releases, the division pref): tools/verify-ui-repeat.mjs.
+  await repeatChecks({ open, check });
+
+  // ---- Performance recording (docs/PERFORMANCE_EVENTS.md): tools/verify-ui-recording.mjs.
+  await recordingChecks({ open, check });
+
+  // ---- The take's events drawer and Fill length's place (Night 11): tools/verify-ui-drawer.mjs.
+  await drawerChecks({ open, check });
+
+  // ---- The take as a timeline (Night 11B): tools/verify-ui-arrangement.mjs.
+  await arrangementChecks({ open, check });
+
+  // ---- Playing the working arrangement (Night 13): tools/verify-ui-playback.mjs.
+  await playbackChecks({ open, check });
 
   // ---- Tablet: the library is an overlay opened from the transport. -----------
   {
@@ -1312,9 +1515,10 @@ try {
   }
 
   // Inspector, mouse: the master rack fits the window with nothing to scroll, at rest
-  // (Output folded) and on a stem. At 1440 x 900 it fits with Output open too.
-  // Knobs stay 48px (--knob-size, compact).
-  for (const [w, h] of [[1440, 900], [1280, 800], [1180, 800], [1024, 768]]) {
+  // (Output folded) and on a stem, down to 1366 x 640. It fits with Output open too,
+  // except below 680px tall, where Output stays an opt-in scroll. Knobs stay 48px
+  // (--knob-size, compact), 40px below 680px tall (the short-window rack).
+  for (const [w, h] of [[1440, 900], [1366, 640], [1280, 800], [1180, 800], [1024, 768]]) {
     const { page } = await open(w, h);
     const fit = () => page.evaluate(() => {
       const el = document.querySelector('.inspector');
@@ -1324,13 +1528,15 @@ try {
       [...document.querySelectorAll('.inspector .knob-dial')]
         .filter((d) => d.getClientRects().length > 0) // Output's folded knobs are not rendered
         .map((d) => `${Math.round(d.getBoundingClientRect().width)}x${Math.round(d.getBoundingClientRect().height)}`));
-    check(`${w}x${h}: inspector knobs are 48px`, dials.length > 0 && dials.every((d) => d === '48x48'), [...new Set(dials)].join(', '));
+    const dial = h < 680 ? '40x40' : '48x48';
+    check(`${w}x${h}: inspector knobs are ${dial.split('x')[0]}px`, dials.length > 0 && dials.every((d) => d === dial), [...new Set(dials)].join(', '));
     const master = await fit();
     check(`${w}x${h}: the master rack fits without scrolling`, master.scroll <= master.client, `${master.scroll}px of content in ${master.client}px`);
-    if (w === 1440) {
+    if (h >= 680) {
       await page.locator('.inspector-fold-toggle').click();
       const open = await fit();
       check(`${w}x${h}: the master rack fits with Output open`, open.scroll <= open.client, `${open.scroll}px of content in ${open.client}px`);
+      await page.locator('.inspector-fold-toggle').click();
     }
     await page.getByRole('button', { name: 'Inspect Lead' }).click();
     const stem = await fit();
@@ -1441,6 +1647,23 @@ try {
     await page.locator('.inspector').getByText('Master', { exact: true }).click();
     const sheetKnobs = await page.locator('.inspector .knob').count();
     check('phone: the sheet has the master knobs', sheetKnobs === 14, `${sheetKnobs} knobs`);
+    // Night 9B: a finger's 44px on every knob value, Reset and pill in the sheet. The value
+    // and Reset keep their look and take the size as a hit area, so it is measured where
+    // a tap lands (elementFromPoint), 21px out from each control's center every way.
+    const smallHits = await page.evaluate(() => {
+      const misses = [];
+      for (const el of document.querySelectorAll('.inspector .knob-value, .inspector .knob-reset, .inspector .segment')) {
+        if (!el.getClientRects().length) continue;
+        el.scrollIntoView({ block: 'center' });
+        const b = el.getBoundingClientRect();
+        const x = b.left + b.width / 2;
+        const y = b.top + b.height / 2;
+        const lands = [[-21, 0], [21, 0], [0, -21], [0, 21]].every(([dx, dy]) => el.contains(document.elementFromPoint(x + dx, y + dy)));
+        if (!lands) misses.push(`${el.className.split(' ')[0]} ${el.getAttribute('aria-label') ?? el.textContent.trim()}`);
+      }
+      return misses;
+    });
+    check('phone: every knob value, Reset and pill in the sheet takes a 44px tap', smallHits.length === 0, smallHits.join(', '));
     const tabsBox = await page.locator('.view-tabs').boundingBox();
     check('phone: the sheet stops above the view tabs', Boolean(sheet && tabsBox && sheet.y + sheet.height <= tabsBox.y + 1), `${sheet && sheet.y + sheet.height} vs ${tabsBox && tabsBox.y}`);
     await page.getByRole('button', { name: 'Close the inspector' }).click({ position: { x: 10, y: 300 } });

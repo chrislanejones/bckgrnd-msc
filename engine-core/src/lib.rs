@@ -61,6 +61,7 @@
 //! From JavaScript, [`Engine`] is a `wasm_bindgen` class and the crate is built by
 //! `wasm-pack`; the audio worklet calls [`Engine::process`] with 128-frame blocks.
 
+mod arrangement;
 mod build;
 mod drums;
 mod dsp;
@@ -68,6 +69,7 @@ mod fills;
 mod gesture;
 mod mixer;
 mod patterns;
+mod repeat;
 mod scheduler;
 mod scratch;
 mod tone;
@@ -93,10 +95,15 @@ pub mod limits {
 pub use track::{DrumStep, Fill, NoteEvent, Perc, Stem, Track, TrackKind, FILL_STEPS, STEPS};
 
 /// Performance gestures (`docs/NIGHT3_PROTOCOL.md`, Gestures): the kinds, the
-/// capacity, the lease, and what Filter Hold does.
+/// capacity, the lease, and what Filter Hold does. Beat Repeat's divisions and ramps
+/// are `docs/NIGHT10_PROTOCOL.md`.
 pub mod perform {
-    pub use crate::gesture::{kind, LEASE_SECONDS, MAX_GESTURES};
+    pub use crate::gesture::{ended, kind, repeat_ended, LEASE_SECONDS, MAX_GESTURES};
     pub use crate::mixer::{FILTER_HOLD_OPEN, FILTER_HOLD_Q, FILTER_HOLD_TRIM};
+    pub use crate::repeat::{
+        DEFAULT_DIVISION as REPEAT_DEFAULT_DIVISION, DIVISIONS as REPEAT_DIVISIONS,
+        RELEASE_SECONDS as REPEAT_RELEASE_SECONDS, SEAM_SECONDS as REPEAT_SEAM_SECONDS,
+    };
 }
 
 /// The scene vector's layout, the timing, event and reason codes, and the validator,
@@ -104,9 +111,9 @@ pub mod perform {
 /// `contracts/scenes.json` and `contracts/parameters.json`.
 pub mod scene {
     pub use crate::scheduler::{
-        accent, accent_fired, event, reason, slot_kind, timing, valid, SlotKind, Timing,
-        ECHO_TIME_OPTIONS, EVENT_CAPACITY, EVENT_WIDTH, FILL_LENGTHS, FILL_PHRASE_BARS, FX_BASE,
-        FX_KINDS, SCENE_LEN, SCENE_PARAMS, STEM_FIELDS,
+        accent, accent_fired, event, fill_length, reason, slot_kind, timing, valid, SlotKind,
+        Timing, ECHO_TIME_OPTIONS, EVENT_CAPACITY, EVENT_WIDTH, FILL_LENGTHS, FILL_PHRASE_BARS,
+        FX_BASE, FX_KINDS, SCENE_LEN, SCENE_PARAMS, STEM_FIELDS,
     };
 
     /// Timed builds (`docs/NIGHT7_PROTOCOL.md`): the lengths allowed, the codes for
@@ -120,7 +127,17 @@ pub mod scene {
     pub mod fill {
         pub use crate::fills::detail;
     }
+
+    /// Arrangement playback (`docs/NIGHT13_SPEC.md`): the cue program's layout, its
+    /// cue kinds, end modes and request ids.
+    pub mod arrangement {
+        pub use crate::arrangement::{
+            cue, end_mode, is_arrangement_id, part, request_id, CUE_WIDTH, HEADER_LEN, ID_BASE,
+            MAX_EVENTS, MAX_STEPS, VERSION,
+        };
+    }
 }
+use gesture::repeat_ended;
 use scheduler::{reason, SCENE_LEN};
 pub use transport::Transport;
 
@@ -498,8 +515,15 @@ pub struct Engine {
     /// Echo Throw gesture; not leased, and not released by Stop or a track load (the
     /// UI holds the latch), only by `release_gestures` and `panic`.
     echo_latch: bool,
-    /// Held Echo Throw and Filter Hold overrides, over the base values in `master`.
+    /// Held Echo Throw, Filter Hold and Beat Repeat overrides, over the base values in
+    /// `master`.
     gestures: gesture::Gestures,
+    /// Beat Repeat's stutter, between the stem sum and the master chain. Follows whether
+    /// a kind 3 gesture is held; its division is a live setting, never saved.
+    repeat: repeat::Repeat,
+    /// The token `repeat started` (61) named for the stutter engaged now, until its
+    /// `repeat ended` (62). None while armed, idle or fading out.
+    repeat_token: Option<u32>,
     /// Whether any stem was soloed on the previous sample, to catch entering solo.
     solo_was: bool,
     /// The all-cut gate, 0..1, and how far it moves per sample. See `render_sample`.
@@ -545,6 +569,9 @@ pub struct Engine {
     /// A crash accent committed on this onset (the request's id), fired once the
     /// transition sounds have had their say on it (`docs/NIGHT8_PROTOCOL.md`).
     accent_due: Option<u32>,
+    /// Arrangement playback (`docs/NIGHT13_SPEC.md`): the loaded cue program and where
+    /// it has got to.
+    player: arrangement::Player,
     /// Samples rendered, and what happened on which of them, for the scheduling tests.
     #[cfg(test)]
     clock: u64,
@@ -606,6 +633,8 @@ impl Engine {
             levels: vec![0.0; 8],
             echo_latch: false,
             gestures: gesture::Gestures::new(sr),
+            repeat: repeat::Repeat::new(sr),
+            repeat_token: None,
             solo_was: false,
             cut_gate: 1.0,
             cut_step: 1.0 / (CUT_FADE_SECONDS * sr).max(1.0),
@@ -623,6 +652,7 @@ impl Engine {
             fx_base: build::FX_DEFAULTS,
             build: None,
             accent_due: None,
+            player: arrangement::Player::default(),
             #[cfg(test)]
             clock: 0,
             #[cfg(test)]
@@ -632,17 +662,30 @@ impl Engine {
     }
 
     pub fn play(&mut self) {
+        // An arrangement playing ends, and the live instrument comes back as it was.
+        self.end_arrangement(reason::TRANSPORT, true);
         // Play while playing starts over from step 0: a seek, so a pending scene's
         // announced bar no longer means anything.
         self.interrupt(reason::TRANSPORT);
         self.let_go_of_the_platter();
         self.transport.start();
         self.transitions.reset();
+        // The grid starts over at step 0: a held Beat Repeat captures again there.
+        self.repeat.restart();
     }
 
     pub fn stop(&mut self) {
+        let arranging = self.player.take_active();
+        self.stop_transport();
+        if arranging {
+            self.finish_arrangement(reason::STOPPED, true);
+        }
+    }
+
+    /// Stop's own work: cancel what is queued, release the voices and clear the tails.
+    pub(crate) fn stop_transport(&mut self) {
         self.interrupt(reason::STOPPED);
-        self.release_overrides();
+        self.release_overrides(repeat_ended::STOP);
         self.let_go_of_the_platter();
         self.transport.stop();
         for v in self.voices.iter_mut().flatten() {
@@ -661,8 +704,17 @@ impl Engine {
     /// Offline end of score: stop new events, release notes, retain effect tails.
     /// Unlike the interactive Stop command this deliberately does not reset returns.
     pub fn end_score(&mut self) {
+        let arranging = self.player.take_active();
+        self.end_score_transport();
+        if arranging {
+            self.finish_arrangement(reason::STOPPED, false);
+        }
+    }
+
+    /// `end_score`'s own work.
+    pub(crate) fn end_score_transport(&mut self) {
         self.interrupt(reason::STOPPED);
-        self.release_overrides();
+        self.release_overrides(repeat_ended::END_OF_SCORE);
         self.transport.stop();
         for v in self.voices.iter_mut().flatten() {
             v.release();
@@ -695,6 +747,10 @@ impl Engine {
     /// Set or clear the loop. A pending scene keeps its boundary (the next eligible
     /// onset), but which step that is may have moved, so `queued` is reported again.
     pub fn set_loop(&mut self, bars: u32) {
+        // The arrangement's loop is its own while it plays.
+        if self.arranging() {
+            return;
+        }
         self.transport.set_loop(bars);
         self.scheduler.announce(&self.transport);
         self.scheduler.announce_fill(&self.transport);
@@ -705,17 +761,28 @@ impl Engine {
     /// Cue or seek. Cancels a pending scene and fill and ends an active fill
     /// (`transport`).
     pub fn jump(&mut self, step: usize) {
+        // No seeking inside an arrangement (`docs/NIGHT13_SPEC.md`, Not built).
+        if self.arranging() {
+            return;
+        }
         self.interrupt(reason::TRANSPORT);
         self.transport.jump(step);
     }
 
     pub fn nudge(&mut self, dir: i32) {
+        if self.arranging() {
+            return;
+        }
         self.transport.nudge(dir);
     }
 
     pub fn brake(&mut self) {
+        if self.arranging() {
+            return;
+        }
         self.transport.brake();
         if self.transport.braking() {
+            self.end_repeat_for_platter();
             self.interrupt(reason::TRANSPORT);
         }
         // A riser on a clock grinding to a halt sounds broken, so the transition
@@ -737,10 +804,11 @@ impl Engine {
     /// Calling this while already scratching is a no-op: the cursor stays where the
     /// hand left it. Calling it during the release fade of a scratch recaptures.
     pub fn scratch_start(&mut self) {
-        if self.scratch.held() {
+        if self.scratch.held() || self.arranging() {
             return;
         }
         self.interrupt(reason::TRANSPORT);
+        self.end_repeat_for_platter();
         self.scratch
             .capture(self.ring.left.len(), self.ring.write, self.ring.filled);
         self.scratch_resume = self.transport.playing;
@@ -765,6 +833,9 @@ impl Engine {
     /// With a loop set, a step outside it is folded into the loop at the same
     /// position in the bar grid. Without a scratch in progress this is a plain jump.
     pub fn scratch_end(&mut self, step: u32) {
+        if self.arranging() {
+            return;
+        }
         // Dropping the needle is a seek.
         self.interrupt(reason::TRANSPORT);
         let mut at = (step as usize).min(STEPS - 1);
@@ -808,9 +879,10 @@ impl Engine {
     /// This replaces the original's `ScriptProcessorNode` tap. If nothing worth
     /// reversing has played yet, a synthetic sweep stands in, as the original did.
     pub fn backspin(&mut self) {
-        if self.scratch.held() || !self.transport.backspin() {
+        if self.scratch.held() || self.arranging() || !self.transport.backspin() {
             return;
         }
+        self.end_repeat_for_platter();
         self.interrupt(reason::TRANSPORT);
         self.transitions.release();
         match self.ring.take(1.35, self.sample_rate) {
@@ -987,7 +1059,8 @@ impl Engine {
     /// existing consumers and pinned by perform_tests and tests/smoothing.rs.
     pub fn set_echo(&mut self, on: bool) {
         self.echo_latch = on;
-        self.apply_overrides();
+        // Never moves Beat Repeat, so the reason is never reported.
+        self.apply_overrides(repeat_ended::RELEASE);
     }
 
     /// Echo time in beats: 0.25 a sixteenth, 0.75 a dotted eighth (the default), 1 a
@@ -1112,6 +1185,7 @@ impl Engine {
             scheduler::Timing::from_code(timing),
             patterns::PatternSet::parse(data),
         ) {
+            _ if self.arranging() => reason::ARRANGEMENT,
             (Some(t), Some(set)) => {
                 let serial = self.scheduler.serial();
                 if link != 0 {
@@ -1248,6 +1322,7 @@ impl Engine {
                 reason::INVALID
             }
             Some(_) if self.transport.in_gesture() => reason::TRANSPORT,
+            Some(_) if self.arranging() => reason::ARRANGEMENT,
             Some(t) => {
                 let accent = accent == scheduler::accent::CRASH;
                 // Lanes go with their scene as one transaction: the ones staged for it
@@ -1303,6 +1378,9 @@ impl Engine {
     /// reason 10. False when it is not pending: already applied, replaced, cancelled,
     /// or never queued.
     pub fn cancel_scene(&mut self, request_id: u32) -> bool {
+        if arrangement::is_arrangement_id(request_id) {
+            return false;
+        }
         let cancelled = self.scheduler.cancel(request_id);
         if cancelled {
             self.cancel_scene_lanes(reason::USER);
@@ -1315,6 +1393,9 @@ impl Engine {
     /// starting or a promote is 4). False when there was none of those. Held
     /// gestures are not touched; see [`Engine::release_gestures`].
     pub fn cancel_pending(&mut self, why: u8) -> bool {
+        if self.arranging() {
+            return false;
+        }
         self.interrupt(why)
     }
 
@@ -1343,13 +1424,17 @@ impl Engine {
     }
 
     /// Begin a temporary override (`docs/NIGHT3_PROTOCOL.md`, Gestures): kind 1 Echo
-    /// Throw, 2 Filter Hold. False (nothing changed) for an unknown kind, a token
+    /// Throw, 2 Filter Hold, 3 Beat Repeat (`docs/NIGHT10_PROTOCOL.md`). False (nothing changed) for an unknown kind, a token
     /// already held, or when four are already held. The override expires after 3 s
     /// of rendered audio unless [`Engine::gesture_renew`] is called (event 21).
     pub fn gesture_begin(&mut self, token: u32, kind: u8) -> bool {
+        if self.arranging() {
+            return false;
+        }
         let began = self.gestures.begin(token, kind);
         if began {
-            self.apply_overrides();
+            // A begin never ends a stutter, so the reason is never reported.
+            self.apply_overrides(repeat_ended::RELEASE);
         }
         began
     }
@@ -1359,7 +1444,7 @@ impl Engine {
     pub fn gesture_end(&mut self, token: u32) -> bool {
         let ended = self.gestures.end(token);
         if ended {
-            self.apply_overrides();
+            self.apply_overrides(repeat_ended::RELEASE);
         }
         ended
     }
@@ -1369,11 +1454,35 @@ impl Engine {
         self.gestures.renew(token)
     }
 
+    /// Beat Repeat's division as a note value: 4, 8 (the default) or 16. A live
+    /// setting, not part of the mix, a scene or a project. False (nothing changed) for
+    /// any other value. While a repeat is engaged, the new division captures again on
+    /// its next grid line.
+    pub fn set_repeat_division(&mut self, division: u8) -> bool {
+        self.repeat.set_division(division)
+    }
+
+    /// Beat Repeat's division.
+    pub fn repeat_division(&self) -> u8 {
+        self.repeat.division()
+    }
+
+    /// Whether Beat Repeat is looping its slice now (held, past the grid line and the
+    /// first pass). Not whether one is held: that is the gesture.
+    pub fn repeat_looping(&self) -> bool {
+        self.repeat.looping()
+    }
+
     /// End every override, and the latched echo throw, leaving the working mix as it
     /// is: Release FX. Echo repeats already in the line ring out on the base feedback.
     pub fn release_gestures(&mut self) {
+        self.release_gestures_for(repeat_ended::RELEASE_FX);
+    }
+
+    /// Release FX, reporting an engaged Beat Repeat's end as `why`.
+    fn release_gestures_for(&mut self, why: f64) {
         self.echo_latch = false;
-        self.release_overrides();
+        self.release_overrides(why);
     }
 
     /// Panic: cancel the pending scene and fill (`panic`), cut short an active fill,
@@ -1381,8 +1490,14 @@ impl Engine {
     /// tails. Not the same as [`Engine::cancel_pending`], which only withdraws what
     /// is queued.
     pub fn panic(&mut self) {
+        let arranging = self.player.take_active();
         self.interrupt(reason::PANIC);
-        self.release_gestures();
+        // After the cancels (a cancelled Rise glides back to where it started), before
+        // the latch goes: Panic releases that too.
+        if arranging {
+            self.finish_arrangement(reason::PANIC, true);
+        }
+        self.release_gestures_for(repeat_ended::PANIC);
         self.stop();
         self.transitions.reset();
     }
@@ -1398,6 +1513,13 @@ impl Engine {
         self.scheduler.events.len() as u32
     }
 
+    /// The onset serial now: onsets fired since the engine was made, the fifth column of
+    /// every event ([`scene::EVENT_WIDTH`]). Never reset, not by Stop or a track load.
+    /// For the worklet, to stamp the refusals it raises itself; an f64, exact to 2^53.
+    pub fn onset_serial(&self) -> f64 {
+        self.scheduler.serial() as f64
+    }
+
     /// Events overwritten before they were drained, since the engine was made. The
     /// ring keeps the newest [`scene::EVENT_CAPACITY`]; anything above zero here means
     /// requests arrived faster than the host drained them.
@@ -1405,8 +1527,9 @@ impl Engine {
         self.scheduler.events.dropped()
     }
 
-    /// Move waiting events into `out`, four numbers each (`[kind, request id, a, b]`),
-    /// oldest first. Returns how many were moved; any that did not fit stay queued.
+    /// Move waiting events into `out`, five numbers each (`[kind, request id, a, b,
+    /// serial]`, [`scene::EVENT_WIDTH`]), oldest first. Returns how many were moved; any
+    /// that did not fit stay queued.
     pub fn take_events_into(&mut self, out: &mut [f64]) -> u32 {
         self.scheduler.events.drain_into(out)
     }
@@ -1435,11 +1558,42 @@ impl Engine {
             }
             let onset = self.transport.tick();
             if let Some(step) = onset {
+                // Count the onset first, so every event raised on it carries its serial
+                // (EVENT_WIDTH). Nothing below reads the scheduler before this.
+                let due = self.scheduler.on_onset(step);
+                // An arrangement playing runs its cues for this position first, so what
+                // they queue is due on this very onset (docs/NIGHT13_SPEC.md). It may
+                // move the song back to its top (a loop wrap) or end here.
+                let step = if self.player.active {
+                    match self.arrangement_onset(step) {
+                        Some(step) => step,
+                        None => {
+                            let (l, r) = self.render_sample();
+                            out_l[i] = l * self.output_gain;
+                            out_r[i] = r * self.output_gain;
+                            self.ring.push(out_l[i], out_r[i]);
+                            #[cfg(test)]
+                            {
+                                self.clock += 1;
+                            }
+                            continue;
+                        }
+                    }
+                } else {
+                    step
+                };
+                // 0. A held Beat Repeat engages on its grid line, before this onset's
+                //    sample is rendered, so the slice starts on it.
+                if self.repeat.held() && !self.transport.in_gesture() {
+                    let eighth = self.eighth_samples();
+                    if self.repeat.on_onset(step, eighth) {
+                        self.repeat_started(step);
+                    }
+                }
                 // The order on a boundary is fixed (NIGHT3_PROTOCOL.md, Timing):
                 // 1. Apply a pattern edit due here, then commit the scene (with any
                 //    lanes it sets, which win over the edit's for the same lane), so
                 //    this step's notes are already in both. NIGHT4_PROTOCOL.md.
-                let due = self.scheduler.on_onset(step);
                 if self.edit_due(step) {
                     if let Some(e) = self.edit.take() {
                         self.apply_patterns(e, step as i32);
@@ -1447,6 +1601,9 @@ impl Engine {
                 }
                 if let Some(p) = due {
                     self.commit_scene(p.request_id, &p.values, step as i32, p.accent);
+                }
+                if self.player.active {
+                    self.arrangement_scene(step);
                 }
                 //    Then move a timed build on (or start it, or end it and commit its
                 //    landing scene and its lanes), after a scene that would have
@@ -1498,7 +1655,7 @@ impl Engine {
         }
         // Leases count rendered audio, once per call.
         if self.gestures.tick(n as u32, &mut self.scheduler.events) {
-            self.apply_overrides();
+            self.apply_overrides(repeat_ended::LEASE);
         }
     }
 
@@ -1616,25 +1773,7 @@ impl Engine {
                     };
                     std::mem::swap(lane, &mut v);
                     // `v` now holds the old lane.
-                    for slot in self.voices.iter_mut() {
-                        let Some(Voice::Tone(t)) = slot.as_mut() else {
-                            continue;
-                        };
-                        if t.stem() != stem {
-                            continue;
-                        }
-                        let at = t.onset();
-                        let kept = match (
-                            v.get(at).and_then(|e| e.as_ref()),
-                            lane.get(at).and_then(|e| e.as_ref()),
-                        ) {
-                            (Some(old), Some(new)) => patterns::same_note(old, new),
-                            _ => false,
-                        };
-                        if !kept {
-                            t.release_now();
-                        }
-                    }
+                    release_replaced(&mut self.voices, stem, &v, lane);
                     self.retired.push(patterns::LaneData::Notes(v));
                 }
             }
@@ -1661,22 +1800,81 @@ impl Engine {
         })
     }
 
-    /// End every held gesture (not the latch) and put the base back.
-    fn release_overrides(&mut self) {
+    /// The eighth the transport is playing now, in samples, as its clock counts them: each
+    /// step lasts its length rounded up to a whole sample.
+    #[inline(never)]
+    fn eighth_samples(&self) -> f64 {
+        let sr = self.sample_rate as f64;
+        let len = |step: usize| {
+            (self.transport.step_seconds(step) as f64 * sr)
+                .max(1.0)
+                .ceil()
+        };
+        len(0) + len(1)
+    }
+
+    /// A brake, backspin or scratch takes the deck: a held Beat Repeat ends, reported as
+    /// `gesture expired` (21) with `b` 1, so the host lets go of it too.
+    fn end_repeat_for_platter(&mut self) {
+        if self.gestures.end_kind(
+            gesture::kind::BEAT_REPEAT,
+            gesture::ended::PLATTER,
+            &mut self.scheduler.events,
+        ) {
+            self.apply_overrides(repeat_ended::PLATTER);
+        }
+    }
+
+    /// End every held gesture (not the latch) and put the base back. An engaged Beat
+    /// Repeat's end is reported with `why`.
+    fn release_overrides(&mut self, why: f64) {
         self.gestures.clear();
-        self.apply_overrides();
+        self.apply_overrides(why);
+    }
+
+    /// A Beat Repeat stutter engaged on the grid line of `step`: `repeat started` (61)
+    /// for the token held longest. Cold: once per press.
+    #[inline(never)]
+    fn repeat_started(&mut self, step: usize) {
+        if let Some(token) = self
+            .gestures
+            .first(gesture::kind::BEAT_REPEAT)
+            .or(self.player.repeat)
+        {
+            self.repeat_token = Some(token);
+            self.scheduler.events.push(
+                scheduler::event::REPEAT_STARTED,
+                token,
+                step as f64,
+                self.repeat.division() as f64,
+            );
+        }
     }
 
     /// Point the master at the base or at the overrides held over it. The master
-    /// keeps the base values itself; this only says which treatment is on.
+    /// keeps the base values itself; this only says which treatment is on. If this
+    /// lets go of an engaged Beat Repeat, `repeat ended` (62) reports it with `why`.
     #[inline(never)]
-    fn apply_overrides(&mut self) {
+    fn apply_overrides(&mut self, why: f64) {
         let echo = self.echo_latch || self.gestures.holds(gesture::kind::ECHO_THROW);
         if echo != self.master.echo_on() {
             self.master.set_echo(echo);
         }
         self.master
             .set_filter_hold(self.gestures.holds(gesture::kind::FILTER_HOLD));
+        let repeat =
+            self.gestures.holds(gesture::kind::BEAT_REPEAT) || self.player.repeat.is_some();
+        if repeat && !self.repeat.held() {
+            self.repeat.hold();
+        } else if !repeat && self.repeat.held() {
+            self.repeat.release();
+            if let Some(token) = self.repeat_token.take() {
+                let step = self.transport.visual_step as f64;
+                self.scheduler
+                    .events
+                    .push(scheduler::event::REPEAT_ENDED, token, step, why);
+            }
+        }
     }
 
     /// Advance every voice and bus by one sample.
@@ -1790,12 +1988,20 @@ impl Engine {
             sum_l += c.bus.left;
             sum_r += c.bus.right;
         }
-        self.master.process_with_returns(
-            (sum_l + fx_l) * gate + direct_l,
-            (sum_r + fx_r) * gate + direct_r,
-            (return_l + fx_l) * gate + direct_l,
-            (return_r + fx_r) * gate + direct_r,
-        )
+        let dry_l = (sum_l + fx_l) * gate + direct_l;
+        let dry_r = (sum_r + fx_r) * gate + direct_r;
+        let ret_l = (return_l + fx_l) * gate + direct_l;
+        let ret_r = (return_r + fx_r) * gate + direct_r;
+        // Beat Repeat sits here, after the stem sum and before the master chain, so the
+        // filter, the echo, the reverb and their held overrides act on the stutter and
+        // its tails stay natural. Inactive, it is not touched: a true bypass.
+        if self.repeat.active() {
+            let send = self.master.pending_send();
+            let [dl, dr, rl, rr, sd] = self.repeat.process([dry_l, dry_r, ret_l, ret_r, send]);
+            self.master.set_pending_send(sd);
+            return self.master.process_with_returns(dl, dr, rl, rr);
+        }
+        self.master.process_with_returns(dry_l, dry_r, ret_l, ret_r)
     }
 
     /// Set every target a scene holds, in one place, and report `applied` on `step`
@@ -1824,6 +2030,7 @@ impl Engine {
                 self.apply_patterns(l, step);
             }
         }
+        self.arrangement_landed(request_id, step);
         self.scheduler.events.push(
             scheduler::event::SCENE_APPLIED,
             request_id,
@@ -1944,22 +2151,33 @@ impl Engine {
             }
         }
         for stem in Stem::TUNED {
-            let Some(ev) = self.track.note(stem, at).cloned() else {
-                continue;
+            // Both voices are built while the event is borrowed from the track, then
+            // spawned once the borrow has ended. Cloning the event instead would copy
+            // its pitches to the heap on every note: an allocation and a free on the
+            // audio path.
+            let (voice, layer) = {
+                let Some(ev) = self.track.note(stem, at) else {
+                    continue;
+                };
+                let hold = self.hold_seconds(at, ev.len);
+                let freq = crate::dsp::midi_hz(ev.first(60.0));
+                let v = tone::voicing(stem, kind, ev, freq);
+                let mut voice =
+                    tone::ToneVoice::with_stem(stem, ev, freq, hold, self.sample_rate, v);
+                voice.set_onset(at);
+                // House and deep bass get a second saw layer under the sine body, routed
+                // to the same stem so it rides the same fader. `bass_sub_layer` checks
+                // the stem itself and returns None for the other tuned stems.
+                let layer = tone::bass_sub_layer(stem, kind, ev, freq).map(|sub| {
+                    let mut layer =
+                        tone::ToneVoice::with_stem(stem, ev, freq, hold, self.sample_rate, sub);
+                    layer.set_onset(at);
+                    layer
+                });
+                (voice, layer)
             };
-            let hold = self.hold_seconds(at, ev.len);
-            let freq = crate::dsp::midi_hz(ev.first(60.0));
-            let v = tone::voicing(stem, kind, &ev, freq);
-            let mut voice = tone::ToneVoice::with_stem(stem, &ev, freq, hold, self.sample_rate, v);
-            voice.set_onset(at);
             self.spawn(Voice::Tone(voice));
-            // House and deep bass get a second saw layer under the sine body, routed
-            // to the same stem so it rides the same fader. `bass_sub_layer` checks the
-            // stem itself and returns None for the other tuned stems.
-            if let Some(sub) = tone::bass_sub_layer(stem, kind, &ev, freq) {
-                let mut layer =
-                    tone::ToneVoice::with_stem(stem, &ev, freq, hold, self.sample_rate, sub);
-                layer.set_onset(at);
+            if let Some(layer) = layer {
                 self.spawn(Voice::Tone(layer));
             }
         }
@@ -2000,6 +2218,36 @@ impl Engine {
     }
 }
 
+/// A note lane of `stem` went from `old` to `new`: release (its own envelope release,
+/// not a cut) every tone voice on it whose event is gone or now sounds different, so a
+/// shortened or deleted note never hangs on and an untouched one keeps ringing.
+fn release_replaced(
+    voices: &mut [Option<Voice>],
+    stem: Stem,
+    old: &[Option<track::NoteEvent>],
+    new: &[Option<track::NoteEvent>],
+) {
+    for slot in voices.iter_mut() {
+        let Some(Voice::Tone(t)) = slot.as_mut() else {
+            continue;
+        };
+        if t.stem() != stem {
+            continue;
+        }
+        let at = t.onset();
+        let kept = match (
+            old.get(at).and_then(|e| e.as_ref()),
+            new.get(at).and_then(|e| e.as_ref()),
+        ) {
+            (Some(old), Some(new)) => patterns::same_note(old, new),
+            _ => false,
+        };
+        if !kept {
+            t.release_now();
+        }
+    }
+}
+
 /// Convert a 0..1 isolator amount to decibels, with a floor at -36 dB.
 fn band_db(amount: f32) -> f32 {
     if amount <= 0.02 {
@@ -2019,8 +2267,11 @@ impl Engine {
     /// Replace the arrangement. Keeps transport running if it already was, and
     /// re-applies the faders so a loaded track's mix is heard immediately.
     pub fn load_track(&mut self, track: Track) {
+        // An arrangement playing ends first: its lanes go back into the track they came
+        // out of, before that track is replaced.
+        self.end_arrangement(reason::TRACK, true);
         self.interrupt(reason::TRACK);
-        self.release_overrides();
+        self.release_overrides(repeat_ended::TRACK);
         self.track = track;
         self.kick_root_hz = self.track.kick_root_hz();
         for stem in Stem::ALL {
@@ -2204,6 +2455,11 @@ mod staging_tests;
 
 #[cfg(test)]
 mod fill_tests;
+
+#[cfg(test)]
+mod arrangement_tests;
+#[cfg(test)]
+mod repeat_tests;
 
 #[cfg(test)]
 mod tests {

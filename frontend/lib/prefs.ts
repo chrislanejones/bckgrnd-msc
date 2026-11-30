@@ -9,10 +9,18 @@ export const PREF = {
   fillAt: 'bckgrnd-msc:fill-at',
   /** The phrase length a Phrase end fill ends on: 2, 4, 8 or 16. */
   phraseBars: 'bckgrnd-msc:fill-phrase-bars',
+  /** Fill style (Night 9): `classic`, `simple`, `busy`, `syncopated`, `random` or `rotate`. */
+  fillStyle: 'bckgrnd-msc:fill-style',
+  /** Fill length (Night 10): `bar` (the whole bar) or `beat` (its last beat). */
+  fillLength: 'bckgrnd-msc:fill-length',
   /** How many bars Rise rises over: 2, 4 or 8. */
   riseBars: 'bckgrnd-msc:rise-bars',
   /** Finish with Fill on Rise: `on` or `off`. */
   riseFill: 'bckgrnd-msc:rise-fill',
+  /** Compare A/B unfolded in the scenes toolbar (Night 9): `open` or `closed`. */
+  compareOpen: 'bckgrnd-msc:compare-open',
+  /** Beat Repeat's division (Night 10): 4, 8 or 16. */
+  repeatDivision: 'bckgrnd-msc:repeat-division',
 } as const;
 
 /** The stored choice for `key` if it is one of `choices`, else `fallback`. */

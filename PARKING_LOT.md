@@ -362,10 +362,9 @@ not. Things to settle before or while building it:
 
 ## Found on Night 8 (11-19-2026)
 
-- **The host tracks one scene request at a time.** A refused newer launch or Rise
-  overwrites the record of a still-pending older one, so when the older one applies the
-  host ignores it (lanes not adopted, not shown active). The engine is now right; the host
-  isn't. Not reachable from the UI today. (Silas)
+- ~~**The host tracks one scene request at a time.**~~ Fixed 11-24-2026 (`49f896b`): one
+  record per request id (`RequestBook`). It was reachable: a scene canceled over a running
+  Rise blanked Drop and stopped the knobs following.
 - **Linked-lane event sequence changed.** A pending scene with lanes replaced by a request
   carrying its own lanes now sends `scene replaced` then `patterns cancelled` (33, reason
   10), not `patterns replaced` (34). NIGHT4_PROTOCOL should say what 33 vs 34 mean for
@@ -381,15 +380,17 @@ not. Things to settle before or while building it:
   checks pin it; a rename touches UI copy, docs and tests together. (Tara)
 - **`verify:web` doesn't run `verify-ui`**, so the Rise browser checks run only under
   `verify:desktop`. (Tara)
-- **At 1366 × 640 the inspector scrolls** (686 px in 562); needs a short-window layout. (Lacey)
-- **With Output open, the inspector scrolls at 1280 × 800 and 1024 × 768** (778 px). Opt-in
-  and remembered. (Lacey)
-- **At 1180 and 900 the scenes toolbar is 108 px, not 74**, because Compare A/B stacks there.
-  Rise no longer changes it. (Lacey)
+- ~~**At 1366 × 640 the inspector scrolls**~~ Fixed 11-24-2026 (`c5d9385`): 559 in 559.
+- ~~**With Output open, the inspector scrolls at 1280 × 800 and 1024 × 768**~~ Fixed
+  11-24-2026 (`c5d9385`): 686 in 686 at both.
+- ~~**The scenes toolbar is 108 px at every mouse width.**~~ Fixed 11-24-2026 (`3a04c94`):
+  Compare A/B folded, approved by Chris.
 - **On the phone, Rise on still adds a row** below Switch on; controls below shift down. (Lacey)
-- **Phone inspector sheet targets under 44 px:** knob value buttons (26), knob Reset (20),
-  Echo time pills (32). The pattern editor's step grid wasn't audited. (Lacey)
+- ~~**Phone inspector sheet targets under 44 px**~~ Fixed 11-24-2026 (`3a04c94`): knob value,
+  Reset, Echo time and inspector buttons take a 44 px tap. The pattern editor's step grid
+  still wasn't audited. (Lacey)
 - **The MCP needs a resync before rc.2** from the same commit as the next desktop build.
+  Done on MCP branch `night9/mcp-v4` (11-24-2026); ships when Chris releases both.
   Audio is byte-identical to `main`, but four engine files differ, so the render-parity
   file check would fail. (Phase 5 audit)
 - **The Linux candidate needs a rebuild** before the .deb checks count: rc.3 (`19c93c5`)
@@ -397,20 +398,20 @@ not. Things to settle before or while building it:
 
 ## Found building Night 8 transitions (11-19-2026)
 
-- **`process()` already allocates on every tone note** (`trigger` clones the note's pitch
-  `Vec`; voicing builds a detune `Vec`): 374 alloc/free per 2,000 blocks of Warehouse.
-  Predates Night 8; the no-alloc test plays drums only for now. (Silas)
-- **The MCP refuses every v4 project** until it vendors the v4 contracts. Ship the MCP
+- ~~**`process()` already allocates on every tone note**~~ Fixed 11-24-2026 (`473d13c`):
+  voices hold oscillators inline; `no_alloc.rs` covers tone stems; 80 renders bit-identical.
+- **The MCP refuses every v4 project** until it vendors the v4 contracts. Fixed on MCP
+  branch `night9/mcp-v4` (11-24-2026), not released. Ship the MCP
   resync with the desktop build: `scripts/sync-engine.mjs:27` hard-codes
   `projectVersion: 3`; `src/projects.ts:87` `schema_version` and `project_sha256` change
   for migrated v3 files; recorded hashes need regenerating. npm publish is Chris's. (Vivek)
-- **Touch users can't see why Fill is unavailable** (mouse gets a tooltip, screen readers
-  a description). Needs a row or status-line change. (Lacey)
-- **The scenes toolbar is three 32 px rows (108 px) on desktop.** One control row needs
+- ~~**Touch users can't see why Fill is unavailable**~~ Fixed 11-24-2026 (`3a04c94`): a press
+  on an unavailable Fill or Fill → Drop shows the reason in the status line.
+- ~~**The scenes toolbar is three 32 px rows (108 px) on desktop.**~~ Fixed 11-24-2026
+  (`3a04c94`): Compare A/B folds into the header; 70 px by default, 108 while comparing. One control row needs
   950 px; getting there means moving Compare A/B out of the toolbar. At 1440×900 the
   scenes panel starts around y 785, set by the panels above. (Lacey)
-- **Phone sheet targets still under 44 px:** knob value (26 px tall), knob Reset (20 px),
-  inspector pills (32 px). Not cheap: the knob column is 98 px at 375. (Lacey)
+- ~~**Phone sheet targets still under 44 px**~~ Fixed 11-24-2026 (`3a04c94`).
 - **Scene pads and Cancel still use native `disabled`**; the fill buttons moved to
   `aria-disabled` so keyboard users can reach the reason. (Lacey)
 - **Mixed "cancelled" / "canceled"** can now appear in one status line. (fill UI)
@@ -422,3 +423,325 @@ not. Things to settle before or while building it:
   a scene's crash; Duplicate keeps the target's own; a Rise + Fill withdraws a waiting
   plain Fill or Fill → Drop first; Fill → Drop still fires when Drop is already active; a
   scene launched over a pending Fill → Drop keeps its own timing and the fill plays on plain.
+
+## Found on Night 9 (11-24-2026)
+
+- **Listen to the four fill styles** (Classic, Simple, Busy, Syncopated) on each track kind,
+  with Fill, Fill → Drop and Rise + Fill. Not listened to. (Chris)
+- **The MCP plays Classic only.** It doesn't read `fillStyles`; renders never play fills,
+  so nothing is lost today. (ADR-024)
+- **A project doesn't record which fill style was played.** By design (app preference);
+  revisit if styles become part of a song. (ADR-024)
+- **Classic's open hat (0.55) on deep tracks is louder than some tracks' own open-hat peak**
+  (glass 0.4, cipher 0.26). On main before Night 9; Classic was kept byte for byte.
+- **Fill Style menu placement.** It sits in the Scenes header because the Fill row was full
+  at 900–1280 px; a native select styled like Next song, since controls.tsx has no select.
+  Worth a Lacey pass with the Compare fold. (Lacey)
+- **At 1366 × 640 with Output open the inspector still scrolls** (638 px in 562). Output is
+  opt-in; fixing it needs another fold or smaller knobs. (Lacey)
+- **Compare listens share the pending scene request with launches** (`requestLaunch`); check
+  any Compare move against the per-request book. (Lacey, Silas)
+- **The swapped-out-lanes list holds two lane sets.** A third swap before the next pattern
+  message would grow it on the audio path. Unconfirmed; needs a no-alloc test that lands
+  three lane sets in a row. (Silas)
+- **A chord over 6 notes now plays its first 6.** Patterns cap at 6 and the library peaks at
+  4; consider checking at track load. (Silas)
+- **The browser/installed-native render-parity leg** (`tools/verify-render-parity.mjs`,
+  needs `NATIVE_CDP`) wasn't run for the MCP sync; the Node parity was 48/48. (MCP)
+
+## Found in Night 9B (11-24-2026)
+
+- **Listen to Random and Rotate** in use, with Fill, Fill → Drop and Rise + Fill. (Chris)
+- **"Synco" on the Fill button.** "Syncopated · Next phrase" doesn't fit the Fill row at
+  1180 px, so the button alone says "Synco"; the menu, tooltip and screen-reader name say
+  Syncopated. Chris: keep it, or drop the style from late labels. (fill UI)
+- **The Fill style menu is 172 px wide** ("Random · next Syncopated") beside Compare A/B in
+  the header. At 1280 the status line has about 140 px left and long lines truncate (full
+  text in a tooltip). (Lacey)
+- **Random/Rotate sequences live only in the app**; another client can't reproduce them.
+  (ADR-024)
+- **No browser test covers a Rise under a queued scene through an auto-mix handover**;
+  the fix (`bookCancelAll`) covers it, the test covers Panic only. (Silas)
+- **Scene pads and Cancel still use native `disabled`**, so a press can't show a reason; if
+  they move to `aria-disabled` they can reuse `useSceneNotice` in `SceneStrip.tsx`. (Lacey)
+- **On touch, a knob value's tap area covers the dial's bottom 7 px** (dial tappable over
+  49 of 56 px). Watch for missed drags on the phone. (Lacey, Chris by use)
+- **On the phone the scenes status line keeps its own row when empty** (about 19 px).
+  Collapsing it would make the header jump. (Lacey)
+
+## Found in Night 10 performance layout, round 1 (11-24-2026)
+
+- **No "Queued:" readout yet (checked in round 2: not cheap).** The scenes header has
+  about 0 px to spare at 1440 and 1280; the status line only takes room when it has
+  text. A permanent "Queued: none" would wrap the header to a second row. The brief's "Queued: none" line has no home of its own: the
+  scenes status line reports the last outcome ("Drop queued"), not what is waiting. A
+  derived "Queued: Drop · Bar 9 / none" from `sceneRequest` and the fill job would fit the
+  status line's slot without a new row. Wording and priority (scene vs fill vs Rise) are
+  open. (Lacey, Chris)
+- **The Fill length control has little header room at 1280.** The Fill style menu and
+  Compare A/B already leave the status line about 140 px there. A Beat · Bar pair (about
+  80 px) would squeeze it further. Dropping the Shift 1–4 tag at mouse widths (the pads keep
+  `aria-keyshortcuts` and their tooltips) would win that room back. (Lacey, fills agent)
+- ~~**Release FX's disabled check names Echo and Filter only.**~~ Done in the Night 10 merge. When Beat Repeat lands, it
+  needs `!inst.repeatHeld` too, or Release FX stays disabled while only Repeat is held.
+  (Silas)
+
+## Found in Night 10 Beat Repeat (11-24-2026)
+
+- **Listen to Beat Repeat** at 1/4, 1/8 and 1/16, its seams (2.5 ms dips) and the 8 ms release,
+  with Filter Hold and Echo Throw over it. (Chris)
+- **The transport rounds every step up to a whole sample.** `Transport::tick` sets
+  `to_next = step_len - 1` and drops the fraction, so steps are `ceil(step_len)` long and
+  the tempo runs a little slow (about 0.02% at 123 BPM, 44.1 kHz). Beat Repeat matches the
+  clock as it is. Fixing the clock changes every render. (Silas, ADR if fixed)
+- **Picking a track doesn't clear a held Echo or Filter on screen.** `selectTrack` stops
+  the deck, which ends every gesture in the engine, but only Beat Repeat's pad is cleared
+  there; the others show held until the finger lifts. (Lacey/Silas)
+- **A tempo change or bend while a repeat is held** keeps the captured slice length, so
+  the stutter drifts off the new grid until release. It could capture again on a tempo
+  change, but a tempo glide would then capture again on every grid line. (Silas)
+- ~~**The temporary Repeat pad and division picker**~~ replaced by Lacey's `RepeatSlot` in the
+  Hold FX row at the Night 10 merge.
+
+## Found in Night 10B (11-25-2026)
+
+- **One-beat fills are parked for Night 11** on `night10/beat-fills` at `db3a946`, untested.
+  Its bypass hash check must be rerun: Silas's Beat Repeat harness overwrote the scratch
+  hash files it used in `~/ai-repo/bckgrnd-night10-hash` (restored; his own harness now
+  lives in `~/ai-repo/bckgrnd-night10-repeat-hash`). (fills agent, Silas)
+- **A take has no elapsed position.** v1 records song steps (0–255), which wrap at the top
+  and jump on cue, seek and loops; `seq` gives order, not time. A timeline needs either a
+  monotonic onset counter on the event ring (shared with the MCP, so a contract change) or
+  host-side counting from telemetry. (Night 12, ADR-026)
+- **Repeat, Filter, Echo and gesture events aren't recorded.** The kinds are reserved in
+  `contracts/performance.json` and refused by `recording.ts`. (Night 12)
+- **`buildApplied.b` is 0 when the host's Rise lands**, because the host sends no separate
+  landing vector. The recorder treats any `buildApplied` as landed. If a Rise ever sends
+  one, check the `landed` rule. (recording, Silas)
+- **A seek isn't noted in the developer log.** It would need a hook in `app.tsx`. The take
+  itself is right; only the log is quieter. (recording)
+- **A pattern-editor velocity check was flaky once** in verify:desktop (Lacey round 2) and
+  passed on rerun. Watch it. (Tara)
+- **MCP PR #2's base is `night6/linux-release-candidate`,** which is 8 commits ahead of
+  main and was never merged; the latest release is v0.3.1. Chris: rebase onto main, or
+  merge the release-candidate branch first. (Chris, MCP)
+- **A packaged build copies `.env`.** NativePHP strips only `cleanup_env_keys`; Night 10
+  widened that deny-list (`*_PASSWORD`, `*_TOKEN`, `*_API_KEY`, provider prefixes) and
+  pinned it in `NativeEnvCleanupTest`. Build Linux rc.4 from a secret-free `.env`. (Chris)
+- **The take's Rise outcome is spelled `cancelled`** (`contracts/performance.json`), matching
+  the existing status words in `frontend/lib/scenes.ts` (`RequestStatus`, `FillStatus`).
+  House style is `canceled`. Renaming the v1 value is free until takes are saved, but
+  doing it alone would split it from `scenes.ts`. Rename both or neither. (Chris, Silas)
+- **The Record dot uses `--color-danger`,** which DESIGN_PHILOSOPHY reserves for errors.
+  It's the usual record red and appears only on the dot. If the rule stays strict, the dot
+  needs its own token. (Chris, Lacey)
+- **On the phone, a stopped take squeezes the track name.** The Record dot and its Clear
+  button take 92 px in the save cell; the phone's second transport row has about 49 px to
+  spare, so "Warehouse" shows as "W…" until the take is cleared or re-recorded. Idle and
+  recording (the dot alone) fit. A fix moves the take controls into the Perform view or a
+  menu, or gives the phone transport another row (`--transport-h`). (Lacey)
+- **The Repeat pad is 54 px, its row's pads 52.** It is not the icon (54 with and without
+  the glyph's layout fixes) and not the hint's line box. The row is bottom-aligned, so its
+  top sits 2 px high. (Lacey)
+- ~~**verify-ui-repeat's "losing pointer capture releases it" is intermittent.**~~ Fixed in
+  the test. Chrome makes a capture active only on the next pointer event, and releasing a
+  capture that is still pending fires no `lostpointercapture`; the check now moves once
+  and waits for `gotpointercapture`. 23 of 24 standalone runs passed after the fix. The one
+  failure was before the Panic check was split, so it isn't named; the Panic check now
+  also waits for the engine's Stop. (Tara)
+
+## Found in Night 11 recording (11-26-2026)
+
+- **A take's onsets start at its first event, not at the Record press.** Telemetry carries
+  the song step only, so the host has no onset serial for the press. A timeline can't show
+  the empty bars between Record and the first event by onset (`startedAtStep` still says
+  where Record was pressed). Fix: the live deck's serial on the telemetry frame (Silas),
+  then fix the origin at the press. A change to v2's meaning of `onset`, so before takes
+  are imported anywhere. (recording)
+- **A repeat held when the take stops ends at an estimate.** `endOnset` counts forward
+  from the last engine event to the last playing frame's step. Right unless a loop, a cue
+  or a seek came after that event. The same telemetry serial would make it exact. (recording)
+- ~~**Events drawer, at the merge with `night11/recording`:** stand-ins for `describeEvent` /
+  `describePosition`.~~ **Done at the merge (171bad6):** the drawer imports `describeEvent` from
+  `lib/recording`. The `downloadOf` fallback stays only for a source with no `downloadTake`.
+- **The phone's stopped-take Clear can now go.** The events drawer offers Clear, so the
+  Record cell's × (which squeezes the phone's track name, above) could live only in the
+  drawer on the phone. Needs `verify-ui-recording.mjs`'s "stopped shows ... a Clear
+  button" check to look in the drawer there. (Lacey, Tara)
+- **The stopped-take × at 1180-1279 px is unmeasured with the Events toggle beside it.**
+  Idle and recording fit (measured: the meter gives way, CLIP drops its word); the
+  stopped state adds 36 px more and may push the track name to its 8rem floor and past
+  it. Measure, and if it overflows, take the same fix as the phone note above. (Lacey)
+- **Events drawer is a new overlay pattern** (non-modal, fixed under the transport, Esc
+  and focus handled in the component). If it becomes the pattern for other inspectors,
+  it may want an ADR. (Dara)
+
+## Found in Night 11 session (11-26-2026)
+
+- **The morning ran past its 110-minute timebox.** Both agents hit a usage limit
+  mid-task and resumed hours later. Integration order and the beat fills came first,
+  as the brief asked.
+- **ADR-026 is about 140 lines with the v2 amendment.** If v3 adds more, split the
+  take format into its own ADR-028 and leave ADR-026 the recording contract. (Dara)
+- **3 review threads on PR #12 are still unresolved on GitHub.** The code fixes landed
+  (c57013d, 224a7fb, 9611412); the threads need resolving by Chris or with a reply. (Chris)
+- **MCP PRs #2 and #4 are superseded.** #3 contains #2, and the Night 11 MCP resync
+  replaces #4's engine sync. Close both once #3 and the resync PR merge. (Chris)
+
+
+## Found in Night 11 engine events (11-26-2026)
+
+- **The engine's noise is one stream per thread, shared by every engine on it.**
+  `dsp::noise()` is a thread-local xorshift, so two engines on one thread (both decks in
+  the worklet, or one render after another in a test binary) draw from the same stream,
+  and a render depends on every noise draw before it. Audio is fine. But a bypass hash
+  harness that runs renders in sequence on one thread only compares fairly when both
+  binaries run exactly the same sequence (the Night 11 harness now gives each render its
+  own thread). And replaying a take (Nights 12–14) can't be bit-exact unless the noise
+  is per engine and seeded, which would change every render's bytes once. (Silas, Felix)
+- The serial column (`EVENT_WIDTH` 5, `docs/NIGHT3_PROTOCOL.md` § The onset serial)
+  answers "a take has no elapsed position" above on the engine side. The recorder's use
+  of it is the recording agent's. (Silas, recording)
+
+## Night 11 — beat fills QA (11-26-2026)
+
+- **The engine can't tell a beat fill's index from a bar fill's.** `queue_fill_at`,
+  `queue_fill_into` and `queue_build_with_length` accept any loaded index at either
+  length: index 0-3 at length 1 plays a bar fill's last beat, 4-7 at length 0 plays three
+  silent beats and then the beat fill. The track's `fills` carry no kind, so the engine
+  has nothing to check against. The app host is pinned by `check-scenes` (every library
+  shape, choice, cursor and preference sends an index of the length it sends). Any other
+  host (the MCP, a future one) is unguarded. A fix gives the engine the bar-fill count
+  at load, or a per-fill length. (Silas)
+- **`php artisan test` under-counts in a worktree without `.env`.** The 19 tests that boot
+  the app warn (or raise a notice) reading the missing `.env`, and artisan's summary
+  counts them as warnings, not passed: 299 passed of 318 here, while `vendor/bin/phpunit`
+  says OK (318 tests). That is the "298 vs 308" in the recorder's notes: 316 − 18 tonight
+  before the QA tests, 308 all green at night10/run in a checkout with `.env`. Read the
+  phpunit total, or give the test bootstrap its own env. (Scotty)
+- **"repeat: Panic stops the transport" is intermittent in the full desktop suite only.**
+  Failed 1 of 2 suite runs tonight; 0 of 16 standalone runs (12 with diagnostics armed),
+  and not with the track fetch delayed 1.5 s (the step before does wait for the new
+  track). Not touched by the beat-fills work. Telemetry posts at ~30 Hz, so 5 s still
+  "playing" after Panic is not a slow repaint: something kept or restarted playback. The
+  check now prints the transport state and status line on failure; read that on the
+  next occurrence before changing any timing. (Tara)
+- **Night 11B: "mixing: Panic abandons the mix and the pads come back" did the same**
+  (verify:desktop on 13752e0, 1 run). Not reproduced in 48 replays of its steps
+  (main thread throttled 4-6x, 12 busy CPU threads, track fetch +800 ms, Panic swept
+  across the whole handover from before the downbeat to after `mixEnd`) or in 2 full
+  verify:ui runs. Ruled out by reading: no host path posts `play` or `mix` after Panic
+  in this flow (`autoMix` posts `mix` before the pads go disabled; its `mixEnd`
+  callback sets state but never plays); the worklet's Panic clears the mix and stops
+  both decks; telemetry posts every block at ~30 Hz; continuous mix is off; the only
+  other pad gate (`sceneRestoring`) needs a pending restore this flow never sends.
+  The check now keeps a trail of the worklet port (messages sent, telemetry changes,
+  `mixEnd`) and prints it with `data-playing`, each pad's state, the lines and the
+  status when it fails, so the next failure names the half that failed and what
+  crossed the port after Panic. Not a fix to make: guarding the `mixEnd` callback
+  against Panic with a token. A `mixEnd` already in flight when Panic lands means the
+  worklet has made the incoming deck live; the callback following it is what keeps the
+  host's live deck the worklet's. Dropping it would send the next Play to the wrong
+  deck. (Tara)
+
+## Found in Night 11B (11-27-2026)
+
+- **ADR-026 is 164 lines.** Dara proposes moving take v2 into its own ADR-028 ("Performance
+  take v2: onsets, repeat, export, initial state and view-only open") and leaving ADR-026 at
+  its v1 text with a pointer. A proposal only; Chris decides. (Dara, Chris)
+- **Replay needs a rule for a missing `initial.mix` id.** Since 42a3bad a take opens with ids
+  missing or unknown. Harmless while opening is view only; Night 13 has to say what a missing
+  id starts from, or a replay quietly starts from defaults instead of what was heard. (Night 13)
+- ~~**The timeline inspector doesn't show `initial` yet.**~~ **Done** on `night12/parking`:
+  with nothing selected, the take view's inspector shows "At Record": tempo and swing, the
+  scene, the fill, the repeat division and the loop. (Lacey)
+- **Two Panic checks fail now and then, only in the full suite.** "repeat: Panic stops the
+  transport" (Night 11) and "mixing: Panic abandons the mix and the pads come back" (Night 11B,
+  base gates on 13752e0). Not reproduced in 48 load runs or 4 standalone `verify:ui` runs;
+  no host race found in the code. Both checks now print the transport, pads and the worklet
+  port's traffic when they fail, so the next failure names the cause. (Tara)
+
+
+## Night 12 — Panic and stale telemetry (11-28-2026)
+
+- **Fixed: a telemetry frame from before Panic could say "playing" after it.** The worklet
+  posts telemetry from its render loop; one posted just before it handled Panic is read
+  on the page just after the host applied Panic, and set the transport back to playing.
+  The next frame corrected it about 33 ms later, unless the audio thread stalled. Forced
+  in a test (hold the last frame before Panic, drop every later one, deliver it after
+  Panic), `data-playing` stayed `yes`. Transport commands (Play, Stop, Panic, Cue, a
+  mix) now carry a serial that the worklet echoes in telemetry `[15]`, and the host drops
+  a frame older than its newest transport command. verify-ui "stale telemetry" pins it.
+- **Is that what failed in the suite?** It fits: both checks wait for `data-playing` to
+  read `no`, and only the full suite is loaded enough to stall. But it needs the render
+  thread to stall for the check's whole wait (5 s, 8 s) with the context still
+  `running`, and no run has shown that stall. (A suspended context can't cause it: the
+  host reads playing as `t.playing && engine.running`.) The port trail in the mixing
+  check now shows, on the next failure, whether frames stopped arriving after Panic. If
+  they did not, look elsewhere. (Tara)
+- **A stalled audio thread says nothing to the user.** `onstatechange` reports a context
+  that leaves `running`, but a render thread that stops calling `process` while the
+  context still reads `running` shows nothing: the meters freeze and the playhead stops
+  with no message. A host watchdog (no telemetry for, say, 1 s while playing) could say
+  "Audio has stalled". ~~Not built.~~ **Built** on `night12/parking`: 1.5 s with no
+  telemetry while playing, context `running`, tab visible. An alert with no button, said
+  and not acted on (the transport is left alone); the next frame clears it. verify-ui
+  "stall". Chris: the 1.5 s and the wording are yours to change. (Chris, Felix)
+
+## Found in Night 12 (11-28-2026)
+
+- ~~**An arrangement's length can't be changed.**~~ **Done** on `night12/parking`:
+  `setLength(bars)`, refused under `minLength()`; with nothing selected the inspector has
+  a Length field (- and + by 4 bars, or typed). (Lacey, recording agent)
+- ~~**Clicking a conflict selects only its first event.**~~ **Done** on `night12/parking`:
+  the selection is a list. Shift or Ctrl/⌘ click adds or takes out, a conflict selects all
+  its events, and Delete and the arrows act on them together (by the coarsest grid among
+  them). Drag still moves one event. (Lacey)
+- **One commit message isn't conventional:** `58b725d wip(ui): ...` sits under a merge on
+  `night12/run`. Left as is rather than rewriting history under a merge. (Lacey)
+- **The MCP resync for `contracts/arrangement.json` is deferred.** No engine file changed,
+  and the MCP doesn't read arrangements; resync when PR #15 merges. (main session)
+- **`docs/ARRANGEMENT.md` hasn't had a chris-voice pass.** It is a developer contract, like
+  PERFORMANCE_EVENTS.md. Left as is on the parking lot pass: chris-voice is for prose a
+  stranger reads (README, changelog), and neither contract has had one. (recording agent)
+
+## Found in the Night 12 parking lot pass (11-28-2026)
+
+- **Dragging a group moves one event.** Delete and the arrows act on the whole selection;
+  a drag moves the one under the pointer and selects only it. Group drag needs a ghost per
+  event. (Lacey)
+- **No range select.** Shift click adds one event, not everything between. (Lacey)
+- **The stall alert can show during the stale-telemetry check.** That check drops frames
+  for over a second on purpose; the alert comes and goes with them. Harmless, and the
+  check doesn't read it. (Tara)
+
+## Found in Night 13 arrangement playback (11-29-2026)
+
+- **Bar 1 plays from song step 0.** An arrangement made from a take was cut at the bar of
+  the take's first event, wherever that was in the song; it now plays over the song from
+  its top. Playing it over the bars it was performed on needs the song step of bar 1 in
+  the document: an optional field is a format change (v1 readers refuse unknown keys).
+  Chris's call. (Night 14 render will have the same answer.)
+- **A Rise + Fill plays Classic, a bar.** The `rise` event has no fill style or length
+  (ADR-028), so the compiler plays the track's Classic bar fill. A take whose Rise ended
+  with a Busy beat fill replays with a Classic bar. Fix: give `rise` a `fillStyle` and
+  `fillLength` (format change, with the above).
+- **Initial lanes are the project's at Play.** Take v2's `initial` records the mix but not
+  the pattern lanes, so a take recorded over edited lanes replays over whatever lanes the
+  project has now.
+- **No seek, pause or resume.** Starting mid-arrangement means rebuilding a Rise part-way
+  (its `from` base), a fill mid-bar and a held repeat's slice. Not attempted rather than
+  approximated. The player's `pos`, `next` and journal are the state a seek would set.
+- **The engine's noise is one stream per thread** (Night 11): two plays of one
+  arrangement give identical events but not identical samples. A per-engine seeded noise
+  changes every render's bytes once; worth doing before Night 14 if the render must be
+  repeatable to the byte.
+- **The inspector still offers the Length field while playing.** It is refused with the
+  reason; hiding it would be tidier. (Small.)
+- **PHPUnit in a root container fails 3 tests on the untouched Night 12 base too**
+  (`ProjectFilesTest::test_failed_write_keeps_previous_bytes` and two
+  `TrackApiTest` export checks). Root can write a read-only file, and the lockfile wants
+  PHP 8.4 (installed with `--ignore-platform-req=php` on 8.3). Environment, not app.
+- **The MCP isn't resynced.** Nothing it reads changed and renders without an arrangement
+  are byte-identical; resync with the stack once #15 and #16 merge, before Night 15's
+  arrangement tools.

@@ -222,6 +222,9 @@ impl Engine {
     ///
     /// `accent` 1 plays a crash on the onset it lands (`accent fired`, 53), with or
     /// without a landing scene; 0 none; anything else is refused as invalid, part 3.
+    ///
+    /// The fill plays the whole last bar; [`Engine::queue_build_with_length`] takes a
+    /// fill length too.
     #[allow(clippy::too_many_arguments)]
     pub fn queue_build_with(
         &mut self,
@@ -233,16 +236,47 @@ impl Engine {
         fill_index: u32,
         accent: u8,
     ) -> u8 {
+        self.queue_build_with_length(
+            request_id,
+            bars,
+            target,
+            land,
+            fill_id,
+            fill_index,
+            accent,
+            scheduler::fill_length::BAR,
+        )
+    }
+
+    /// [`Engine::queue_build_with`] with the fill's length (Night 10,
+    /// [`scheduler::fill_length`]): 0 the build's whole last bar, 1 only that bar's last
+    /// beat, steps 12 to 15, with the bar's first three beats rising as without a
+    /// fill. The landing commits on the same downbeat either way. Any other length is
+    /// refused as invalid, part 5 (the fill). Ignored without a fill (`fill_id` 0).
+    #[allow(clippy::too_many_arguments)]
+    pub fn queue_build_with_length(
+        &mut self,
+        request_id: u32,
+        bars: u32,
+        target: &[f32],
+        land: &[f32],
+        fill_id: u32,
+        fill_index: u32,
+        accent: u8,
+        fill_length: u8,
+    ) -> u8 {
         let with_fill = fill_id != 0;
         let replacing = self.build.as_ref().map(|b| b.request_id);
-        let (verdict, part) = if !BUILD_BARS.contains(&bars) {
+        let (verdict, part) = if self.arranging() {
+            (reason::ARRANGEMENT, detail::NONE)
+        } else if !BUILD_BARS.contains(&bars) {
             (reason::INVALID, detail::BARS)
         } else if !scheduler::valid(target) {
             (reason::INVALID, detail::TARGET)
         } else if (!land.is_empty() && !scheduler::valid(land)) || accent > scheduler::accent::CRASH
         {
             (reason::INVALID, detail::LAND)
-        } else if with_fill && !self.fill_args_ok(fill_index, 0, 0) {
+        } else if with_fill && !self.fill_args_ok(fill_index, 0, fill_length) {
             (reason::INVALID, detail::FILL)
         } else if !self.transport.playing {
             (reason::NOT_PLAYING, detail::NONE)
@@ -319,6 +353,7 @@ impl Engine {
                 fill_id,
                 fill_index,
                 0,
+                fill_length,
                 Link::Build(request_id),
                 &self.transport,
             );
@@ -337,6 +372,9 @@ impl Engine {
     /// from, and its landing scene never lands. False when it is not queued or
     /// running: already applied, replaced, cancelled, or never queued.
     pub fn cancel_build(&mut self, request_id: u32) -> bool {
+        if crate::arrangement::is_arrangement_id(request_id) {
+            return false;
+        }
         if self
             .build
             .as_ref()
@@ -536,6 +574,35 @@ impl Engine {
         self.touch(stem_bits(stem, field));
     }
 
+    /// An arrangement's Rise (`docs/NIGHT13_SPEC.md`): a build of `bars` to `target`, with
+    /// no separate landing (a live Rise's shape), started by this onset's build step.
+    /// Not announced. A build still there is replaced, as by a newer request.
+    pub(crate) fn arrangement_build(
+        &mut self,
+        request_id: u32,
+        bars: u32,
+        target: &[f32; SCENE_LEN],
+        accent: bool,
+    ) {
+        self.replace_build(request_id);
+        self.build = Some(Build {
+            request_id,
+            bars,
+            // Only an onset after `queued_at` starts it: this one.
+            queued_at: self.scheduler.serial().saturating_sub(1),
+            started: false,
+            elapsed: 0,
+            from: [0.0; SCENE_LEN],
+            target: *target,
+            land: None,
+            restore: [0.0; SCENE_LEN],
+            inherited: false,
+            keep: 0,
+            touched: 0,
+            accent,
+        });
+    }
+
     /// Report `build queued` for the waiting build with a fresh prediction of its bar
     /// line. Called when it is queued and again whenever the loop changes under it.
     pub(crate) fn announce_build(&mut self) {
@@ -567,8 +634,11 @@ impl Engine {
                 .saturating_sub(self.scheduler.serial() + 1)
                 .min(crate::track::STEPS as u64 * 8) as usize
         } else {
-            // Starts on the next bar line; its last bar begins `bars - 1` bars later.
-            scheduler::fill_offset(&self.transport, 0) + ((b.bars - 1) * BAR) as usize
+            // Starts on the next bar line; its last bar begins `bars - 1` bars later,
+            // and a beat fill that bar's last beat, 12 steps on.
+            scheduler::fill_offset(&self.transport, 0)
+                + ((b.bars - 1) * BAR) as usize
+                + scheduler::fill_first(f.length)
         };
         let step = walk(&self.transport, ahead);
         self.scheduler.events.push(
@@ -577,7 +647,10 @@ impl Engine {
             (step / 16 + 1) as f64,
             step as f64,
         );
-        Some(walk(&self.transport, ahead + BAR as usize))
+        Some(walk(
+            &self.transport,
+            ahead + scheduler::fill_span(f.length),
+        ))
     }
 
     /// Cancel the build, queued or running, reporting `why`, and put back the base it
@@ -659,7 +732,8 @@ impl Engine {
             }
             b.keep = 0;
             b.touched = 0;
-            // Its fill plays the last bar, ending on the onset the build lands.
+            // Its fill plays the last bar (or that bar's last beat), ending on the
+            // onset the build lands.
             let last_bar = self.scheduler.serial() + (b.total() - BAR) as u64;
             self.scheduler.arm_fill(Link::Build(b.request_id), last_bar);
             self.scheduler.events.push(
@@ -686,6 +760,7 @@ impl Engine {
                     debug_assert_eq!(lanes.link, b.request_id);
                     self.apply_patterns(lanes, step as i32);
                 }
+                self.arrangement_landed(b.request_id, step as i32);
                 if b.accent {
                     self.accent_due = Some(b.request_id);
                 }
