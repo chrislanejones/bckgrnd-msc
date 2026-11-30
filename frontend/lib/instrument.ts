@@ -125,11 +125,21 @@ import {
   exportArrangement as arrangementFile,
   fromTake as arrangeTake,
   openArrangementText,
+  SCENE_SLOTS,
+  type Arrangement,
   type InsertProps,
   type Result as ArrangementResult,
   type Snap,
   type UpdateProps,
 } from './arrangement';
+import {
+  compileArrangement,
+  ARRANGEMENT_END,
+  ARRANGEMENT_EVENT,
+  ARRANGEMENT_ID_BASE,
+  ARRANGEMENT_LOAD_REFUSAL,
+  type CompiledArrangement,
+} from './arrangement-playback';
 
 /** The scene slot Fill → Drop leads into: the fourth, whatever it is named now. */
 const FILL_INTO_SLOT: SceneSlotId = 'drop';
@@ -2020,7 +2030,110 @@ export function useInstrument() {
   const [arrangementView, setArrangementView] = useState(() => arrangementOf(arranger));
   useEffect(() => arranger.subscribe(() => setArrangementView(arrangementOf(arranger))), [arranger]);
 
+  // ---- Arrangement playback (docs/ARRANGEMENT_PLAYBACK.md) ---------------------------
+  //
+  // The working arrangement compiled (arrangement-playback.ts) and played by the engine's
+  // cue player on the live deck. The engine keeps the time; the host only sets the start,
+  // follows what lands on screen, and says how it ended.
+  const [playback, setPlayback] = useState<ArrangementPlayback>(IDLE_PLAYBACK);
+  /** The document and compile being played, to name what lands. */
+  const playingDoc = useRef<{ doc: Arrangement; compiled: CompiledArrangement } | null>(null);
+  useEffect(
+    () =>
+      engine.subscribe((t) => {
+        setPlayback((p) => (p.status === 'playing' && t.arrangementStep !== p.step && t.arrangementStep >= 0 ? { ...p, step: t.arrangementStep } : p));
+      }),
+    [],
+  );
+  useEffect(
+    () =>
+      engine.onSceneEvents((events) => {
+        for (const e of events) {
+          if (e.kind === ARRANGEMENT_EVENT.ended) {
+            const why = ARRANGEMENT_END[e.a] ?? `reason ${e.a}`;
+            setPlayback((p) => (p.status === 'playing' ? { ...p, status: 'ended', step: e.b, endedBy: e.a, message: e.a === 0 ? 'Arrangement played to the end.' : `Arrangement ended: ${why}.` } : p));
+            if (e.a === 0) setPlaying(false);
+            continue;
+          }
+          // What the arrangement lands shows on the faders, as a launch's does.
+          if (e.requestId < ARRANGEMENT_ID_BASE || (e.kind !== EVENT.sceneApplied && e.kind !== EVENT.buildApplied)) continue;
+          const playingNow = playingDoc.current;
+          const ev = playingNow?.doc.events[(e.requestId - ARRANGEMENT_ID_BASE) >>> 1];
+          const slot = ev?.kind === 'scene' || ev?.kind === 'rise' ? ev.slot : ev?.kind === 'fill' ? ev.into : undefined;
+          const scene = slot ? scenesRef.current?.slots[SCENE_SLOTS.indexOf(slot)] : undefined;
+          if (scene) {
+            showMixRef.current(scene);
+            setSceneStatus(`${scene.name} active (arrangement)`);
+          }
+        }
+      }),
+    [],
+  );
+  const scenesRef = useRef(scenes);
+  scenesRef.current = scenes;
+
   const arrangementActions = useStable({
+    /**
+     * Play the working arrangement from its bar 1 on the live deck (docs/ARRANGEMENT_PLAYBACK.md):
+     * its start (tempo, swing, loop, mix) is set first, then the engine plays every event on
+     * its step and stops at the end with the tails ringing. Stop, Panic, a seek, a scratch,
+     * a track load or a mix ends it.
+     */
+    play: async (): Promise<ArrangementResult> => {
+      const doc = arranger.working;
+      if (!doc) return { ok: false, reason: 'No arrangement open.' };
+      if (!track || !project || !scenes) return { ok: false, reason: 'Load a track first.' };
+      if (mixing) return { ok: false, reason: 'Play the arrangement after the mix finishes.' };
+      const sent = engineTrack(track);
+      const result = compileArrangement(doc, {
+        trackId: track.id,
+        live: { params: project.params, stems: project.stems, swing },
+        scenes: scenes.slots,
+        fillStyles: fillStylesCache.current.get(track.id),
+        beatFills: beatFillsCache.current.get(track.id),
+        fillCount: sent.fills?.length ?? 0,
+      });
+      if (!result.ok) {
+        setPlayback({ ...IDLE_PLAYBACK, message: result.reason });
+        return result;
+      }
+      const { compiled } = result;
+      const start = compiled.start;
+      cancelTempoGlide();
+      releaseAllEffects();
+      clearHeld('repeat');
+      setBpm(start.bpm);
+      setSwing(start.swing);
+      setLoopBarsState(start.loopBars);
+      engine.setLoop(start.loopBars);
+      setRepeatDivisionState(start.repeatDivision);
+      engine.setRepeatDivision(start.repeatDivision);
+      const mix = start.mix as SceneMix;
+      sendMix(mix);
+      showMix(mix);
+      playingDoc.current = { doc, compiled };
+      setPlayback({ status: 'playing', step: -1, lengthSteps: compiled.lengthSteps, seconds: compiled.seconds, notes: compiled.notes, endedBy: null, message: null });
+      try {
+        engine.clearError();
+        const refused = await engine.playArrangement(liveDeck, compiled);
+        if (refused) {
+          const reason = `The arrangement didn't start: ${ARRANGEMENT_LOAD_REFUSAL[refused] ?? `refusal ${refused}`}.`;
+          setPlayback({ ...IDLE_PLAYBACK, message: reason });
+          return { ok: false, reason };
+        }
+        setError(null);
+        setPlaying(true);
+        return { ok: true };
+      } catch (e) {
+        const reason = (e as Error).message;
+        setPlayback({ ...IDLE_PLAYBACK, message: reason });
+        return { ok: false, reason };
+      }
+    },
+    /** Stop the arrangement (and the deck): an ordinary Stop. */
+    stopPlayback: () => {
+      if (playing) void togglePlay();
+    },
     /** Arrange the opened take, else the live one. The take itself is never changed. */
     fromTake: (): ArrangementResult => {
       const take = openedView.opened ?? recorder.recording();
@@ -2247,11 +2360,28 @@ export function useInstrument() {
     /** The performance recording: what Lacey's Record indicator binds to. */
     recording: { ...recordingView, ...openedView, ...recordingActions },
     /** The working arrangement and its edits (docs/ARRANGEMENT.md): what the arrangement editor binds to. */
-    arrangement: { ...arrangementView, ...arrangementActions },
+    arrangement: { ...arrangementView, playback, ...arrangementActions },
     // intents, each with one identity for the life of the app
     ...actions,
   };
 }
+
+/** Where arrangement playback is (docs/ARRANGEMENT_PLAYBACK.md). */
+export type ArrangementPlayback = {
+  status: 'idle' | 'playing' | 'ended';
+  /** The arrangement step playing, -1 before the first. */
+  step: number;
+  lengthSteps: number;
+  /** Its length in seconds at the start tempo. */
+  seconds: number;
+  /** What the compiler decided that the document didn't say. */
+  notes: string[];
+  /** `a` of `arrangement ended`: 0 played to the end, else the engine's reason. */
+  endedBy: number | null;
+  /** Said under the transport: a refusal, or how it ended. */
+  message: string | null;
+};
+const IDLE_PLAYBACK: ArrangementPlayback = { status: 'idle', step: -1, lengthSteps: 0, seconds: 0, notes: [], endedBy: null, message: null };
 
 export type Instrument = ReturnType<typeof useInstrument>;
 

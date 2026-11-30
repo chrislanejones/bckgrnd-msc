@@ -553,3 +553,45 @@ fn beat_repeat_events_and_the_serial_column_allocate_and_free_nothing() {
         "a serial went down"
     );
 }
+
+/// Night 13: a whole arrangement played back, one of every cue kind (a scene, a bar and
+/// a beat fill, a Fill into with a crash, a Rise + Fill, a repeat) and its end of score,
+/// allocates and frees nothing on the audio path. Loading it is a message and may.
+#[test]
+fn an_arrangement_playing_to_its_end_allocates_and_frees_nothing() {
+    let mut rig = Rig::with_track(warehouse());
+    let scenes: Vec<f32> = [0.2, 0.4, 0.6, 0.9]
+        .iter()
+        .flat_map(|&k| a_scene(&rig.e, k))
+        .collect();
+    let cue = |v: &[f32]| {
+        let mut a = [0.0f32; 8];
+        a[..v.len()].copy_from_slice(v);
+        a
+    };
+    let cues = [
+        cue(&[1.0, 4.0, 1.0, 1.0]),
+        cue(&[2.0, 16.0, 0.0, 0.0, -1.0, 0.0]),
+        cue(&[2.0, 44.0, 0.0, 1.0, -1.0, 0.0]),
+        cue(&[2.0, 64.0, 0.0, 0.0, 3.0, 1.0]),
+        cue(&[3.0, 96.0, 2.0, 2.0, 0.0, 1.0, 0.0]),
+        cue(&[4.0, 160.0, 8.0, 16.0]),
+        cue(&[1.0, 300.0, 0.0, 0.0]),
+    ]
+    .concat();
+    assert_eq!(rig.e.arrangement_load(&cues, &scenes, 352), 0);
+    assert!(rig.e.arrangement_play());
+    let mut blocks = 0;
+    while rig.e.arrangement_playing() {
+        rig.block();
+        blocks += 1;
+        assert!(blocks < 48_000 * 120 / 128, "never ended");
+    }
+    for _ in 0..200 {
+        rig.block();
+    }
+    assert!(rig.allocs.is_empty(), "allocated: {:?}", rig.allocs);
+    assert!(rig.saw(event::ARRANGEMENT_ENDED, 0));
+    assert!(rig.saw(event::REPEAT_STARTED, 0xA000_000A));
+    assert!(rig.saw(event::BUILD_APPLIED, 0xA000_0008));
+}

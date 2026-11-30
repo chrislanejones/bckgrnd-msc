@@ -1,0 +1,518 @@
+//! Night 13 arrangement playback (`docs/ARRANGEMENT_PLAYBACK.md`): a compiled
+//! arrangement's cues fired on the onsets they name, through the same request paths a
+//! performer's presses take.
+//!
+//! - **One clock.** Arrangement step `k` is the `k`-th onset since
+//!   [`Engine::arrangement_play`], counted on the scheduler's onset serial. It never
+//!   wraps: a loop or the song's end repeats song steps, never arrangement steps.
+//! - **Two phases per onset.** A fill, a Fill into, a Rise and a repeat's start are
+//!   *asked for* right after the onset before theirs (`k - 1`), through
+//!   [`Engine::queue_fill_at`], [`Engine::queue_fill_into`],
+//!   [`Engine::queue_build_with_length`] and [`Engine::gesture_begin`], exactly as a
+//!   press would, so each starts on the next eligible onset: theirs. Step 0's are asked
+//!   for by `arrangement_play` itself, before the first onset. A scene and a repeat's
+//!   end happen *on* their onset: the scene commits where a due scene does (after a
+//!   pattern edit, before a build moves and before the notes), and the repeat lets go
+//!   before the stutter would capture again.
+//! - **The end.** On the onset at the arrangement's length, nothing of that step plays:
+//!   new events stop, notes release and the echo and reverb ring out, as an offline
+//!   render's end of score. `arrangement ended` (71) says why, with `a` = 0.
+//! - **Anything that moves the clock ends it.** Stop, Panic, Play, a seek or cue, a
+//!   scratch, brake or backspin, a track load or a mix handover: they all go through
+//!   `interrupt`, which ends the arrangement with that reason (`arrangement ended`,
+//!   `a` = the reason code). The arrangement can't be followed once the bar lines move.
+//! - **Live and offline are the same code.** An export renders this engine with these
+//!   cues; there is no second scheduler.
+//!
+//! The cues and the four scene vectors are copied in once by
+//! [`Engine::arrangement_load`] (a message, not the audio path). On the audio path the
+//! player only reads them and moves two cursors: nothing here allocates.
+
+use crate::build::BUILD_BARS;
+use crate::gesture;
+use crate::scheduler::{self, event, reason, SCENE_LEN};
+use crate::Engine;
+
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen::prelude::*;
+
+/// Numbers per cue on the wire.
+pub const CUE_WIDTH: usize = 8;
+
+/// The scene slots, in order: full, sparse, build, drop.
+pub const SLOTS: usize = 4;
+
+/// The longest arrangement, in steps: 1024 bars (`contracts/arrangement.json`).
+pub const MAX_STEPS: u32 = 1024 * 16;
+
+/// The most cues one arrangement holds (`contracts/arrangement.json`, `maxItems`).
+pub const MAX_CUES: usize = 10_000;
+
+/// Request ids and gesture tokens the player uses: this base plus twice the cue's
+/// index (plus one for a linked fill). A host counts up from 1, so these never meet
+/// its own, and it can tell the arrangement's events from its own by the id.
+pub const ID_BASE: u32 = 0xA000_0000;
+
+/// Cue kinds on the wire: the first number of each cue.
+pub mod cue {
+    /// `[1, at, slot, crash]`.
+    pub const SCENE: u8 = 1;
+    /// `[2, at, fill index, length (0 bar, 1 beat), into slot or -1, crash]`.
+    pub const FILL: u8 = 2;
+    /// `[3, at, slot, bars, fill index or -1, crash, fill length]`.
+    pub const RISE: u8 = 3;
+    /// `[4, at, division, length in steps]`.
+    pub const REPEAT: u8 = 4;
+}
+
+/// `a` of `arrangement ended` (71) when it played to its end. Otherwise `a` is the
+/// [`reason`] that ended it: 2 Stop, 3 the transport (Play, seek, scratch, brake,
+/// backspin), 4 a track load, 5 Panic, 6 a mix.
+pub const COMPLETE: u8 = 0;
+
+/// What `arrangement_load` refuses with (`0` accepted).
+pub mod refusal {
+    pub const OK: u8 = 0;
+    /// A cue, a scene vector or the length is malformed.
+    pub const INVALID: u8 = 1;
+    /// A fill index the loaded track doesn't have.
+    pub const FILL: u8 = 2;
+    /// Already playing an arrangement: Stop first.
+    pub const BUSY: u8 = 3;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Kind {
+    Scene {
+        slot: u8,
+        crash: bool,
+    },
+    Fill {
+        index: u32,
+        length: u8,
+        into: Option<u8>,
+        crash: bool,
+    },
+    Rise {
+        slot: u8,
+        bars: u32,
+        fill: Option<(u32, u8)>,
+        crash: bool,
+    },
+    Repeat {
+        division: u8,
+        length: u32,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Cue {
+    pub at: u32,
+    pub kind: Kind,
+}
+
+impl Cue {
+    /// One cue off the wire, or `None` when malformed. `len` is the arrangement's
+    /// length in steps; every cue, span and landing fits before it.
+    fn parse(c: &[f32], len: u32) -> Option<Self> {
+        let int = |v: f32| -> Option<i64> {
+            (v.is_finite() && v.fract() == 0.0 && v.abs() < 1e7).then_some(v as i64)
+        };
+        let flag = |v: f32| -> Option<bool> {
+            match int(v)? {
+                0 => Some(false),
+                1 => Some(true),
+                _ => None,
+            }
+        };
+        let slot = |v: f32| -> Option<u8> {
+            let s = int(v)?;
+            (0..SLOTS as i64).contains(&s).then_some(s as u8)
+        };
+        let at = u32::try_from(int(c[1])?).ok()?;
+        if at >= len {
+            return None;
+        }
+        let code = int(c[0])?;
+        if !(1..=4).contains(&code) {
+            return None;
+        }
+        let kind = match code as u8 {
+            cue::SCENE => Kind::Scene {
+                slot: slot(c[2])?,
+                crash: flag(c[3])?,
+            },
+            cue::FILL => {
+                let length = int(c[3])?;
+                if !(0..=1).contains(&length) {
+                    return None;
+                }
+                let first = scheduler::fill_first(length as u8) as u32;
+                // A bar fill starts on a bar line, a beat fill on beat 4; either ends
+                // on the next bar line, where a Fill into lands.
+                if at % 16 != first || at - first + 16 > len - u32::from(int(c[4])? >= 0) {
+                    return None;
+                }
+                let into = match int(c[4])? {
+                    -1 => None,
+                    _ => Some(slot(c[4])?),
+                };
+                Kind::Fill {
+                    index: u32::try_from(int(c[2])?).ok()?,
+                    length: length as u8,
+                    into,
+                    crash: flag(c[5])?,
+                }
+            }
+            cue::RISE => {
+                let bars = u32::try_from(int(c[3])?).ok()?;
+                // A Rise starts on a bar line and lands before the end.
+                if !BUILD_BARS.contains(&bars) || at % 16 != 0 || at + bars * 16 >= len {
+                    return None;
+                }
+                let fill = match int(c[4])? {
+                    -1 => None,
+                    i => {
+                        let length = int(c[6])?;
+                        if !(0..=1).contains(&length) {
+                            return None;
+                        }
+                        Some((u32::try_from(i).ok()?, length as u8))
+                    }
+                };
+                Kind::Rise {
+                    slot: slot(c[2])?,
+                    bars,
+                    fill,
+                    crash: flag(c[5])?,
+                }
+            }
+            cue::REPEAT => {
+                let division = int(c[2])?;
+                let length = u32::try_from(int(c[3])?).ok()?;
+                let grid = match division {
+                    4 => 4,
+                    8 => 2,
+                    16 => 1,
+                    _ => return None,
+                };
+                if length == 0 || at % grid != 0 || at + length > len {
+                    return None;
+                }
+                Kind::Repeat {
+                    division: division as u8,
+                    length,
+                }
+            }
+            _ => return None,
+        };
+        Some(Self { at, kind })
+    }
+
+    fn fill_index(&self) -> Option<u32> {
+        match self.kind {
+            Kind::Fill { index, .. } => Some(index),
+            Kind::Rise {
+                fill: Some((index, _)),
+                ..
+            } => Some(index),
+            _ => None,
+        }
+    }
+}
+
+/// The loaded arrangement and where playback has got to.
+pub(crate) struct Player {
+    pub cues: Vec<Cue>,
+    pub scenes: [[f32; SCENE_LEN]; SLOTS],
+    /// The length in steps: the onset at this step ends it.
+    pub len: u32,
+    /// Playing: the onset serial just before its step 0, so step `k` is serial
+    /// `base + 1 + k`.
+    pub base: Option<u64>,
+    /// The next cue to ask for ahead of its onset (fills, Rises, repeat starts).
+    lead: usize,
+    /// The next cue to apply on its onset (scenes).
+    on: usize,
+    /// The repeat holding now: its token, and the step it lets go on.
+    pub repeat: Option<(u32, u32)>,
+    /// The last arrangement step played, -1 before the first.
+    pub step: i64,
+}
+
+impl Player {
+    pub fn new() -> Self {
+        Self {
+            cues: Vec::new(),
+            scenes: [[0.0; SCENE_LEN]; SLOTS],
+            len: 0,
+            base: None,
+            lead: 0,
+            on: 0,
+            repeat: None,
+            step: -1,
+        }
+    }
+}
+
+#[inline]
+fn id_for(index: usize) -> u32 {
+    ID_BASE + 2 * index as u32
+}
+
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+impl Engine {
+    /// Load a compiled arrangement (`docs/ARRANGEMENT_PLAYBACK.md`): `cues`, [`CUE_WIDTH`]
+    /// numbers each, sorted by step; `scenes`, the four slots' 44-value vectors (full,
+    /// sparse, build, drop); and its length in steps. Returns 0 when loaded, otherwise
+    /// a [`refusal`] code, and keeps whatever was loaded before. Nothing plays until
+    /// [`Engine::arrangement_play`]. Refused with 3 while one is playing.
+    ///
+    /// Message handler only: this copies the cues in, the one allocation.
+    pub fn arrangement_load(&mut self, cues: &[f32], scenes: &[f32], length_steps: u32) -> u8 {
+        if self.arrangement.base.is_some() {
+            return refusal::BUSY;
+        }
+        if length_steps == 0
+            || length_steps > MAX_STEPS
+            || !cues.len().is_multiple_of(CUE_WIDTH)
+            || cues.len() / CUE_WIDTH > MAX_CUES
+            || scenes.len() != SLOTS * SCENE_LEN
+        {
+            return refusal::INVALID;
+        }
+        let mut vectors = [[0.0f32; SCENE_LEN]; SLOTS];
+        for (slot, values) in scenes.as_chunks::<SCENE_LEN>().0.iter().enumerate() {
+            if !scheduler::valid(values) {
+                return refusal::INVALID;
+            }
+            vectors[slot] = *values;
+        }
+        let mut parsed = Vec::with_capacity(cues.len() / CUE_WIDTH);
+        let mut last = 0;
+        for c in cues.as_chunks::<CUE_WIDTH>().0 {
+            let Some(cue) = Cue::parse(c, length_steps) else {
+                return refusal::INVALID;
+            };
+            if cue.at < last {
+                return refusal::INVALID;
+            }
+            last = cue.at;
+            if cue
+                .fill_index()
+                .is_some_and(|i| i as usize >= self.track.fills.len())
+            {
+                return refusal::FILL;
+            }
+            parsed.push(cue);
+        }
+        let p = &mut self.arrangement;
+        p.cues = parsed;
+        p.scenes = vectors;
+        p.len = length_steps;
+        p.step = -1;
+        refusal::OK
+    }
+
+    /// Play the loaded arrangement from its step 0: Play (from song step 0), then ask
+    /// for step 0's fills, Rise and repeat, so they start on the first onset. The host
+    /// sets the initial mix, tempo, swing and loop first. Returns false (nothing
+    /// changed) when none is loaded. Posts `arrangement started` (70, `a` = the length
+    /// in steps). Playing again starts over.
+    pub fn arrangement_play(&mut self) -> bool {
+        if self.arrangement.len == 0 {
+            return false;
+        }
+        // Play interrupts whatever was playing, this arrangement included, first.
+        self.play();
+        let p = &mut self.arrangement;
+        p.base = Some(self.scheduler.serial());
+        p.lead = 0;
+        p.on = 0;
+        p.repeat = None;
+        p.step = -1;
+        let len = p.len;
+        self.scheduler
+            .events
+            .push(event::ARRANGEMENT_STARTED, 0, len as f64, 0.0);
+        self.arrangement_lead(0);
+        true
+    }
+
+    /// Whether an arrangement is playing.
+    pub fn arrangement_playing(&self) -> bool {
+        self.arrangement.base.is_some()
+    }
+
+    /// The arrangement step of the last onset played, -1 before the first or when none
+    /// is playing. For the playhead.
+    pub fn arrangement_step(&self) -> f64 {
+        if self.arrangement.base.is_some() {
+            self.arrangement.step as f64
+        } else {
+            -1.0
+        }
+    }
+
+    /// The loaded arrangement's length in steps, 0 when none is loaded.
+    pub fn arrangement_length(&self) -> u32 {
+        self.arrangement.len
+    }
+}
+
+/// The player's part of the engine, off the exported API.
+impl Engine {
+    /// On an onset, before the serial counts it: whether this onset is the
+    /// arrangement's end. If it is, the arrangement ends here (an end of score: new
+    /// events stop, notes release, tails ring out) and nothing of the step plays.
+    #[inline]
+    pub(crate) fn arrangement_ends_here(&mut self) -> bool {
+        let Some(base) = self.arrangement.base else {
+            return false;
+        };
+        if self.scheduler.serial() - base < self.arrangement.len as u64 {
+            return false;
+        }
+        self.arrangement.step = self.arrangement.len as i64 - 1;
+        self.arrangement_end(COMPLETE);
+        true
+    }
+
+    /// On an onset, once the serial has counted it: the arrangement step it is, or
+    /// `None` when no arrangement is playing. A repeat ending here lets go now.
+    #[inline]
+    pub(crate) fn arrangement_onset(&mut self) -> Option<u32> {
+        let base = self.arrangement.base?;
+        let k = (self.scheduler.serial() - base - 1) as u32;
+        self.arrangement.step = k as i64;
+        // A repeat lets go on its end step, before the stutter would capture again, and
+        // its lease is renewed on every other onset it holds.
+        if let Some((token, until)) = self.arrangement.repeat {
+            if k >= until {
+                self.arrangement.repeat = None;
+                if self.gestures.end(token) {
+                    self.apply_overrides(gesture::repeat_ended::RELEASE);
+                }
+            } else {
+                self.gestures.renew(token);
+            }
+        }
+        Some(k)
+    }
+
+    /// The scenes due on arrangement step `k` (onset `step`), committed whole where a due
+    /// scene commits. Validation makes sure there is at most one.
+    #[inline]
+    pub(crate) fn arrangement_scenes(&mut self, k: u32, step: usize) {
+        while let Some(&c) = self.arrangement.cues.get(self.arrangement.on) {
+            if c.at > k {
+                break;
+            }
+            let index = self.arrangement.on;
+            self.arrangement.on += 1;
+            if let (true, Kind::Scene { slot, crash }) = (c.at == k, c.kind) {
+                let values = self.arrangement.scenes[slot as usize];
+                self.commit_scene(id_for(index), &values, step as i32, crash);
+            }
+        }
+    }
+
+    /// Ask for every fill, Rise and repeat that starts on arrangement step `k`, through
+    /// the requests a press uses, so each starts on the next eligible onset. Called right
+    /// after onset `k - 1` (or by `arrangement_play` for step 0). A refusal (a fill the
+    /// performer queued meanwhile, say) is posted as that request's own rejection.
+    pub(crate) fn arrangement_lead(&mut self, k: u32) {
+        if self.arrangement.base.is_none() {
+            return;
+        }
+        while let Some(&c) = self.arrangement.cues.get(self.arrangement.lead) {
+            if c.at > k {
+                break;
+            }
+            let index = self.arrangement.lead;
+            self.arrangement.lead += 1;
+            if c.at < k {
+                continue;
+            }
+            let id = id_for(index);
+            match c.kind {
+                Kind::Scene { .. } => {}
+                Kind::Fill {
+                    index: fill,
+                    length,
+                    into: None,
+                    ..
+                } => {
+                    self.queue_fill_at(id, fill, 0, length);
+                }
+                Kind::Fill {
+                    index: fill,
+                    length,
+                    into: Some(slot),
+                    crash,
+                } => {
+                    let values = self.arrangement.scenes[slot as usize];
+                    self.queue_fill_into(id + 1, fill, 0, length, id, &values, crash as u8);
+                }
+                Kind::Rise {
+                    slot,
+                    bars,
+                    fill,
+                    crash,
+                } => {
+                    let target = self.arrangement.scenes[slot as usize];
+                    let (fill_id, fill_index, fill_length) = match fill {
+                        Some((i, l)) => (id + 1, i, l),
+                        None => (0, 0, 0),
+                    };
+                    self.queue_build_with_length(
+                        id,
+                        bars,
+                        &target,
+                        &[],
+                        fill_id,
+                        fill_index,
+                        crash as u8,
+                        fill_length,
+                    );
+                }
+                Kind::Repeat { division, length } => {
+                    // Validation keeps repeats apart; a stray one still holding goes first.
+                    if let Some((token, _)) = self.arrangement.repeat.take() {
+                        self.gestures.end(token);
+                    }
+                    self.set_repeat_division(division);
+                    if self.gesture_begin(id, gesture::kind::BEAT_REPEAT) {
+                        self.arrangement.repeat = Some((id, c.at + length));
+                    }
+                }
+            }
+        }
+    }
+
+    /// End the playing arrangement, if any, reporting `why` (`arrangement ended`, 71:
+    /// `a` = [`COMPLETE`] or the reason, `b` = the last step played). Played to its end,
+    /// the deck stops as an offline end of score does: notes release, tails ring out.
+    /// Ended by anything else, the caller is already stopping, seeking or panicking;
+    /// only the player's own repeat is let go here.
+    pub(crate) fn arrangement_end(&mut self, why: u8) {
+        if self.arrangement.base.take().is_none() {
+            return;
+        }
+        let step = self.arrangement.step;
+        if let Some((token, _)) = self.arrangement.repeat.take() {
+            if self.gestures.end(token) {
+                self.apply_overrides(gesture::repeat_ended::RELEASE);
+            }
+        }
+        self.scheduler
+            .events
+            .push(event::ARRANGEMENT_ENDED, 0, why as f64, step as f64);
+        if why == COMPLETE {
+            self.end_score();
+        }
+    }
+}
+
+// Reason codes are the scheduler's; COMPLETE must not collide with one.
+const _: () = assert!(COMPLETE != reason::STOPPED && COMPLETE != reason::TRANSPORT);

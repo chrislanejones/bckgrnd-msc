@@ -61,6 +61,7 @@
 //! From JavaScript, [`Engine`] is a `wasm_bindgen` class and the crate is built by
 //! `wasm-pack`; the audio worklet calls [`Engine::process`] with 128-frame blocks.
 
+mod arrange;
 mod build;
 mod drums;
 mod dsp;
@@ -559,6 +560,8 @@ pub struct Engine {
     /// A crash accent committed on this onset (the request's id), fired once the
     /// transition sounds have had their say on it (`docs/NIGHT8_PROTOCOL.md`).
     accent_due: Option<u32>,
+    /// The arrangement loaded for playback, and where it has got to (`arrange`).
+    arrangement: arrange::Player,
     /// Samples rendered, and what happened on which of them, for the scheduling tests.
     #[cfg(test)]
     clock: u64,
@@ -639,6 +642,7 @@ impl Engine {
             fx_base: build::FX_DEFAULTS,
             build: None,
             accent_due: None,
+            arrangement: arrange::Player::new(),
             #[cfg(test)]
             clock: 0,
             #[cfg(test)]
@@ -1489,10 +1493,14 @@ impl Engine {
                 self.stop();
             }
             let onset = self.transport.tick();
-            if let Some(step) = onset {
+            // The onset at an arrangement's length ends it, and nothing of it plays.
+            if let Some(step) = onset.filter(|_| !self.arrangement_ends_here()) {
                 // Count the onset first, so every event raised on it carries its serial
                 // (EVENT_WIDTH). Nothing below reads the scheduler before this.
                 let due = self.scheduler.on_onset(step);
+                // An arrangement's step, and its repeat let go if it ends here, before
+                // the stutter would capture again (`arrange`).
+                let arranged = self.arrangement_onset();
                 // 0. A held Beat Repeat engages on its grid line, before this onset's
                 //    sample is rendered, so the slice starts on it.
                 if self.repeat.held() && !self.transport.in_gesture() {
@@ -1512,6 +1520,10 @@ impl Engine {
                 }
                 if let Some(p) = due {
                     self.commit_scene(p.request_id, &p.values, step as i32, p.accent);
+                }
+                //    An arrangement's scene on this step commits where a due one does.
+                if let Some(k) = arranged {
+                    self.arrangement_scenes(k, step);
                 }
                 //    Then move a timed build on (or start it, or end it and commit its
                 //    landing scene and its lanes), after a scene that would have
@@ -1543,6 +1555,11 @@ impl Engine {
                     if let Some(id) = accent {
                         self.fire_accent(id, step as f64, quiet, crashed);
                     }
+                }
+                // 5. Ask for the arrangement's next step's fills, Rise and repeat, so
+                //    each starts on the next eligible onset: that step's.
+                if let Some(k) = arranged {
+                    self.arrangement_lead(k + 1);
                 }
             }
             let (l, r) = self.render_sample();
@@ -1576,6 +1593,8 @@ impl Engine {
     /// Cancel the pending scene and fill and cut short an active fill, all with
     /// `why`. True if there was any of those.
     fn interrupt(&mut self, why: u8) -> bool {
+        // Anything that moves or stops the clock ends a playing arrangement first.
+        self.arrangement_end(why);
         let scene = self.scheduler.cancel_pending(why);
         let fill = self.scheduler.end_fills(why);
         // A timed build is musical timing too: it is cancelled for the same reasons and
@@ -2345,6 +2364,9 @@ mod fill_tests;
 
 #[cfg(test)]
 mod repeat_tests;
+
+#[cfg(test)]
+mod arrange_tests;
 
 #[cfg(test)]
 mod tests {
