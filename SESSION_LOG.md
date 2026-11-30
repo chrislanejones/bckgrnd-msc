@@ -658,3 +658,55 @@ Night 12 and 11B parking lot items that need no decision from Chris.
 | build:netlify, verify:web | Pass (`a048d75`) |
 | verify:desktop | **12 of 12** stages, **1,709** ok checks (`a048d75`, was 1,658) |
 | Wasm | 251,517 B, unchanged |
+
+# Night 13B — arrangement playback (11-30-2026)
+
+Branch `night13/playback` from `night12/parking` (`6c5577f`, PR #16). Brief: "Night 13B /
+14 — Arrangement Audio Export". No Night 13 work existed (no branch on either remote, no
+unpushed or uncommitted work in any worktree), so this session took the brief's own rule:
+finish playback, defer the WAV export. The export is planned in `docs/NIGHT14_SPEC.md`.
+
+## Work
+
+| Item | Commit | Result |
+|---|---|---|
+| **Rust cue player** | `3a1a078` | `engine-core/src/arrange.rs`: every kind on its arrangement step, steps on the onset serial, end of score, ended by anything through `interrupt` |
+| **Shared compiler** | `3a1a078` | `frontend/lib/arrangement-playback.ts`, no DOM: cues, scene vectors, start state, notes |
+| Worklet, host | `3a1a078` | `arrangement` message, telemetry `[16]`, `inst.arrangement.play()`, `stopPlayback()`, `playback` |
+| **Play / Stop and a playhead** | `e25a7c0` | First button of the edit toolbar; acid playhead across the lanes; how it ended on the status line |
+| Docs | this commit | `docs/ARRANGEMENT_PLAYBACK.md`, `docs/NIGHT14_SPEC.md`, ADR-030 (draft, Dara), PARKING_LOT |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| One scheduler, in Rust | Live, offline and MCP feed the same cues to the same engine; a JS scheduler can't be sample-accurate inside a 128-frame block |
+| Requests asked one onset ahead through the public paths | Every existing rule and event (fills, Fill into, Rise + Fill, crash, refusals) applies unchanged |
+| A missing start setting plays as the mix has it now | The performer hears what they were hearing, never a default they didn't choose (closes the 11B parking lot item) |
+| Fills with no style and Rise fills: the take's style, else Classic | Random and Rotate would make one arrangement play differently each time |
+| The end lets the tails ring | An end of score, not a Stop |
+| Presses still play over an arrangement | Locking is Chris's call (PARKING_LOT) |
+| ADR-030, not 029 | 029 is held for the take v2 split |
+
+## Skipped or not claimed
+
+| Item | Why |
+|---|---|
+| **WAV export, export UI** | Deferred by the brief's rule; plan in `docs/NIGHT14_SPEC.md` |
+| A scene's pattern lanes in playback | Parked; said in the compiler's notes |
+| MCP resync | Waits on the stack merging |
+| Listening, installed native app | Not done; Chris's steps |
+| Push, PR | Waiting for Chris |
+
+## Final gates (`e25a7c0`)
+
+| Gate | Result |
+|---|---|
+| cargo fmt, clippy -D warnings (native and wasm32) | Pass |
+| cargo test --release | **381 pass**, 0 fail (was 370; 10 `arrange_tests`, 1 `no_alloc`) |
+| PHPUnit | **OK** (318 tests) |
+| typecheck, lint | Pass; lint has the same 5 warnings as before |
+| build:netlify, verify:web | Pass |
+| verify:desktop | **12 of 12** stages, **1,717** ok checks (was 1,709) |
+| Mutants on the new Rust tests | 2 of 2 caught (lead one onset late; no lease renewal) |
+| Wasm | **256,719 B** (was 251,517, **+5,202 B, +2.1%**) |

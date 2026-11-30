@@ -7,8 +7,8 @@ format and take v2 are unchanged. The schema is
 [`contracts/arrangement.json`](../contracts/arrangement.json); the code is
 `frontend/lib/arrangement.ts`. Where this file and the code disagree, the code is wrong.
 
-There is no replay and no audio. This is the editing model the arrangement editor
-binds to.
+This is the editing model the arrangement editor binds to. Playing it through the engine
+is `docs/ARRANGEMENT_PLAYBACK.md` (Night 13).
 
 ## The document
 
