@@ -14,10 +14,13 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { engine, GESTURE_KIND, SCENE_ACCENT, SCENE_TIMING } from './engine';
-import type { Deck as DeckId, EngineEvent as WireEvent, SceneAccent } from './engine';
+import { DEFAULT_REPEAT_DIVISION, engine, GESTURE_KIND, REPEAT_DIVISIONS, SCENE_ACCENT, SCENE_TIMING } from './engine';
+import type { Deck as DeckId, EngineEvent as WireEvent, RepeatDivision, SceneAccent } from './engine';
+import { ARRANGEMENT_EVENT } from './engine';
+import { compileArrangement, type CompiledArrangement } from './arrangement-player';
 import { emptyFlags, fetchLibrary, fetchTrack } from './api';
 import {
+  PARAMETERS,
   defaultSend,
   fixedDefault,
   projectFromTrack,
@@ -30,12 +33,19 @@ import {
   EVENT,
   REASON,
   BUILD_BAR_CHOICES,
+  EMPTY_BOOK,
   accentStatus,
+  bookBuild,
+  bookCancelAll,
+  bookFind,
+  bookSend,
+  bookUpdate,
   captureScene,
   copyMix,
   duplicateScene,
+  exactValues,
   factoryScenes,
-  foldSceneEvent,
+  foldBookEvent,
   isFillEvent,
   isFillPending,
   isLaunchEvent,
@@ -45,28 +55,46 @@ import {
   renameScene,
   resetScene,
   sameMix,
+  sceneValues,
   sceneVector,
   setSceneCrash,
   type BuildBars,
   type Compare,
+  type RequestBook,
   type SceneMix,
   type SceneRequest,
   type Timing,
 } from './scenes';
 import {
+  DEFAULT_FILL_LENGTH,
+  DEFAULT_FILL_STYLE,
   DEFAULT_PHRASE_BARS,
-  FILL_INDEX,
+  FILL_CHOICES,
+  FILL_CURSOR,
+  FILL_LENGTHS,
+  NO_BEAT_FILLS,
   PHRASE_BAR_CHOICES,
   buildRefusal,
+  advanceFill,
+  beatFillsLoad,
+  effectiveLength,
+  fillChoiceName,
   fillIntoCancelled,
   fillIntoRefusal,
+  fillLengthCode,
   fillPhrase,
   fillQueuedStatus,
   fillRefusal,
+  fillStyleName,
   foldFillJob,
   markFilling,
+  resolveFillAt,
+  withFillStyles,
   type FillAt,
   type FillJob,
+  type FillLength,
+  type FillChoice,
+  type FillCursor,
   type PhraseBars,
 } from './fills';
 import { PREF, readChoice, writeChoice } from './prefs';
@@ -74,7 +102,36 @@ import { STEM_ORDER, STEPS } from './stems';
 import { LANE_IDS, type LaneId, type ScenePatterns } from './patterns';
 import { usePatternWorkspace } from './workspace';
 import { useProjectHistory } from './project-history';
-import type { LibraryResponse, Mix, StemId, TrackArrangement, TrackSummary } from './types';
+import type { Fill, LibraryResponse, Mix, StemId, TrackArrangement, TrackSummary } from './types';
+import {
+  RecordingSession,
+  RequestCatalog,
+  downloadTake as saveTakeFile,
+  fromEngine,
+  openTakeText,
+  rememberBook,
+  rememberFill,
+  type InitialState,
+  type LogEntry,
+  type PerformanceRecording,
+  type RecordingState,
+  type TakeExport,
+} from './recording';
+import { validateTake } from './take-schema';
+import {
+  ArrangementEditor,
+  DEFAULT_SNAP,
+  SNAPS,
+  SNAP_PREF,
+  emptyArrangement,
+  exportArrangement as arrangementFile,
+  fromTake as arrangeTake,
+  openArrangementText,
+  type InsertProps,
+  type Result as ArrangementResult,
+  type Snap,
+  type UpdateProps,
+} from './arrangement';
 
 /** The scene slot Fill → Drop leads into: the fourth, whatever it is named now. */
 const FILL_INTO_SLOT: SceneSlotId = 'drop';
@@ -162,6 +219,44 @@ function useStable<T extends Record<string, (...args: never[]) => unknown>>(acti
 /** The order a stem-swapping continuous mix steps the groups through. */
 const CONTINUOUS_MASKS: Mask[] = ['full', 'nodrums', 'nomusic'];
 
+/** The held effects (temporary overrides), and the engine gesture each one is. */
+export type HeldKind = 'echo' | 'filter' | 'repeat';
+
+/** Whether the arrangement drawer's Loop is on, per viewer. */
+export const ARRANGEMENT_LOOP_PREF = 'bckgrnd-msc:arrangement-loop';
+
+/** What `arrangement ended` (74) says, by its reason (docs/NIGHT13_SPEC.md, Ending). */
+export const ARRANGEMENT_ENDED: Record<number, string> = {
+  0: 'The arrangement played to the end',
+  2: 'Arrangement stopped',
+  3: 'Arrangement stopped: Play started the track',
+  4: 'Arrangement stopped: the track changed',
+  5: 'Arrangement stopped by Panic',
+  10: 'Arrangement stopped',
+};
+
+/** Arrangement playback as the drawer shows it (`inst.arrangement.playback`). */
+export type ArrangementPlayback = {
+  /** `starting`: sent, the engine hasn't said it started yet. */
+  state: 'stopped' | 'starting' | 'playing';
+  /** 1 from Play, up by one each loop; 0 when stopped. */
+  pass: number;
+  loop: boolean;
+  /** The last thing to say about it, or null. */
+  status: string | null;
+  /** The arrangement event whose cue ran last, while playing. */
+  current: string | null;
+  /** What the compile had to decide (a missing `initial` id, say). */
+  notes: string[];
+  lengthSteps: number;
+};
+const HELD_KINDS: readonly HeldKind[] = ['echo', 'filter', 'repeat'];
+const HELD_GESTURE: Record<HeldKind, (typeof GESTURE_KIND)[keyof typeof GESTURE_KIND]> = {
+  echo: GESTURE_KIND.echoThrow,
+  filter: GESTURE_KIND.filterHold,
+  repeat: GESTURE_KIND.beatRepeat,
+};
+
 /** Paint the mute flags for a group shortcut. */
 function paintMutes(mask: Mask, drums: StemId[], music: StemId[]): Record<StemId, boolean> {
   const flags = emptyFlags();
@@ -198,6 +293,8 @@ export function useInstrument() {
   /** Each stem's echo send. A track change puts them back to the stems' own amounts. */
   const [sends, setSends] = useState<Record<StemId, number>>(defaultSends);
   const [mixing, setMixing] = useState<string | null>(null);
+  /** An arrangement is starting or playing (docs/NIGHT13_SPEC.md): live commands wait. */
+  const arrangingRef = useRef(false);
   const [nextId, setNextId] = useState<string>('');
   /**
    * Continuous mix. `swap` also steps the stem groups on at each handover; `plain`
@@ -215,6 +312,16 @@ export function useInstrument() {
   const [cued, setCued] = useState<TrackArrangement | null>(null);
 
   const arrangementCache = useRef(new Map<string, TrackArrangement>());
+  /**
+   * Each track's four fill styles (Night 9), by track id: sent to the engine as its
+   * fills, beside the arrangement rather than in it (the arrangement is hashed).
+   */
+  const fillStylesCache = useRef(new Map<string, Fill[]>());
+  /** Each track's four beat fills (Night 10), by track id: sent after the four styles. */
+  const beatFillsCache = useRef(new Map<string, Fill[]>());
+  /** The fills the engine is loaded with for `arranged`: its styles, then its beat fills. */
+  const engineTrack = (arranged: TrackArrangement) =>
+    withFillStyles(arranged, fillStylesCache.current.get(arranged.id), beatFillsCache.current.get(arranged.id));
 
   /**
    * Each deck's loaded-track generation. Every load bumps it and tells the worklet,
@@ -224,7 +331,7 @@ export function useInstrument() {
   const generations = useRef<Record<DeckId, number>>({ a: 0, b: 0 });
   const loadDeck = useCallback((deck: DeckId, arranged: TrackArrangement) => {
     generations.current[deck] += 1;
-    engine.loadTrack(deck, arranged, generations.current[deck]);
+    engine.loadTrack(deck, engineTrack(arranged), generations.current[deck]);
   }, []);
 
   // ---- Patterns ---------------------------------------------------------------
@@ -252,10 +359,27 @@ export function useInstrument() {
     patterns: ScenePatterns;
     changedLanes: Set<LaneId>;
   } | null>(null);
-  /** The latest launch request, pending or just settled. */
+  /** The launch request the pads and Cancel speak for, pending or just settled (`RequestBook`). */
   const [sceneRequest, setSceneRequest] = useState<SceneRequest | null>(null);
   const sceneRequestRef = useRef<SceneRequest | null>(null);
   sceneRequestRef.current = sceneRequest;
+  /**
+   * Every launch the engine may still apply, by request id (`RequestBook`). A refused or
+   * cancelled newer request never clobbers an older pending one: each is folded by its
+   * own events until the engine settles it.
+   */
+  const requestBook = useRef<RequestBook>(EMPTY_BOOK);
+  /** The last request that landed, for its crash (`accentFired` follows its `applied`). */
+  const landedLast = useRef<SceneRequest | null>(null);
+  /** What each request asked for, for the performance recording (see its section). */
+  const catalogRef = useRef<RequestCatalog>(null!);
+  catalogRef.current ??= new RequestCatalog();
+  const setBook = (next: RequestBook) => {
+    rememberBook(catalogRef.current, next);
+    requestBook.current = next;
+    sceneRequestRef.current = next.shown;
+    setSceneRequest(next.shown);
+  };
   const [sceneTiming, setSceneTimingState] = useState<Timing>('bar');
   /**
    * Build mode (Night 7): a pad press rises into its scene over this many bars instead
@@ -277,7 +401,9 @@ export function useInstrument() {
     touched: Set<number>;
     /** The render count when `last` was shown; the store only has it after a render. */
     shownAt: number;
-  }>({ requestId: -1, last: null, touched: new Set(), shownAt: 0 });
+    /** The mix the build set out from, in the store's own values (`sceneValues`). */
+    start: number[] | null;
+  }>({ requestId: -1, last: null, touched: new Set(), shownAt: 0, start: null });
   /**
    * A rise a track load interrupted. The engine cancels it on the Stop that comes
    * before the load and glides back to where it started, but its last base arrives
@@ -285,6 +411,12 @@ export function useInstrument() {
    * still moves the effect knobs (not the faders: the load resets those itself).
    */
   const abandonedBuild = useRef<number | null>(null);
+  /**
+   * A Rise that Panic or an auto-mix cancelled with everything else (`bookCancelAll`),
+   * until its outcome arrives. Its restoring base comes just before that and is
+   * followed as any base of the Rise is, though the Rise has left the book.
+   */
+  const closingBuild = useRef<number | null>(null);
   const renders = useRef(0);
   renders.current += 1;
   /** One line for assistive technology: discrete changes only, never every beat. */
@@ -301,6 +433,7 @@ export function useInstrument() {
   const [fill, setFillState] = useState<FillJob | null>(null);
   const fillRef = useRef<FillJob | null>(null);
   const setFill = (next: FillJob | null) => {
+    if (next) rememberFill(catalogRef.current, next);
     fillRef.current = next;
     setFillState(next);
   };
@@ -309,13 +442,45 @@ export function useInstrument() {
   const [phraseBars, setPhraseBarsState] = useState<PhraseBars>(() =>
     readChoice(PREF.phraseBars, PHRASE_BAR_CHOICES, DEFAULT_PHRASE_BARS));
   /**
+   * Fill style (Night 9): a style, or Random / Rotate, for all three fill controls. An
+   * app preference. Random and Rotate keep their place in `fillCursor` for the session.
+   */
+  const [fillStyle, setFillStyleState] = useState<FillChoice>(() => readChoice(PREF.fillStyle, FILL_CHOICES, DEFAULT_FILL_STYLE));
+  const [fillCursor, setFillCursor] = useState<FillCursor>(FILL_CURSOR);
+  /**
+   * Fill length (Night 10): the whole bar, or only its last beat. An app preference,
+   * Bar by default; a fill already queued keeps the length it was sent with.
+   */
+  const [fillLength, setFillLengthState] = useState<FillLength>(() => readChoice(PREF.fillLength, FILL_LENGTHS, DEFAULT_FILL_LENGTH));
+  /**
+   * What the next press plays on the live track: the effective style (Classic when the
+   * library has no such style) and its engine index. Shown before the press, and sent
+   * by it; the cursor moves on only once that fill starts.
+   */
+  const liveStyles = track ? fillStylesCache.current.get(track.id) : undefined;
+  const liveBeats = track ? beatFillsCache.current.get(track.id) : undefined;
+  /** The length a press plays: Bar when the track has no beat fills (named Bar too). */
+  const playLength = effectiveLength(fillLength, liveBeats, liveStyles);
+  /** A queued fill's length for its job: only a beat fill says so. */
+  const jobLength = playLength === 'beat' ? { length: 'beat' as const } : {};
+  const fillPick = resolveFillAt(fillStyle, liveStyles, liveBeats, playLength, fillCursor);
+  /**
    * Held effects, by kind, with the token the engine knows them by. Temporary
    * overrides only: none of this is part of the working mix or the project.
    */
-  const [held, setHeld] = useState<{ echo: boolean; filter: boolean }>({ echo: false, filter: false });
-  const heldTokens = useRef<{ echo: number | null; filter: number | null }>({ echo: null, filter: null });
-  const leaseTimers = useRef<{ echo: number | null; filter: number | null }>({ echo: null, filter: null });
+  const [held, setHeld] = useState<Record<HeldKind, boolean>>({ echo: false, filter: false, repeat: false });
+  const heldTokens = useRef<Record<HeldKind, number | null>>({ echo: null, filter: null, repeat: null });
+  const leaseTimers = useRef<Record<HeldKind, number | null>>({ echo: null, filter: null, repeat: null });
   const nextToken = useRef(1);
+  /**
+   * Beat Repeat's division (Night 10). How you perform, not what the song is: kept in
+   * localStorage, never in a project, and sent to the engine on load and on change.
+   */
+  const [repeatDivision, setRepeatDivisionState] = useState<RepeatDivision>(() =>
+    readChoice(PREF.repeatDivision, REPEAT_DIVISIONS, DEFAULT_REPEAT_DIVISION));
+  useEffect(() => {
+    engine.setRepeatDivision(repeatDivision);
+  }, [repeatDivision]);
 
   useEffect(() => {
     let cancelled = false;
@@ -336,7 +501,9 @@ export function useInstrument() {
   const loadArrangement = useCallback(async (id: string): Promise<TrackArrangement | null> => {
     const cached = arrangementCache.current.get(id);
     if (cached) return cached;
-    const { track: arranged } = await fetchTrack(id);
+    const { track: arranged, fillStyles, beatFillStyles } = await fetchTrack(id);
+    if (fillStyles?.length) fillStylesCache.current.set(id, fillStyles);
+    if (beatFillStyles?.length) beatFillsCache.current.set(id, beatFillStyles);
     arrangementCache.current.set(id, arranged);
     return arranged;
   }, []);
@@ -403,6 +570,9 @@ export function useInstrument() {
 
   // A fault on the audio thread is otherwise silent, so surface it.
   useEffect(() => engine.onError((message) => { setError(message); setPlaying(false); }), []);
+  // The render thread stopped answering while playing (engine.onStall): said, not acted on.
+  const [audioStalled, setAudioStalled] = useState(false);
+  useEffect(() => engine.onStall(setAudioStalled), []);
 
   const songStep = step < 0 ? -1 : step % STEPS;
   const bar = songStep < 0 ? 0 : Math.floor(songStep / 16);
@@ -419,6 +589,7 @@ export function useInstrument() {
       // follows rather than waiting for a release that may never come.
       clearHeld('echo');
       clearHeld('filter');
+      clearHeld('repeat');
       return;
     }
     try {
@@ -445,9 +616,10 @@ export function useInstrument() {
         if (!arranged) return;
         cancelTempoGlide();
         const deck = liveDeck;
-        const rising = sceneRequestRef.current;
-        abandonedBuild.current = rising?.build && isPending(rising) ? rising.requestId : null;
+        abandonedBuild.current = bookBuild(requestBook.current)?.requestId ?? null;
         engine.stop(deck);
+        // The stop and the load end a held Beat Repeat in the engine.
+        clearHeld('repeat');
         loadDeck(deck, arranged);
         engine.setMuted(0, false);
         setTrack(arranged);
@@ -488,6 +660,8 @@ export function useInstrument() {
   /** A project opens stopped, even if this engine was already playing. */
   async function openProject(p: Project) {
     if (mixing) throw new Error('Open is available after the mix finishes.');
+    // An arrangement playing stops (and says so) before the project replaces its world.
+    if (arrangingRef.current) engine.arrangementStop();
     const arranged = await loadArrangement(p.trackId);
     if (!arranged) throw new Error(`Missing source track: ${p.trackId}`);
     cancelTempoGlide();
@@ -507,6 +681,7 @@ export function useInstrument() {
 
   /** Cue rewinds the live deck and starts that same deck. */
   function cue() {
+    recorder.interrupt('cue', lastPlayingStep.current);
     engine.cue();
     void engine.play(liveDeck);
   }
@@ -529,7 +704,7 @@ export function useInstrument() {
         setCued(arranged);
         // A launch queued for the outgoing track never lands; the worklet cancels it
         // and refuses new ones until the handover is done.
-        setSceneRequest((r) => (isPending(r) ? { ...r, status: 'cancelled', reason: 4 } : r));
+        setBook(cancelAll(requestBook.current, 4));
         releaseAllEffects();
         // Carry the user's faders and cuts across to the incoming track.
         for (let i = 0; i < STEM_ORDER.length; i += 1) {
@@ -544,7 +719,7 @@ export function useInstrument() {
         setMixing(arranged.name);
         generations.current[incoming] += 1;
         const mixGeneration = generations.current[incoming];
-        engine.mix(incoming, arranged, bpm, swing, () => {
+        engine.mix(incoming, engineTrack(arranged), bpm, swing, () => {
           setMixing(null);
           setTrack(arranged);
           resetScenesFor(arranged);
@@ -706,8 +881,7 @@ export function useInstrument() {
     beforeScenes.current = null;
     // At once, not on the next render: an outcome for the old track's request that
     // arrives before then must not fold into it and show the old track's mix.
-    sceneRequestRef.current = null;
-    setSceneRequest(null);
+    setBook(EMPTY_BOOK);
     setCompare(null);
     setSceneStatus('');
   }
@@ -777,7 +951,7 @@ export function useInstrument() {
           if (e.kind === EVENT.accentFired) {
             // After the launch's `applied` (docs/NIGHT8_PROTOCOL.md): say the crash if it
             // was heard; one silent under a solo leaves "<name> active" as it is.
-            const r = sceneRequestRef.current;
+            const r = sceneRequestRef.current?.requestId === e.requestId ? sceneRequestRef.current : landedLast.current;
             const said = r?.requestId === e.requestId ? accentStatus(sceneNameRef.current(r.target), e.b) : null;
             if (said) setSceneStatus(said);
             continue;
@@ -787,41 +961,71 @@ export function useInstrument() {
           if (e.requestId === abandonedBuild.current && e.kind >= EVENT.buildApplied && e.kind <= EVENT.buildRejected) {
             abandonedBuild.current = null;
           }
-          const current = sceneRequestRef.current;
-          if (!current || current.requestId !== e.requestId) continue;
-          const next = foldSceneEvent(current, { kind: e.kind, id: e.requestId, a: e.a, b: e.b });
-          if (next === current) continue;
-          sceneRequestRef.current = next;
-          setSceneRequest(next);
+          if (e.requestId === closingBuild.current && e.kind >= EVENT.buildApplied && e.kind <= EVENT.buildRejected) {
+            closingBuild.current = null;
+          }
+          const step = foldBookEvent(requestBook.current, { kind: e.kind, id: e.requestId, a: e.a, b: e.b });
+          const { prev: current, next } = step;
+          if (!current || !next || next === current) continue;
+          setBook(step.book);
           const name = sceneNameRef.current(next.target);
+          if (next.status === 'applied') landedLast.current = next;
+          if (!step.wasShown) {
+            // An older request the engine kept, landing while a newer one is shown (a
+            // Rise a scene was queued over, or a launch a refused one came after). Only
+            // its landing is news: it is what plays now.
+            if (next.status === 'applied') {
+              landedRef.current(next);
+              if (!next.build) showMixRef.current(next.mix);
+              setSceneStatus(`${name} active`);
+            }
+            continue;
+          }
           if (next.build) {
             buildOutcomeRef.current(next, current, e.b);
-            continue;
-          }
-          if (next.fillInto) {
+          } else if (next.fillInto) {
             fillIntoOutcomeRef.current(next, current, e.b);
-            continue;
+          } else {
+            launchOutcomeRef.current(next, name);
           }
-          if (next.status === 'queued') {
-            setSceneStatus(next.timing === 'now' ? `${name} queued` : `${name} queued for bar ${next.bar}`);
-          } else if (next.status === 'applied') {
-            landedRef.current(next);
-            showMixRef.current(next.mix);
-            setSceneStatus(next.target === 'restoreScene'
-              ? 'Scene cleared; previous mix restored'
-              : next.target === 'restore' ? 'Comparison closed; the earlier mix is back' : `${name} active`);
-          } else if (next.status === 'cancelled') {
-            // A cancel the user asked for needs no reason; any other says what did it.
-            const why = next.reason === undefined || next.reason === 10 ? '' : `: ${REASON[next.reason] ?? ''}`;
-            setSceneStatus(`${name} cancelled${why}`);
-          } else if (next.status === 'rejected') {
-            setSceneStatus(`${name} not launched: ${REASON[next.reason ?? 1] ?? 'refused'}`);
+          if (step.resumed) {
+            const resumed = step.resumed;
+            const still = resumed.status === 'building' ? 'still rising' : resumed.status === 'queued' ? 'still queued' : 'still on its way';
+            setSceneStatus((said) => `${said}; ${sceneNameRef.current(resumed.target)} ${still}`);
           }
         }
         for (const e of events) if (isFillEvent(e.kind)) fillEventRef.current(e);
       }),
     [],
   );
+
+  /** One launch outcome (a plain scene or Compare listen): the status line, and what lands. */
+  function launchOutcome(next: SceneRequest, name: string) {
+    if (next.status === 'queued') {
+      setSceneStatus(next.timing === 'now' ? `${name} queued` : `${name} queued for bar ${next.bar}`);
+    } else if (next.status === 'applied') {
+      landed(next);
+      showMix(next.mix);
+      setSceneStatus(next.target === 'restoreScene'
+        ? 'Scene cleared; previous mix restored'
+        : next.target === 'restore' ? 'Comparison closed; the earlier mix is back' : `${name} active`);
+    } else if (next.status === 'cancelled') {
+      // A cancel the user asked for needs no reason; any other says what did it.
+      const why = next.reason === undefined || next.reason === 10 ? '' : `: ${REASON[next.reason] ?? ''}`;
+      setSceneStatus(`${name} cancelled${why}`);
+    } else if (next.status === 'rejected') {
+      setSceneStatus(`${name} not launched: ${REASON[next.reason ?? 1] ?? 'refused'}`);
+    }
+  }
+  const launchOutcomeRef = useRef(launchOutcome);
+  launchOutcomeRef.current = launchOutcome;
+  /** A Panic or an auto-mix: the engine cancels everything pending, for `reason`. */
+  function cancelAll(book: RequestBook, reason: number): RequestBook {
+    const { book: next, closing } = bookCancelAll(book, reason);
+    // A later cancel that finds no Rise must not drop one still closing.
+    if (closing) closingBuild.current = closing.requestId;
+    return next;
+  }
   // Where a running build has moved the base (~30 Hz, then once more as it ends): the
   // knobs follow it, except the ones the user has moved since it started, which are
   // theirs (the engine stops driving them too). Display only: nothing is sent back.
@@ -829,11 +1033,12 @@ export function useInstrument() {
     () =>
       engine.onBuildBase((requestId, values) => {
         if (requestId === abandonedBuild.current) {
-          showParamsRef.current(mixFromVector(values).params);
+          followAbandonedRef.current(requestId, values);
           return;
         }
-        const current = sceneRequestRef.current;
-        if (!current?.build || current.requestId !== requestId) return;
+        // The Rise shown, one still running under a scene queued after it, or one a
+        // Panic or an auto-mix cancelled, gliding back.
+        if (requestId !== closingBuild.current && !bookFind(requestBook.current, requestId)?.build) return;
         followBuildRef.current(requestId, values);
       }),
     [],
@@ -851,11 +1056,15 @@ export function useInstrument() {
   function followBuild(requestId: number, values: readonly number[]) {
     const shown = buildShown.current;
     if (shown.requestId !== requestId) {
-      buildShown.current = { requestId, last: null, touched: new Set(), shownAt: 0 };
+      buildShown.current = { requestId, last: null, touched: new Set(), shownAt: 0, start: null };
     }
     const state = buildShown.current;
-    const working = sceneVector(workingMix());
+    const held = sceneValues(workingMix());
+    const working = Float32Array.from(held);
     const next = Float32Array.from(values);
+    // The mix the build set out from: what the store holds when its first snapshot
+    // arrives. A cancel glides back to it.
+    state.start ??= held;
     // Until React has rendered the last snapshot, the store still holds the one before,
     // which would look like the user's hand.
     if (state.last && renders.current > state.shownAt) {
@@ -866,10 +1075,27 @@ export function useInstrument() {
     for (const i of state.touched) next[i] = working[i]!;
     state.last = next;
     state.shownAt = renders.current;
-    showMix(mixFromVector(next));
+    // The engine speaks float32. Wherever it is only holding a value the store, the
+    // scene risen into or the starting mix already has, show that value itself, so a
+    // Rise never leaves a rounded copy behind (an Echo time that is no option at all).
+    const request = bookFind(requestBook.current, requestId);
+    const target = request ? sceneValues(request.mix) : held;
+    showMix(mixFromVector(exactValues(next, [held, target, state.start])));
   }
   const followBuildRef = useRef(followBuild);
   followBuildRef.current = followBuild;
+
+  /**
+   * A Rise a track load interrupted: its last bases still move the effect knobs (the
+   * load resets the faders itself), back to where the Rise set out from, exactly.
+   */
+  function followAbandoned(requestId: number, values: readonly number[]) {
+    const state = buildShown.current;
+    const known = [sceneValues(workingMix()), ...(state.requestId === requestId && state.start ? [state.start] : [])];
+    showParams(mixFromVector(exactValues(values, known)).params);
+  }
+  const followAbandonedRef = useRef(followAbandoned);
+  followAbandonedRef.current = followAbandoned;
 
   /**
    * One build outcome: the pad line comes from the request, the status line from here.
@@ -880,7 +1106,7 @@ export function useInstrument() {
     const bars = next.build!.bars;
     if (next.status === 'queued') {
       setSceneStatus(next.build!.fill
-        ? `${name} rises over ${bars} bars from bar ${next.bar}, ending with a fill`
+        ? `${name} rises over ${bars} bars from bar ${next.bar}, ending with a ${fillRef.current?.length === 'beat' ? 'beat ' : ''}fill`
         : `${name} rises over ${bars} bars from bar ${next.bar}`);
     } else if (next.status === 'building' && prev.status !== 'building') {
       setSceneStatus(`${name} rising over ${bars} bars`);
@@ -914,7 +1140,10 @@ export function useInstrument() {
       showMix(next.mix);
       setSceneStatus(`${name} active`);
     } else if (next.status === 'cancelled') {
-      setSceneStatus(fillIntoCancelled(name, next.reason, Boolean(prev.fillInto?.filling)));
+      // The scene's cancel comes before its fill's own event, so the fill job is still
+      // the one this scene was sent with.
+      const job = fillRef.current?.requestId === prev.fillInto?.fillId ? fillRef.current : null;
+      setSceneStatus(fillIntoCancelled(name, next.reason, Boolean(prev.fillInto?.filling), job?.length));
     } else if (next.status === 'rejected') {
       setSceneStatus(`Fill → ${name} not started: ${fillIntoRefusal(next.reason ?? 1, part, name)}`);
     }
@@ -986,7 +1215,7 @@ export function useInstrument() {
       const now = copyMix(mix);
       sendMix(now);
       showMix(now);
-      setSceneRequest(null);
+      setBook({ ...requestBook.current, shown: null });
       landed({
         requestId: 0,
         target,
@@ -1014,8 +1243,7 @@ export function useInstrument() {
       mix: copyMix(mix),
       ...(sets ? { lanes: sets } : {}),
     };
-    sceneRequestRef.current = request;
-    setSceneRequest(request);
+    setBook(bookSend(requestBook.current, request));
     // The scene's lanes are compiled now, so the revision that plays is the one
     // launched even if the slot is captured again while it waits.
     const data = sets ? patterns.scenePayload(sets) : undefined;
@@ -1091,7 +1319,7 @@ export function useInstrument() {
       if (isFillPending(waiting) && waiting.kind !== 'rise' && waiting.status !== 'playing') {
         void engine.cancelFill(waiting.requestId);
       }
-      setFill({ requestId: fillId, status: 'sending', kind: 'rise', phrase: 0, from: songStepRef.current, partner: requestId });
+      setFill({ requestId: fillId, status: 'sending', kind: 'rise', phrase: 0, from: songStepRef.current, partner: requestId, style: fillPick.style, choice: fillStyle, ...jobLength });
     }
     const request: SceneRequest = {
       requestId,
@@ -1104,9 +1332,8 @@ export function useInstrument() {
       build: { bars, ...(withFill ? { fill: { fillId } } : {}) },
       ...(sets ? { lanes: sets } : {}),
     };
-    buildShown.current = { requestId, last: null, touched: new Set(), shownAt: 0 };
-    sceneRequestRef.current = request;
-    setSceneRequest(request);
+    buildShown.current = { requestId, last: null, touched: new Set(), shownAt: 0, start: null };
+    setBook(bookSend(requestBook.current, request));
     // Compiled now, as for a launch, so the lanes that land are the ones risen into even
     // if the slot is captured again while the build runs. They commit on its end bar.
     const data = sets ? patterns.scenePayload(sets) : undefined;
@@ -1117,7 +1344,7 @@ export function useInstrument() {
       request.generation,
       undefined,
       data ? { requestId: nextRequestId.current++, data } : undefined,
-      { accent, ...(withFill ? { fill: { requestId: fillId, index: FILL_INDEX } } : {}) },
+      { accent, ...(withFill ? { fill: { requestId: fillId, index: fillPick.index, length: fillLengthCode(playLength) } } : {}) },
     );
   }
 
@@ -1373,9 +1600,7 @@ export function useInstrument() {
     engine.nudge(dir);
   }
 
-  // ---- Held effects (Echo Throw, Filter Hold) -----------------------------
-
-  type HeldKind = 'echo' | 'filter';
+  // ---- Held effects (Echo Throw, Filter Hold, Beat Repeat) -----------------
 
   function clearHeld(kind: HeldKind) {
     const timer = leaseTimers.current[kind];
@@ -1396,9 +1621,12 @@ export function useInstrument() {
     const token = nextToken.current++;
     heldTokens.current[kind] = token;
     setHeld((h) => ({ ...h, [kind]: true }));
+    // A Beat Repeat is in the take once the engine engages it (event 61); the press
+    // itself is only logged, so a release before the grid line is seen there.
+    if (kind === 'repeat') recorder.record({ status: 'pressed', kind: 'repeat', requestId: token });
     leaseTimers.current[kind] = window.setInterval(() => engine.gestureRenew(token), 1000);
     void engine
-      .gestureBegin(token, kind === 'echo' ? GESTURE_KIND.echoThrow : GESTURE_KIND.filterHold)
+      .gestureBegin(token, HELD_GESTURE[kind])
       .then((accepted) => {
         if (!accepted && heldTokens.current[kind] === token) clearHeld(kind);
       });
@@ -1409,6 +1637,7 @@ export function useInstrument() {
     const token = heldTokens.current[kind];
     if (token === null) return;
     engine.gestureEnd(token);
+    if (kind === 'repeat') recorder.record({ status: 'released', kind: 'repeat', requestId: token });
     clearHeld(kind);
   }
 
@@ -1417,15 +1646,23 @@ export function useInstrument() {
     engine.releaseGestures();
     clearHeld('echo');
     clearHeld('filter');
+    clearHeld('repeat');
   }
 
-  // A lease that ran out (a lost release, a frozen tab) shows as let go.
+  /** Beat Repeat's division. Remembered; a held repeat captures again on its next line. */
+  function setRepeatDivision(division: RepeatDivision) {
+    setRepeatDivisionState(division);
+    writeChoice(PREF.repeatDivision, division);
+  }
+
+  // A lease that ran out (a lost release, a frozen tab), or a Beat Repeat a brake,
+  // backspin or scratch ended, shows as let go.
   useEffect(
     () =>
       engine.onSceneEvents((events) => {
         for (const e of events) {
           if (e.kind === EVENT.gestureExpired) {
-            for (const kind of ['echo', 'filter'] as const) {
+            for (const kind of HELD_KINDS) {
               if (heldTokens.current[kind] === e.requestId) clearHeldRef.current(kind);
             }
           }
@@ -1450,6 +1687,18 @@ export function useInstrument() {
     writeChoice(PREF.phraseBars, bars);
   }
 
+  /** Fill length: Bar or Beat. Remembered. A fill already queued keeps the length it was sent with. */
+  function setFillLength(length: FillLength) {
+    setFillLengthState(length);
+    writeChoice(PREF.fillLength, length);
+  }
+
+  /** Fill style. Remembered. A fill already queued keeps the style it was sent with. */
+  function setFillStyle(style: FillChoice) {
+    setFillStyleState(style);
+    writeChoice(PREF.fillStyle, style);
+  }
+
   /**
    * The Fill button. First press queues the track's fill, for the next bar or the end of
    * the phrase (Fill at); a second press before it starts cancels it; a press while it
@@ -1464,8 +1713,8 @@ export function useInstrument() {
     if (!playing || mixing || !track?.fills?.length) return;
     const id = nextRequestId.current++;
     const phrase = fillPhrase(fillAt, phraseBars);
-    setFill({ requestId: id, status: 'sending', kind: 'plain', phrase, from: songStepRef.current });
-    engine.queueFill(id, FILL_INDEX, generations.current[liveDeck], phrase);
+    setFill({ requestId: id, status: 'sending', kind: 'plain', phrase, from: songStepRef.current, style: fillPick.style, choice: fillStyle, ...jobLength });
+    engine.queueFill(id, fillPick.index, generations.current[liveDeck], phrase, fillLengthCode(playLength));
   }
 
   /**
@@ -1515,13 +1764,13 @@ export function useInstrument() {
       fillInto: { fillId },
       ...(sets ? { lanes: sets } : {}),
     };
-    sceneRequestRef.current = request;
-    setSceneRequest(request);
-    setFill({ requestId: fillId, status: 'sending', kind: 'into', phrase, from: songStepRef.current, partner: sceneId });
+    setBook(bookSend(requestBook.current, request));
+    setFill({ requestId: fillId, status: 'sending', kind: 'into', phrase, from: songStepRef.current, partner: sceneId, style: fillPick.style, choice: fillStyle, ...jobLength });
     // Compiled now, as for a launch, so the lanes that land are the ones pressed for.
     const data = sets ? patterns.scenePayload(sets) : undefined;
-    engine.queueFillInto(fillId, sceneId, FILL_INDEX, sceneVector(request.mix), request.generation, {
+    engine.queueFillInto(fillId, sceneId, fillPick.index, sceneVector(request.mix), request.generation, {
       phrase,
+      length: fillLengthCode(playLength),
       accent: scene.crash ? SCENE_ACCENT.crash : SCENE_ACCENT.none,
       ...(data ? { patterns: { requestId: nextRequestId.current++, data } } : {}),
     });
@@ -1539,21 +1788,26 @@ export function useInstrument() {
     const next = foldFillJob(f, { kind: e.kind, id: e.requestId, a: e.a, b: e.b }, songStepRef.current);
     if (next === f) return;
     setFill(next);
+    // Random and Rotate move on once per fill that actually plays, whichever control
+    // asked for it; a cancel or a refusal leaves the next pick as it was shown.
+    if (e.kind === EVENT.fillStarted && f.status !== 'playing' && next.status === 'playing' && next.style) {
+      const { style, choice = style } = next;
+      setFillCursor((c) => advanceFill(c, choice, style));
+    }
     const linked = f.kind !== 'plain' && e.kind !== EVENT.fillUnlinked;
     if (linked) {
-      const r = sceneRequestRef.current;
-      if (e.kind === EVENT.fillStarted && r && r.requestId === next.partner && isPending(r)) {
+      const r = next.partner === undefined ? null : bookFind(requestBook.current, next.partner);
+      if (e.kind === EVENT.fillStarted && r && isPending(r)) {
         const filling = markFilling(r, next.requestId);
         if (filling !== r) {
-          sceneRequestRef.current = filling;
-          setSceneRequest(filling);
+          setBook(bookUpdate(requestBook.current, filling));
           setSceneStatus(`Filling into ${sceneName(r.target)}`);
         }
       }
       return;
     }
     if (e.kind === EVENT.fillQueued) setSceneStatus(fillQueuedStatus(next));
-    if (e.kind === EVENT.fillStarted) setSceneStatus('Fill playing');
+    if (e.kind === EVENT.fillStarted) setSceneStatus(next.length === 'beat' ? 'Beat fill playing' : 'Fill playing');
     if (e.kind === EVENT.fillCancelled) {
       const message = e.a === 10 ? 'Fill cancelled' : `Fill cancelled: ${REASON[e.a] ?? ''}`;
       setSceneStatus((previous) => previous.includes('cancelled') ? `${previous} · ${message}` : message);
@@ -1571,12 +1825,14 @@ export function useInstrument() {
    * same as Cancel scene, which restores the mix without stopping playback.
    */
   function panic() {
+    recorder.interrupt('panic', lastPlayingStep.current);
     engine.panic();
     cancelTempoGlide();
     clearHeld('echo');
     clearHeld('filter');
+    clearHeld('repeat');
     setFill(null);
-    setSceneRequest((r) => (isPending(r) ? { ...r, status: 'cancelled', reason: 5 } : r));
+    setBook(cancelAll(requestBook.current, 5));
     setPlaying(false);
     setMixing(null);
     setSceneStatus('Panic: stopped, nothing queued, effects released');
@@ -1654,6 +1910,342 @@ export function useInstrument() {
     riseHoldsFill ??
     (busyFill && busyFill.kind === 'plain' && busyFill.status === 'playing' ? 'Available when the fill ends' : null);
 
+  // ---- Performance recording (docs/PERFORMANCE_EVENTS.md) --------------------------
+  //
+  // An in-memory take of what was applied, at engine steps. The catalog remembers what
+  // each request asked for as it is sent (setBook, setFill), so an outcome can be named
+  // whatever order the engine listeners run in. Nothing here is saved or sent.
+  const recorderRef = useRef<RecordingSession | null>(null);
+  recorderRef.current ??= new RecordingSession();
+  const recorder = recorderRef.current;
+  const [recordingView, setRecordingView] = useState<{ state: RecordingState; count: number; log: readonly LogEntry[] }>(
+    () => ({ state: recorder.state, count: recorder.count, log: recorder.log }));
+  useEffect(() => recorder.subscribe(() => setRecordingView({ state: recorder.state, count: recorder.count, log: recorder.log })), [recorder]);
+  /** A take file opened for viewing, and its file name: view only, never the live take. */
+  const [openedView, setOpenedView] = useState<{ opened: PerformanceRecording | null; openedFile: string | null }>({ opened: null, openedFile: null });
+
+  useEffect(
+    () =>
+      engine.onSceneEvents((events) => {
+        for (const e of events) {
+          const input = fromEngine(e, catalogRef.current, (slot) => sceneNameRef.current(slot), songStepRef.current);
+          if (input) recorder.record(input);
+        }
+      }),
+    [recorder],
+  );
+
+  // A track change and an auto-mix end the take (Panic says so itself, first).
+  const recordedTrack = useRef<string | null>(null);
+  useEffect(() => {
+    if (recorder.state !== 'recording') return;
+    if (mixing) recorder.interrupt('mix', lastPlayingStep.current);
+    else if (track?.id !== recordedTrack.current) recorder.interrupt('track', lastPlayingStep.current);
+  }, [recorder, mixing, track?.id]);
+
+  // A transport Stop ends it too: the engine's own frames going from playing to stopped
+  // after Start. Not the `playing` state, which Play sets ahead of the engine, so a frame
+  // from before Play would read as a Stop.
+  const recordSawPlaying = useRef(false);
+  const framePlaying = useRef(false);
+  /** The song step of the engine's last playing frame: where a Beat Repeat held at the take's stop ends. */
+  const lastPlayingStep = useRef(-1);
+  useEffect(
+    () =>
+      engine.subscribe((t) => {
+        framePlaying.current = t.playing;
+        if (t.playing) {
+          recordSawPlaying.current = true;
+          if (t.step >= 0) lastPlayingStep.current = t.step % STEPS;
+        } else if (recordSawPlaying.current && recorder.state === 'recording') recorder.interrupt('stop', lastPlayingStep.current);
+      }),
+    [recorder],
+  );
+
+  const startRecording = () => {
+    // An arrangement playing is not a performance: nothing it does goes in a take.
+    if (!track || arrangingRef.current) return;
+    recordedTrack.current = track.id;
+    // Armed if the engine's last frame was playing; otherwise by its first one that is.
+    recordSawPlaying.current = framePlaying.current;
+    if (!framePlaying.current) lastPlayingStep.current = -1;
+    recorder.start(track.id, bpm, songStepRef.current, new Date().toISOString(), initialState());
+  };
+
+  /**
+   * What the performer starts from, for the take's `initial`: the working mix as a save
+   * would write it, plus the performance values a project leaves out (the loop, a held
+   * Echo Throw), the active scene, the Fill choice and the length a press plays, and
+   * Beat Repeat's division. Read only, at Record.
+   */
+  function initialState(): InitialState | undefined {
+    if (!track || !project) return undefined;
+    const params: Record<string, number> = {};
+    for (const spec of PARAMETERS) {
+      const value = (project.params as Record<string, number | undefined>)[spec.id];
+      params[spec.id] = value ?? 0;
+    }
+    params['performance.loopBars'] = loopBars;
+    params['performance.echoThrow'] = held.echo ? 1 : 0;
+    const stems: InitialState['mix']['stems'] = {};
+    for (const id of STEM_ORDER) stems[id] = { ...project.stems[id] };
+    return {
+      track: track.id,
+      bpm,
+      swing,
+      scene: { slot: activeScene?.slot ?? null, modified: sceneModified },
+      mix: { params, stems },
+      fill: { style: fillStyle, length: playLength },
+      repeatDivision,
+      loopBars,
+    };
+  }
+  const stopRecording = () => recorder.stop('user', lastPlayingStep.current);
+  const clearRecording = () => recorder.clear();
+  /** A copy of the take (contracts/performance.json), or null. Memo it on `log`, which changes with the take. */
+  const recording = () => recorder.recording();
+  /** The take as its own file, `{ filename, json }`, or null with no take. Never part of a project. */
+  const exportTake = () => recorder.exportTake();
+  /** Save the take (or the export given) as a file in the browser. False with no take. */
+  const downloadTake = (exported?: TakeExport | null) => {
+    const t = exported ?? recorder.exportTake();
+    if (!t) return false;
+    saveTakeFile(t);
+    return true;
+  };
+  /**
+   * Open a take file for viewing (`opened`). Never touches the live take, the transport
+   * or the engine; replay is Night 13. A bad file leaves what was open as it was.
+   */
+  const openTake = (text: string, filename?: string): { ok: true } | { ok: false; error: string } => {
+    const result = openTakeText(text, validateTake);
+    if (!result.ok) return result;
+    setOpenedView({ opened: result.take, openedFile: filename ?? null });
+    return { ok: true };
+  };
+  /** Close the opened take. The live take is untouched. */
+  const closeOpened = () => setOpenedView({ opened: null, openedFile: null });
+  const recordingActions = useStable({ startRecording, stopRecording, clearRecording, recording, exportTake, downloadTake, openTake, closeOpened });
+
+  const openedRef = useRef(openedView.opened);
+  openedRef.current = openedView.opened;
+
+  // ---- The working arrangement (docs/ARRANGEMENT.md) ----------------------------------
+  //
+  // An editable document made from a take (the opened one, else the live one) or started
+  // empty. The take is never touched; nothing here reaches the engine. No replay.
+  const fillDefaults = useRef({ fillStyle: fillPick.style as string | null, fillLength: playLength });
+  fillDefaults.current = { fillStyle: fillPick.style, fillLength: playLength };
+  const arrangerRef = useRef<ArrangementEditor | null>(null);
+  arrangerRef.current ??= new ArrangementEditor({ snap: readChoice(SNAP_PREF, SNAPS, DEFAULT_SNAP), defaults: () => fillDefaults.current });
+  const arranger = arrangerRef.current;
+  const arrangementOf = (a: ArrangementEditor) => ({
+    working: a.working,
+    dirty: a.dirty,
+    conflicts: a.conflicts,
+    notes: a.notes,
+    canUndo: a.canUndo,
+    canRedo: a.canRedo,
+    snap: a.snap,
+    selected: a.selected,
+    /** Every selected event, `selected` first. */
+    selection: a.selection,
+    /** The fewest bars that hold every event and landing. */
+    minLength: a.minLength(),
+  });
+  const [arrangementView, setArrangementView] = useState(() => arrangementOf(arranger));
+  useEffect(() => arranger.subscribe(() => setArrangementView(arrangementOf(arranger))), [arranger]);
+
+  /** While an arrangement plays, its document holds still (docs/NIGHT13_SPEC.md). */
+  const LOCKED: ArrangementResult = { ok: false, reason: 'Stop the arrangement to edit it.' };
+  const unlessPlaying = <A extends unknown[]>(f: (...args: A) => ArrangementResult) =>
+    (...args: A): ArrangementResult => (arrangingRef.current ? LOCKED : f(...args));
+  const arrangementActions = useStable({
+    /** Arrange the opened take, else the live one. The take itself is never changed. */
+    fromTake: (): ArrangementResult => {
+      const take = openedView.opened ?? recorder.recording();
+      if (!take) return { ok: false, reason: 'No take to arrange: record one, or open a take file.' };
+      if (take.events.some((e) => typeof (e as { onset?: unknown }).onset !== 'number')) {
+        return { ok: false, reason: 'This take has events with no onset, so they can\'t be placed.' };
+      }
+      const { arrangement, notes } = arrangeTake(take);
+      arranger.load(arrangement, notes);
+      return { ok: true };
+    },
+    /** An empty arrangement for the current track: 16 bars, starting from the mix as it is. */
+    startEmpty: (): ArrangementResult => {
+      if (!track) return { ok: false, reason: 'Load a track first.' };
+      arranger.load(emptyArrangement(track.id, bpm, { initial: initialState() }));
+      return { ok: true };
+    },
+    setSnap: (snap: Snap) => {
+      arranger.setSnap(snap);
+      writeChoice(SNAP_PREF, arranger.snap);
+    },
+    select: (id: string | null) => arranger.select(id),
+    selectMany: (ids: readonly string[]) => arranger.selectMany(ids),
+    toggleSelect: (id: string) => arranger.toggleSelect(id),
+    nudgeSelection: unlessPlaying((dir: -1 | 1, by?: Snap) => arranger.nudgeSelection(dir, by)),
+    removeSelection: unlessPlaying(() => arranger.removeSelection()),
+    setLength: unlessPlaying((bars: number) => arranger.setLength(bars)),
+    move: unlessPlaying((id: string, at: number) => arranger.move(id, at)),
+    nudge: unlessPlaying((id: string, dir: -1 | 1, by?: Snap) => arranger.nudge(id, dir, by)),
+    remove: unlessPlaying((id: string) => arranger.remove(id)),
+    duplicate: unlessPlaying((id: string) => arranger.duplicate(id)),
+    insert: <K extends 'scene' | 'fill'>(kind: K, at: number, props?: InsertProps[K]): ArrangementResult =>
+      (arrangingRef.current ? LOCKED : arranger.insert(kind, at, props)),
+    update: unlessPlaying((id: string, props: UpdateProps) => arranger.update(id, props)),
+    undo: () => !arrangingRef.current && arranger.undo(),
+    redo: () => !arrangingRef.current && arranger.redo(),
+    /** The arrangement as its own file, or null with none open. */
+    exportArrangement: () => (arranger.working ? arrangementFile(arranger.working) : null),
+    /** Download it (`bckgrnd-arrangement-<track>-<YYYY-MM-DD-HHmm>.json`); no longer dirty. */
+    save: (): boolean => {
+      const doc = arranger.working;
+      if (!doc) return false;
+      saveTakeFile(arrangementFile(doc));
+      arranger.markSaved();
+      return true;
+    },
+    /** Open an arrangement file, or a take v2 file (converted). A refusal leaves what was open. */
+    open: (text: string, filename?: string): ArrangementResult => {
+      if (arrangingRef.current) return LOCKED;
+      const opened = openArrangementText(text);
+      if (!opened.ok) return { ok: false, reason: filename ? `Couldn't open ${filename}: ${opened.reason}` : opened.reason };
+      arranger.load(opened.arrangement, opened.notes);
+      return { ok: true };
+    },
+    close: () => {
+      if (arrangingRef.current) engine.arrangementStop();
+      arranger.close();
+    },
+  });
+
+  // ---- Arrangement playback (docs/NIGHT13_SPEC.md) ----------------------------------
+  //
+  // The working arrangement compiled and played by the engine on its own clock, from
+  // bar 1. The live instrument is left alone: while it plays, the performance area is
+  // inert and live commands are refused, and when it ends (any way) the engine puts
+  // back the mix, tempo, loop and lanes from before Play. Its events never reach the
+  // request books or a take (`engine.onArrangementEvents`).
+  const [playback, setPlayback] = useState<ArrangementPlayback>(() => ({
+    state: 'stopped',
+    pass: 0,
+    loop: readChoice(ARRANGEMENT_LOOP_PREF, ['on', 'off'] as const, 'off') === 'on',
+    status: null,
+    current: null,
+    notes: [],
+    lengthSteps: 0,
+  }));
+  const [arrangementPosition, setArrangementPosition] = useState(-1);
+  arrangingRef.current = playback.state !== 'stopped';
+  const compiledRef = useRef<CompiledArrangement | null>(null);
+  useEffect(() => engine.subscribe((t) => setArrangementPosition(t.arrangement.position)), []);
+  useEffect(
+    () =>
+      engine.onArrangementEvents((events) => {
+        for (const e of events) {
+          if (e.kind === ARRANGEMENT_EVENT.started) {
+            setPlayback((p) => ({ ...p, state: 'playing', pass: 1, current: null, status: 'Playing the arrangement from bar 1' }));
+          } else if (e.kind === ARRANGEMENT_EVENT.cue) {
+            const id = compiledRef.current?.events.get(e.requestId) ?? null;
+            setPlayback((p) => ({ ...p, current: id }));
+          } else if (e.kind === ARRANGEMENT_EVENT.wrapped) {
+            setPlayback((p) => ({ ...p, pass: e.a, current: null, status: `Looping: pass ${e.a}` }));
+          } else if (e.kind === ARRANGEMENT_EVENT.ended) {
+            setPlayback((p) => ({ ...p, state: 'stopped', pass: 0, current: null, status: ARRANGEMENT_ENDED[e.b] ?? 'Arrangement stopped' }));
+          }
+        }
+      }),
+    [],
+  );
+  useEffect(
+    () =>
+      engine.onArrangementResult((r) => {
+        if (r.reason === 0) return;
+        setPlayback((p) => ({ ...p, state: 'stopped', status: `Couldn't play the arrangement: ${REASON[r.reason] ?? 'refused'}` }));
+      }),
+    [],
+  );
+
+  const playbackActions = useStable({
+    /** Compile the working arrangement and play it from bar 1. Playing it already restarts it. */
+    play: (): ArrangementResult => {
+      const doc = arranger.working;
+      const fail = (reason: string): ArrangementResult => {
+        setPlayback((p) => ({ ...p, status: reason }));
+        return { ok: false, reason };
+      };
+      if (!doc) return fail('No arrangement to play.');
+      if (!track || !scenes) return fail('Load a track first.');
+      if (mixing) return fail('Arrangements play after the mix finishes.');
+      const lanes = (sets: ScenePatterns | undefined) => (sets && Object.keys(sets).length ? patterns.scenePayload(sets) : null);
+      const compiled = compileArrangement(doc, {
+        track: track.id,
+        scenes: Object.fromEntries(scenes.slots.map((s) => [s.slot, { mix: s, lanes: lanes(s.patterns) }])),
+        fillStyles: liveStyles,
+        beatFills: liveBeats,
+        live: { mix: workingMix(), swing },
+        stemDefaults: projectFromTrack(track).stems,
+      });
+      if (!compiled.ok) return fail(compiled.reason);
+      // An arrangement is not a performance: a take recording ends here, and held
+      // effects are let go (the engine lets go of them too).
+      if (recorder.state === 'recording') recorder.interrupt('stop', lastPlayingStep.current);
+      clearHeld('echo');
+      clearHeld('filter');
+      clearHeld('repeat');
+      cancelTempoGlide();
+      compiledRef.current = compiled.program;
+      setPlayback((p) => ({
+        ...p,
+        state: 'starting',
+        current: null,
+        notes: compiled.program.notes,
+        lengthSteps: compiled.program.lengthSteps,
+        status: 'Starting the arrangement',
+      }));
+      engine.clearError();
+      void engine.arrangementPlay(compiled.program.wire, playback.loop).catch((e: Error) => {
+        setError(e.message);
+        setPlayback((p) => ({ ...p, state: 'stopped', status: `Couldn't play the arrangement: ${e.message}` }));
+      });
+      return { ok: true };
+    },
+    /** Stop it: the transport stops and the live instrument is as it was before Play. */
+    stop: () => {
+      if (!arrangingRef.current) return;
+      engine.arrangementStop();
+    },
+    /** Loop at the end, or not: remembered, and taken by a playing arrangement at once. */
+    setLoop: (on: boolean) => {
+      writeChoice(ARRANGEMENT_LOOP_PREF, on ? 'on' : 'off');
+      engine.arrangementLoop(on);
+      setPlayback((p) => ({ ...p, loop: on }));
+    },
+  });
+
+  // The developer log: `__BCKGRND_RECORDING__.table()` in the console, and the checks.
+  useEffect(() => {
+    window.__BCKGRND_ARRANGEMENT__ = () => arrangerRef.current;
+  }, []);
+  useEffect(() => {
+    window.__BCKGRND_RECORDING__ = {
+      state: () => recorder.state,
+      recording: () => recorder.recording(),
+      log: () => recorder.log,
+      table: () => console.table(recorder.log),
+      exportTake: () => recorder.exportTake(),
+      download: () => recordingActions.downloadTake(),
+      openTake: (text: string, filename?: string) => recordingActions.openTake(text, filename),
+      opened: () => openedRef.current,
+      closeOpened: () => recordingActions.closeOpened(),
+      start: () => recordingActions.startRecording(),
+      stop: () => recordingActions.stopRecording(),
+      clear: () => recordingActions.clearRecording(),
+    };
+  }, [recorder, recordingActions]);
+
   const actions = useStable({
     togglePlay,
     selectTrack,
@@ -1684,6 +2276,8 @@ export function useInstrument() {
     toggleFillInto,
     setFillAt,
     setPhraseBars,
+    setFillStyle,
+    setFillLength,
     setRiseFill,
     panic,
     brake,
@@ -1710,6 +2304,8 @@ export function useInstrument() {
     // data
     library,
     error,
+    /** The audio thread has stopped answering while playing (no telemetry for 1.5 s); clears itself. */
+    audioStalled,
     track,
     cued,
     tracks,
@@ -1739,6 +2335,11 @@ export function useInstrument() {
     echo: held.echo,
     /** A Filter Hold is being held. */
     filterHeld: held.filter,
+    /** A Beat Repeat is being held. */
+    repeatHeld: held.repeat,
+    /** Beat Repeat's division (4, 8 or 16), remembered per viewer. */
+    repeatDivision,
+    setRepeatDivision,
     loopBars,
     // project
     project,
@@ -1756,8 +2357,30 @@ export function useInstrument() {
     sceneStatus,
     /** The fill the engine holds (plain, a Fill into's or a Rise's), or null. */
     fill,
-    fillName: track?.fills?.[FILL_INDEX]?.name ?? 'Fill',
+    /**
+     * The fill's name: while pending, the style it was sent with ("Busy fill"); at rest,
+     * the style the next press plays ("Busy fill, by Rotate").
+     */
+    fillName: isFillPending(fill) && fill.style
+      ? fillStyleName(fill.style, fill.length)
+      : fillChoiceName(fillStyle, fillPick.style, playLength),
+    fillStyle,
+    /**
+     * Fill length (Night 10), the preference: `bar` or `beat`. On a track without beat
+     * fills a press plays the bar (`fillLengthUnavailable` says why) and the preference
+     * stays as it is for the next track.
+     */
+    fillLength,
+    /** Why Beat can't play on this track, or null. */
+    fillLengthUnavailable: track && !beatFillsLoad(liveStyles, liveBeats) ? NO_BEAT_FILLS : null,
+    /** What the next press would play in Random and in Rotate, for the menu's words. */
+    fillNextBy: {
+      random: resolveFillAt('random', liveStyles, liveBeats, playLength, fillCursor).style,
+      rotate: resolveFillAt('rotate', liveStyles, liveBeats, playLength, fillCursor).style,
+    },
     hasFill: Boolean(track?.fills?.length),
+    /** The library's fill styles and beat fills for the loaded track, as the engine has them (an arrangement render loads the same). */
+    fillLibrary: { styles: liveStyles, beats: liveBeats },
     /** Fill at, the phrase length and Finish with Fill: app preferences. */
     fillAt,
     phraseBars,
@@ -1772,9 +2395,42 @@ export function useInstrument() {
       project !== null &&
       compare[compare.listening] !== null &&
       !sameMix({ params: project.params, stems: project.stems }, compare[compare.listening]!),
+    /** The performance recording: what Lacey's Record indicator binds to. */
+    recording: { ...recordingView, ...openedView, ...recordingActions },
+    /** The working arrangement and its edits (docs/ARRANGEMENT.md): what the arrangement editor binds to. */
+    arrangement: {
+      ...arrangementView,
+      ...arrangementActions,
+      /** Playback of the working arrangement (docs/NIGHT13_SPEC.md). */
+      playback: { ...playback, position: arrangementPosition, ...playbackActions },
+    },
+    /** True while an arrangement plays: the performance area is inert. */
+    arranging: playback.state !== 'stopped',
     // intents, each with one identity for the life of the app
     ...actions,
   };
 }
 
 export type Instrument = ReturnType<typeof useInstrument>;
+
+declare global {
+  interface Window {
+    /** The arrangement editor, for the checks and the console (docs/ARRANGEMENT.md). */
+    __BCKGRND_ARRANGEMENT__?: () => ArrangementEditor | null;
+    /** The performance recording, for the checks and the console (docs/PERFORMANCE_EVENTS.md). */
+    __BCKGRND_RECORDING__?: {
+      state: () => RecordingState;
+      recording: () => PerformanceRecording | null;
+      log: () => readonly LogEntry[];
+      table: () => void;
+      exportTake: () => TakeExport | null;
+      download: () => boolean;
+      openTake: (text: string, filename?: string) => { ok: true } | { ok: false; error: string };
+      opened: () => PerformanceRecording | null;
+      closeOpened: () => void;
+      start: () => void;
+      stop: () => void;
+      clear: () => void;
+    };
+  }
+}

@@ -31,7 +31,34 @@ export type Telemetry = {
   peak: [number, number];
   /** Some output sample since the last frame went past full scale. */
   clipped: boolean;
+  /**
+   * The live deck's arrangement playback (docs/NIGHT13_SPEC.md): the position sounding,
+   * in steps from bar 1 (-1 when none plays), and the pass (1 from Play, 0 when none).
+   */
+  arrangement: { position: number; pass: number };
 };
+
+/** The telemetry frame's index for the last transport command the worklet handled. */
+const TELEMETRY_SERIAL = 15;
+/** The telemetry frame's indices for the arrangement position and pass. */
+const TELEMETRY_ARRANGEMENT = 16;
+
+/**
+ * Request ids from this one up are an arrangement's cues (`0x40000000 + event * 4 +
+ * part`, docs/NIGHT13_SPEC.md); the app's own count up from 1. Their events go to
+ * `onArrangementEvents` only, never to the live request books or the recorder.
+ */
+export const ARRANGEMENT_ID_BASE = 0x40000000;
+
+/** Arrangement events (docs/NIGHT13_SPEC.md, Events). */
+export const ARRANGEMENT_EVENT = { started: 71, cue: 72, wrapped: 73, ended: 74 } as const;
+
+/** What the worklet says about an arrangement Play: 0 playing, otherwise the reason. */
+export type ArrangementResult = { reason: number; part: string };
+
+/** A compiled arrangement as the worklet takes it: defined beside its compiler. */
+export type { ArrangementWire } from './arrangement-player';
+import type { ArrangementWire } from './arrangement-player';
 
 /** When a queued scene applies (docs/NIGHT3_PROTOCOL.md, Timing). */
 export const SCENE_TIMING = { now: 0, beat: 1, bar: 2 } as const;
@@ -68,6 +95,22 @@ export const ENGINE_EVENT = {
   fillLinked: 51,
   fillUnlinked: 52,
   accentFired: 53,
+  /** Beat Repeat engaged on its grid line (docs/NIGHT10_PROTOCOL.md, Events). */
+  repeatStarted: 61,
+  /** That stutter ended, on any path; `b` is `REPEAT_ENDED`. */
+  repeatEnded: 62,
+} as const;
+
+/** `b` of `repeatEnded`: why the stutter stopped. 0 and 1 mean what they do for `gestureExpired`. */
+export const REPEAT_ENDED = {
+  lease: 0,
+  platter: 1,
+  release: 2,
+  releaseFx: 3,
+  panic: 4,
+  stop: 5,
+  track: 6,
+  endOfScore: 7,
 } as const;
 
 /**
@@ -91,6 +134,11 @@ export type BuildBars = (typeof BUILD_BARS)[number];
  */
 export const FILL_PHRASE_BARS = [0, 2, 4, 8, 16] as const;
 export type FillPhrase = (typeof FILL_PHRASE_BARS)[number];
+/**
+ * A fill's length on the wire (Night 10, docs/NIGHT8_PROTOCOL.md): 0 the whole bar, 1
+ * only its last beat (steps 12-15), the bar's first three beats playing the groove.
+ */
+export type FillLength = 0 | 1;
 
 /**
  * `b` of the `fillRejected` and `sceneRejected` a refused Fill into posts: which part
@@ -117,9 +165,14 @@ export const ENGINE_REASON = {
   linked: 11,
 } as const;
 
-/** Held-gesture kinds (docs/NIGHT3_PROTOCOL.md, Gestures). */
-export const GESTURE_KIND = { echoThrow: 1, filterHold: 2 } as const;
+/** Held-gesture kinds (docs/NIGHT3_PROTOCOL.md, Gestures; Beat Repeat: NIGHT10_PROTOCOL.md). */
+export const GESTURE_KIND = { echoThrow: 1, filterHold: 2, beatRepeat: 3 } as const;
 export type GestureKind = (typeof GESTURE_KIND)[keyof typeof GESTURE_KIND];
+
+/** Beat Repeat's division as a note value: 1/4, 1/8 (the default) or 1/16. */
+export type RepeatDivision = 4 | 8 | 16;
+export const REPEAT_DIVISIONS: readonly RepeatDivision[] = [4, 8, 16];
+export const DEFAULT_REPEAT_DIVISION: RepeatDivision = 8;
 
 /**
  * One outcome from the audio thread. What `a` and `b` mean depends on `kind`;
@@ -134,7 +187,7 @@ export type GestureKind = (typeof GESTURE_KIND)[keyof typeof GESTURE_KIND];
  * | sceneReplaced | request id that replaced it | 0 |
  * | fillStarted | step | 0 |
  * | fillEnded | step the track's drums resume on (-1 when cut short) | 0, or the reason it was cut short |
- * | gestureExpired | gesture kind (`GESTURE_KIND`) | 0 |
+ * | gestureExpired | gesture kind (`GESTURE_KIND`) | 0 the lease ran out, 1 a brake, backspin or scratch ended a Beat Repeat |
  * | patternsQueued | predicted bar (1-based) | predicted step |
  * | patternsApplied | step it landed on (-1 off the grid: stopped, stop, panic, a jump) | 0 |
  * | patternsCancelled, patternsRejected | reason (`ENGINE_REASON`) | 0 |
@@ -149,6 +202,15 @@ export type GestureKind = (typeof GESTURE_KIND)[keyof typeof GESTURE_KIND];
  * | fillLinked | id of the request the fill leads into | predicted landing step |
  * | fillUnlinked | reason (`ENGINE_REASON`) its partner went (10, or 11 for a replaced Rise) | 0 |
  * | accentFired | step the crash accent fired on (-1 for a Now launch) | `ACCENT_FIRED` |
+ * | repeatStarted | step it engaged on | division (4, 8 or 16) |
+ * | repeatEnded | step of the last onset (-1 if none since a seek or Play) | `REPEAT_ENDED` |
+ *
+ * For `repeatStarted` and `repeatEnded`, `requestId` is the Beat Repeat token held
+ * longest when the stutter engaged; both events of one stutter carry the same one.
+ *
+ * `s` is the deck engine's onset serial when the event was raised: it never goes down
+ * and is never reset (not by Stop or a track load), so it places an event in a take
+ * where a step, which wraps and jumps, cannot. Between onsets it is the last onset's.
  *
  * A phrase fill's `fillQueued` names the bar it plays (the phrase's last), and comes
  * again if a loop change moves it (docs/NIGHT8_PROTOCOL.md).
@@ -159,22 +221,34 @@ export type EngineEvent = {
   requestId: number;
   a: number;
   b: number;
+  /** The onset serial at the event (docs/NIGHT3_PROTOCOL.md, Events). */
+  s: number;
 };
 
 type WorkletMessage =
   | { type: 'telemetry'; frame: Float32Array }
   | { type: 'mixEnd'; deck: Deck }
   | { type: 'error'; command: string; message: string }
-  | { type: 'sceneEvents'; deck: Deck; events: number[] }
+  | { type: 'sceneEvents'; deck: Deck; events: number[]; s: number[] }
   | { type: 'sceneCancelResult'; deck: Deck; requestId: number; cancelled: boolean }
   | { type: 'fillCancelResult'; deck: Deck; requestId: number; cancelled: boolean }
   | { type: 'patternsCancelResult'; deck: Deck; requestId: number; cancelled: boolean }
   | { type: 'buildCancelResult'; deck: Deck; requestId: number; cancelled: boolean }
   | { type: 'buildBase'; deck: Deck; requestId: number; values: number[] }
-  | { type: 'gestureBeginResult'; deck: Deck; token: number; accepted: boolean };
+  | { type: 'gestureBeginResult'; deck: Deck; token: number; accepted: boolean }
+  | { type: 'arrangementResult'; deck: Deck; reason: number; part: string };
 
 type Listener = (telemetry: Telemetry) => void;
 type ErrorListener = (message: string) => void;
+type StallListener = (stalled: boolean) => void;
+
+/**
+ * No telemetry for this long while playing, with the context still `running`: the
+ * render thread has stopped calling `process`. Frames come every ~33 ms, so this is
+ * some 45 missed frames, past any ordinary hiccup (PARKING_LOT.md, Night 12).
+ */
+export const STALL_MS = 1500;
+const STALL_CHECK_MS = 250;
 type SceneEventListener = (events: readonly EngineEvent[]) => void;
 /** Where a running build has moved the live deck's base: 44 scene-vector values. */
 export type BuildBaseListener = (requestId: number, values: readonly number[]) => void;
@@ -191,6 +265,8 @@ export class EngineHost {
   private errorListeners = new Set<ErrorListener>();
   private sceneListeners = new Set<SceneEventListener>();
   private buildBaseListeners = new Set<BuildBaseListener>();
+  private arrangementListeners = new Set<SceneEventListener>();
+  private arrangementResultListeners = new Set<(result: ArrangementResult) => void>();
   /** `cancelScene` callers waiting on the worklet's answer, by request id. */
   private cancelWaiters = new Map<number, Array<(cancelled: boolean) => void>>();
   /** `cancelFill` callers, kept apart: scene and fill ids may coincide. */
@@ -219,11 +295,21 @@ export class EngineHost {
     mixing: false,
     peak: [0, 0],
     clipped: false,
+    arrangement: { position: -1, pass: 0 },
   };
 
   private bootPromise: Promise<void> | null = null;
 
+  /** The newest transport command's number (`transportCommand`); 0 before any. */
+  private transportSerial = 0;
+
   private mixEndHandler: (() => void) | null = null;
+
+  /** When the last telemetry frame arrived (stale ones too: the thread is alive). */
+  private lastFrameAt = 0;
+  private stalled = false;
+  private stallTimer: ReturnType<typeof setInterval> | null = null;
+  private stallListeners = new Set<StallListener>();
 
   /**
    * Boot the audio graph. Safe to call repeatedly; the work is done once.
@@ -283,6 +369,8 @@ export class EngineHost {
     node.port.onmessage = (event: MessageEvent<WorkletMessage>) => this.onMessage(event.data);
     node.connect(ctx.destination);
     this.node = node;
+    this.lastFrameAt = performance.now();
+    this.stallTimer = setInterval(() => this.checkStall(), STALL_CHECK_MS);
 
     // The processor needs the context's real rate, which it also knows as a global;
     // passing it explicitly keeps the two from disagreeing after a device change.
@@ -317,7 +405,13 @@ export class EngineHost {
       return;
     }
     if (message.type === 'telemetry') {
+      this.lastFrameAt = performance.now();
+      if (this.stalled) this.setStalled(false);
       const f = message.frame;
+      // Measured before the worklet handled the newest transport command: stale.
+      // The next frame, after it, follows within a block or two. (`[15]` is absent
+      // from a worklet older than this host: accepted, as before.)
+      if (f.length > TELEMETRY_SERIAL && f[TELEMETRY_SERIAL]! < this.transportSerial) return;
       this.telemetry = {
         levels: f.slice(0, 8),
         step: f[8],
@@ -326,6 +420,10 @@ export class EngineHost {
         mixing: f[11] === 1,
         peak: [f[12] ?? 0, f[13] ?? 0],
         clipped: f[14] === 1,
+        arrangement: {
+          position: f.length > TELEMETRY_ARRANGEMENT ? f[TELEMETRY_ARRANGEMENT]! : -1,
+          pass: f.length > TELEMETRY_ARRANGEMENT + 1 ? f[TELEMETRY_ARRANGEMENT + 1]! : 0,
+        },
       };
       for (const listener of this.listeners) listener(this.telemetry);
       return;
@@ -337,16 +435,21 @@ export class EngineHost {
     if (message.type === 'sceneEvents') {
       const raw = message.events;
       const events: EngineEvent[] = [];
+      const arranged: EngineEvent[] = [];
       for (let k = 0; k + 3 < raw.length; k += 4) {
-        events.push({
+        const event: EngineEvent = {
           deck: message.deck,
           kind: raw[k],
           requestId: raw[k + 1],
           a: raw[k + 2],
           b: raw[k + 3],
-        });
+          s: message.s[k / 4],
+        };
+        // An arrangement's own: never the live books', never a take's.
+        (event.requestId >= ARRANGEMENT_ID_BASE ? arranged : events).push(event);
       }
       if (events.length > 0) for (const listener of this.sceneListeners) listener(events);
+      if (arranged.length > 0) for (const listener of this.arrangementListeners) listener(arranged);
       return;
     }
     if (message.type === 'sceneCancelResult') {
@@ -371,6 +474,10 @@ export class EngineHost {
     }
     if (message.type === 'gestureBeginResult') {
       settle(this.gestureWaiters, message.token, message.accepted);
+      return;
+    }
+    if (message.type === 'arrangementResult') {
+      for (const listener of this.arrangementResultListeners) listener({ reason: message.reason, part: message.part });
     }
   }
 
@@ -512,6 +619,42 @@ export class EngineHost {
     return () => this.listeners.delete(listener);
   }
 
+  /**
+   * Whether the audio thread has stopped answering while playing: no telemetry for
+   * `STALL_MS` with the context still `running`. `onstatechange` covers a context that
+   * leaves `running`; this covers the render thread stalling inside it, which otherwise
+   * freezes the meters and playhead with no word. Cleared by the next frame. A hidden
+   * tab is not watched (its timers are throttled).
+   */
+  private checkStall(): void {
+    const now = performance.now();
+    if (typeof document !== 'undefined' && document.hidden) {
+      this.lastFrameAt = now;
+      return;
+    }
+    if (this.stalled || !this.telemetry.playing || this.ctx?.state !== 'running') {
+      if (this.ctx?.state !== 'running') this.lastFrameAt = now;
+      return;
+    }
+    if (now - this.lastFrameAt > STALL_MS) this.setStalled(true);
+  }
+
+  private setStalled(stalled: boolean): void {
+    this.stalled = stalled;
+    for (const listener of this.stallListeners) listener(stalled);
+  }
+
+  /** Subscribe to stall changes (`checkStall`). Called now with the current state. */
+  onStall(listener: StallListener): () => void {
+    this.stallListeners.add(listener);
+    listener(this.stalled);
+    return () => this.stallListeners.delete(listener);
+  }
+
+  get isStalled(): boolean {
+    return this.stalled;
+  }
+
   /** Subscribe to audio-thread faults. Returns an unsubscribe function. */
   onError(listener: ErrorListener): () => void {
     this.errorListeners.add(listener);
@@ -551,12 +694,17 @@ export class EngineHost {
       for (const waiting of map.values()) for (const resolve of waiting) resolve(false);
       map.clear();
     }
+    if (this.stallTimer) clearInterval(this.stallTimer);
+    this.stallTimer = null;
+    if (this.stalled) this.setStalled(false);
     this.node?.disconnect();
     this.node = null;
     if (this.ctx) this.ctx.onstatechange = null;
     if (this.ctx?.state !== 'closed') await this.ctx?.close();
     this.ctx = null;
     this.bootPromise = null;
+    // A new worklet counts its transport commands from 0 again.
+    this.transportSerial = 0;
   }
 
   // -- Transport ------------------------------------------------------------
@@ -564,11 +712,24 @@ export class EngineHost {
   async play(deck: Deck = 'a'): Promise<void> {
     await this.boot();
     await this.resume();
-    this.post({ type: 'transport', deck, action: 'play' });
+    this.post({ type: 'transport', deck, action: 'play', serial: this.transportCommand() });
   }
 
   stop(deck: Deck = 'a'): void {
-    this.post({ type: 'transport', deck, action: 'stop' });
+    this.post({ type: 'transport', deck, action: 'stop', serial: this.transportCommand() });
+  }
+
+  /**
+   * Number a command that changes whether the transport plays (Play, Stop, Panic, Cue,
+   * a mix). The worklet echoes the last number it handled in every telemetry frame,
+   * and a frame older than the newest such command is dropped: it was measured before
+   * the command, so its `playing` is stale. Without this, a frame posted just before
+   * Panic and read just after it said "playing" again, and stayed so if the audio
+   * thread then stalled (Night 12, PARKING_LOT.md).
+   */
+  private transportCommand(): number {
+    this.transportSerial += 1;
+    return this.transportSerial;
   }
 
   // -- Track ----------------------------------------------------------------
@@ -605,6 +766,7 @@ export class EngineHost {
     this.mixEndHandler = onEnd;
     this.post({
       type: 'mix',
+      serial: this.transportCommand(),
       deck,
       bpm,
       swing,
@@ -690,6 +852,7 @@ export class EngineHost {
    * either (`cancelBuild` or `cancelFill`) ends both, and a replaced build takes its
    * waiting fill along (`fillCancelled`, `ENGINE_REASON.linked`). The fill reports
    * `fillQueued`, `fillLinked` (`a` = this build), then `fillStarted` and `fillEnded`.
+   * `fill.length` 1 plays only the last bar's last beat (Night 10).
    */
   queueBuild(
     requestId: number,
@@ -698,7 +861,7 @@ export class EngineHost {
     generation: number,
     land?: ArrayLike<number>,
     patterns?: { requestId: number; data: Float32Array },
-    extra: { fill?: { requestId: number; index: number }; accent?: SceneAccent } = {},
+    extra: { fill?: { requestId: number; index: number; length?: FillLength }; accent?: SceneAccent } = {},
   ): void {
     const { fill, accent = SCENE_ACCENT.none } = extra;
     this.post({
@@ -709,7 +872,7 @@ export class EngineHost {
       target: Array.from(target),
       ...(land ? { land: Array.from(land) } : {}),
       ...(patterns ? { patterns: patterns.data, patternsId: patterns.requestId } : {}),
-      ...(fill ? { fillId: fill.requestId, fillIndex: fill.index } : {}),
+      ...(fill ? { fillId: fill.requestId, fillIndex: fill.index, ...(fill.length ? { fillLength: fill.length } : {}) } : {}),
       ...(accent ? { accent } : {}),
     });
   }
@@ -733,9 +896,12 @@ export class EngineHost {
    * Outcomes arrive through `onSceneEvents`: `fillQueued` (again if a loop change moves
    * it), `fillStarted`, `fillEnded`, or `fillRejected` (not playing, already queued or
    * playing, mixing, stale generation, no such fill) or `fillCancelled`.
+   *
+   * `length` 1 (Night 10) plays only that bar's last beat: due on the first such beat
+   * ahead, so a press before this bar's last beat has started still catches it.
    */
-  queueFill(requestId: number, index: number, generation: number, phrase: FillPhrase = 0): void {
-    this.post({ type: 'fill', requestId, generation, index, ...(phrase ? { phrase } : {}) });
+  queueFill(requestId: number, index: number, generation: number, phrase: FillPhrase = 0, length: FillLength = 0): void {
+    this.post({ type: 'fill', requestId, generation, index, ...(phrase ? { phrase } : {}), ...(length ? { length } : {}) });
   }
 
   /**
@@ -759,11 +925,13 @@ export class EngineHost {
     generation: number,
     options: {
       phrase?: FillPhrase;
+      /** 1: only the last beat (Night 10); the scene still lands on the next downbeat. */
+      length?: FillLength;
       patterns?: { requestId: number; data: Float32Array };
       accent?: SceneAccent;
     } = {},
   ): void {
-    const { phrase = 0, patterns, accent = SCENE_ACCENT.none } = options;
+    const { phrase = 0, length = 0, patterns, accent = SCENE_ACCENT.none } = options;
     this.post({
       type: 'fillInto',
       fillId,
@@ -771,6 +939,7 @@ export class EngineHost {
       generation,
       index,
       ...(phrase ? { phrase } : {}),
+      ...(length ? { length } : {}),
       values: Array.from(values),
       ...(patterns ? { patterns: patterns.data, patternsId: patterns.requestId } : {}),
       ...(accent ? { accent } : {}),
@@ -822,7 +991,43 @@ export class EngineHost {
    * progress is abandoned (no `mixEnd` follows).
    */
   panic(): void {
-    this.post({ type: 'panic' });
+    this.post({ type: 'panic', serial: this.transportCommand() });
+  }
+
+  // -- Arrangement playback (docs/NIGHT13_SPEC.md) ---------------------------
+
+  /**
+   * Play a compiled arrangement on the live deck from bar 1, looping at its end with
+   * `loop`. Playing one already restarts it. The worklet answers with
+   * `onArrangementResult` (0, or why not); then events 71-74 and the cues' own events
+   * arrive through `onArrangementEvents`, and telemetry carries the position.
+   */
+  async arrangementPlay(program: ArrangementWire, loop: boolean): Promise<void> {
+    await this.boot();
+    await this.resume();
+    this.post({ type: 'arrangement', action: 'play', ...program, loop, serial: this.transportCommand() });
+  }
+
+  /** Stop the arrangement playing: the transport stops and the live state comes back. */
+  arrangementStop(): void {
+    this.post({ type: 'arrangement', action: 'stop', serial: this.transportCommand() });
+  }
+
+  /** Loop the arrangement at its end, or not, from now on. */
+  arrangementLoop(on: boolean): void {
+    this.post({ type: 'arrangement', action: 'loop', on });
+  }
+
+  /** Events about arrangement ids (and 71-74). Returns an unsubscribe function. */
+  onArrangementEvents(listener: SceneEventListener): () => void {
+    this.arrangementListeners.add(listener);
+    return () => this.arrangementListeners.delete(listener);
+  }
+
+  /** The worklet's answer to each `arrangementPlay`. Returns an unsubscribe function. */
+  onArrangementResult(listener: (result: ArrangementResult) => void): () => void {
+    this.arrangementResultListeners.add(listener);
+    return () => this.arrangementResultListeners.delete(listener);
   }
 
   /** Post `message` and resolve with the worklet's yes/no answer for `key`. */
@@ -900,6 +1105,15 @@ export class EngineHost {
     this.postParam('swing', { type: 'swing', value });
   }
 
+  /**
+   * Beat Repeat's division, on both decks (docs/NIGHT10_PROTOCOL.md). A live setting:
+   * never part of the mix, a scene or a project. While a repeat is held, the new
+   * division captures again on its next grid line.
+   */
+  setRepeatDivision(division: RepeatDivision): void {
+    this.postParam('repeatDivision', { type: 'repeatDivision', value: division });
+  }
+
   setBands(low: number, mid: number, high: number): void {
     this.postParam('bands', { type: 'bands', low, mid, high });
   }
@@ -968,7 +1182,7 @@ export class EngineHost {
   // -- Deck gestures --------------------------------------------------------
 
   cue(): void {
-    this.post({ type: 'cue' });
+    this.post({ type: 'cue', serial: this.transportCommand() });
   }
 
   brake(): void {

@@ -11,22 +11,27 @@
  * file only decides where things go. React holds no audio state and no musical clock.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useInstrument } from './lib/instrument';
 import { param } from './lib/contract';
 import { STEM_ORDER, soundingMap, stemState, stemStateLabel } from './lib/stems';
 import type { StemId, TrackSummary } from './lib/types';
 import { InstrumentPanel, PerformancePad, Segmented, cx } from './ui/controls';
+import { RepeatSlot } from './ui/HoldFx';
 import { DeckWave } from './ui/Deck';
 import { Inspector, type InspectorTab } from './ui/Inspector';
 import { JogWheel } from './ui/JogWheel';
 import { LibraryPanel } from './ui/Library';
 import { PatternDrawer } from './ui/PatternDrawer';
 import { MixerChannel } from './ui/MixerChannel';
-import { SceneHeader, SceneStrip } from './ui/SceneStrip';
+import { SceneHeader, SceneStrip, useSceneNotice } from './ui/SceneStrip';
+import { PREF, readChoice, writeChoice } from './lib/prefs';
 import { CompareBar } from './ui/CompareBar';
 import { SCENE_SLOTS } from './lib/contract';
 import { PanicButton, TransportBar } from './ui/Transport';
+import { RecordToggle } from './ui/RecordToggle';
+import { EventsDrawer, EventsToggle, useEventsOpen } from './ui/EventsDrawer';
+import { ArrangementDrawer, TimelineToggle, useArrangementOpen } from './ui/ArrangementDrawer';
 
 type View = 'perform' | 'mix' | 'edit';
 
@@ -68,8 +73,41 @@ export function App() {
   // On a phone the inspector is a sheet from the right, closed until asked for.
   const [knobsOpen, setKnobsOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // The take's event inspector (Night 11): folded by default, remembered per viewer.
+  const [eventsOpen, setEventsOpen] = useEventsOpen();
+  const eventsId = useId();
+  const eventsToggle = useRef<HTMLButtonElement>(null);
+  const closeEvents = useCallback(() => setEventsOpen(false), [setEventsOpen]);
+  // The take as a timeline (Night 11B): a bottom sheet, opened from the events drawer.
+  const [arrangementOpen, setArrangementOpen] = useArrangementOpen();
+  const arrangementId = useId();
+  const timelineToggle = useRef<HTMLButtonElement>(null);
+  const closeArrangement = useCallback(() => setArrangementOpen(false), [setArrangementOpen]);
+  const sceneSlots = inst.scenes?.slots;
+  const sceneName = useCallback(
+    (slot: string) => sceneSlots?.find((s) => s.slot === slot)?.name ?? slot.charAt(0).toUpperCase() + slot.slice(1),
+    [sceneSlots],
+  );
+  // Back to the Timeline toggle, or to the Events toggle when its drawer is folded.
+  const arrangementReturn = useCallback(
+    () => (timelineToggle.current?.isConnected && timelineToggle.current.getClientRects().length ? timelineToggle.current : eventsToggle.current),
+    [],
+  );
   const [selected, setSelected] = useState<StemId>('kick');
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('master');
+  // Compare A/B folds into the scenes header (Night 9B): closed until chosen, remembered
+  // per viewer, and held open by a capture so a comparison never hides its own state.
+  const [compareOpen, setCompareOpen] = useState(() => readChoice(PREF.compareOpen, ['open', 'closed'], 'closed') === 'open');
+  const compareId = useId();
+  const holdFxId = useId();
+  const compareShown = compareOpen || inst.compare !== null;
+  const toggleCompare = useCallback(() => {
+    setCompareOpen((open) => {
+      writeChoice(PREF.compareOpen, open ? 'closed' : 'open');
+      return !open;
+    });
+  }, []);
+  const [sceneStatus, sceneNotice] = useSceneNotice(inst.sceneStatus);
 
   const songStep = inst.songStep;
   const bar = inst.bar;
@@ -139,6 +177,8 @@ export function App() {
       // A modal dialog owns the keyboard: nothing behind it may play, cut or launch.
       if (document.querySelector('dialog[open]')) return;
       if (event.key === 'Escape') {
+        // Handled already: the events drawer closes itself on an Esc from inside it.
+        if (event.defaultPrevented) return;
         if (drawerOpen) {
           setDrawerOpen(false);
           return;
@@ -150,6 +190,17 @@ export function App() {
         if (phone && knobsOpen) {
           setKnobsOpen(false);
           document.querySelector<HTMLElement>('[aria-controls="inspector"]')?.focus();
+        }
+        // The take's drawers last: they are non-modal, so a sheet opened over them goes
+        // first; the arrangement (the bottom sheet) before the events drawer.
+        if (arrangementOpen && !libraryOpen && !(phone && knobsOpen)) {
+          setArrangementOpen(false);
+          if (document.activeElement === document.body) arrangementReturn()?.focus();
+          return;
+        }
+        if (eventsOpen && !libraryOpen && !(phone && knobsOpen)) {
+          setEventsOpen(false);
+          if (document.activeElement === document.body) eventsToggle.current?.focus();
         }
         return;
       }
@@ -172,6 +223,8 @@ export function App() {
         void inst.togglePlay();
         return;
       }
+      // While an arrangement plays the live instrument waits: Space (Stop) only.
+      if (inst.arranging) return;
       // Shift+1–4 launch a scene. Checked by physical key, because Shift+1 types "!".
       const digit = /^Digit([1-4])$/.exec(event.code);
       if (event.shiftKey && digit) {
@@ -238,17 +291,33 @@ export function App() {
       data-inspector={(phone ? knobsOpen : inspectorOpen) ? 'open' : 'closed'}
     >
       {error && <div className="audio-error" role="alert"><span>{error}</span><button onClick={() => void inst.togglePlay()}>Resume Audio</button></div>}
+      {inst.audioStalled && !error && (
+        <div className="audio-error" role="alert" data-stalled="yes">
+          <span>Audio has stalled: the audio thread stopped answering. It may come back by itself; if not, Stop, then Play.</span>
+        </div>
+      )}
       <TransportBar
         track={track}
         playing={inst.playing}
         bar={bar}
         bpm={inst.bpm}
         edited={inst.edited}
-        projects={<ProjectMenu projects={projects} />}
+        projects={<ProjectMenu projects={projects} trackId={inst.project?.trackId ?? null} />}
         mixing={inst.mixing}
         liveDeck={inst.liveDeck}
         onTogglePlay={() => void inst.togglePlay()}
         onPanic={phone ? undefined : inst.panic}
+        record={
+          <RecordToggle recording={inst.recording}>
+            <EventsToggle
+              open={eventsOpen}
+              onToggle={() => setEventsOpen(!eventsOpen)}
+              controls={eventsId}
+              count={inst.recording.count}
+              buttonRef={eventsToggle}
+            />
+          </RecordToggle>
+        }
         libraryToggle={
           libraryDocked
             ? undefined
@@ -278,7 +347,7 @@ export function App() {
         }
       />
 
-      <div className="workspace">
+      <div className="workspace" data-arranging={inst.arranging || undefined}>
         {!libraryDocked && libraryOpen ? (
           <button
             type="button"
@@ -311,7 +380,7 @@ export function App() {
           />
         </aside>
 
-        <main className="perform-area" aria-label="Performance">
+        <main className="perform-area" aria-label="Performance" inert={inst.arranging || undefined}>
           <InstrumentPanel title="Decks" views={['perform']} hideTitle>
             <div className="decks">
               {(['a', 'b'] as const).map((side) => (
@@ -390,12 +459,39 @@ export function App() {
             </div>
           </InstrumentPanel>
 
+          {/* One performance surface (Night 10): the transition group (scenes, Fill,
+              Fill → Drop, Rise) over the momentary group (the deck's pads, Hold FX,
+              Loop), joined by a single rule rather than two cards. */}
+          <div className="performance" data-views="perform mix">
           {inst.scenes ? (
             <InstrumentPanel
               title="Scenes & comparison"
               views={['perform', 'mix']}
               className="scenes-panel"
-              actions={<SceneHeader status={inst.sceneStatus} />}
+              actions={
+                <SceneHeader
+                  status={sceneStatus}
+                  {...(inst.hasFill
+                    ? {
+                        fillStyle: {
+                          style: inst.fillStyle,
+                          next: inst.fillNextBy,
+                          onStyle: inst.setFillStyle,
+                          length: inst.fillLength,
+                          onLength: inst.setFillLength,
+                          lengthUnavailable: inst.fillLengthUnavailable,
+                        },
+                      }
+                    : {})}
+                  compare={{
+                    shown: compareShown,
+                    comparing: inst.compare !== null,
+                    controls: compareId,
+                    onToggle: toggleCompare,
+                    onUnavailable: sceneNotice,
+                  }}
+                />
+              }
             >
               <SceneStrip
                 scenes={inst.scenes.slots}
@@ -415,6 +511,7 @@ export function App() {
                 onDuplicate={inst.duplicateSceneSlot}
                 onReset={inst.resetSceneSlot}
                 onCrash={inst.setSceneCrashSlot}
+                onUnavailable={sceneNotice}
                 {...(inst.hasFill
                   ? {
                       fill: {
@@ -431,21 +528,27 @@ export function App() {
                         onAt: inst.setFillAt,
                         onPhraseBars: inst.setPhraseBars,
                         onRiseFill: inst.setRiseFill,
+                        length: inst.fillLength,
+                        onLength: inst.setFillLength,
+                        lengthUnavailable: inst.fillLengthUnavailable,
                       },
                     }
                   : {})}
               >
-                <CompareBar
-                  compare={inst.compare}
-                  modified={inst.compareModified}
-                  request={inst.sceneRequest}
-                  disabled={inst.mixing ? 'Available after mix' : inst.sceneRestoring ? 'Restoring previous mix' : null}
-                  onCapture={inst.captureCompare}
-                  onListen={inst.listenCompare}
-                  onUpdate={inst.updateCompare}
-                  onKeep={inst.keepCompare}
-                  onExit={inst.exitCompare}
-                />
+                {compareShown ? (
+                  <CompareBar
+                    id={compareId}
+                    compare={inst.compare}
+                    modified={inst.compareModified}
+                    request={inst.sceneRequest}
+                    disabled={inst.mixing ? 'Available after mix' : inst.sceneRestoring ? 'Restoring previous mix' : null}
+                    onCapture={inst.captureCompare}
+                    onListen={inst.listenCompare}
+                    onUpdate={inst.updateCompare}
+                    onKeep={inst.keepCompare}
+                    onExit={inst.exitCompare}
+                  />
+                ) : null}
               </SceneStrip>
             </InstrumentPanel>
           ) : null}
@@ -453,66 +556,85 @@ export function App() {
           <InstrumentPanel title="Deck" views={['perform']} className="deck-panel">
             <div className="deck-row">
               <JogWheel spinning={inst.playing} />
+              {/* One five-column grid, three rows: the deck's own gestures; Hold FX, the
+                  momentary effects (Beat Repeat joins at column three, its division
+                  across four and five: ui/HoldFx.tsx); then Loop, with Release FX at
+                  the far end, apart from the held pads. */}
               <div className="deck-pads">
-                <PerformancePad label="Cue" ariaLabel="Cue to the start" onPress={inst.cue} />
-                <PerformancePad label="Brake" ariaLabel="Vinyl brake" onPress={inst.brake} />
-                <PerformancePad
-                  label="Echo"
-                  hint="hold"
-                  ariaLabel="Echo throw, while held"
-                  latched={inst.echo}
-                  onHoldStart={() => inst.holdEffect('echo')}
-                  onHoldEnd={() => inst.releaseEffect('echo')}
-                />
-                <PerformancePad
-                  label="Filter"
-                  hint="hold"
-                  ariaLabel="Filter hold, while held"
-                  latched={inst.filterHeld}
-                  onHoldStart={() => inst.holdEffect('filter')}
-                  onHoldEnd={() => inst.releaseEffect('filter')}
-                />
-                <PerformancePad
-                  label="Bend +"
-                  hint="hold"
-                  ariaLabel="Nudge tempo up"
-                  onHoldStart={() => inst.nudge(1)}
-                  onHoldEnd={() => inst.nudge(0)}
-                />
-                <PerformancePad
-                  label="Bend −"
-                  hint="hold"
-                  ariaLabel="Nudge tempo down"
-                  onHoldStart={() => inst.nudge(-1)}
-                  onHoldEnd={() => inst.nudge(0)}
-                />
-                <PerformancePad label="Backspin" ariaLabel="Backspin the platter" onPress={inst.backspin} />
-              </div>
-            </div>
-            <div className="deck-foot">
-              <Segmented<number>
-                label={inst.loopBars ? `Loop · ${inst.loopBars} bar${inst.loopBars === 1 ? '' : 's'}` : 'Loop · off'}
-                value={inst.loopBars}
-                onPick={inst.pickLoop}
-                options={LOOP_OPTIONS}
-              />
-              {/* Three different exits, kept apart: Cancel scene (in the scene strip)
-                  restores the previous mix, Release FX (here, at the end of the deck's
-                  bottom row, apart from the held pads) lets go of held effects, and
-                  Panic (in the bar, or the phone's bottom dock, so it never scrolls
-                  away) stops everything and clears the tails. */}
-              <div className="deck-safety">
-                <button
-                  type="button"
-                  className="text-button"
-                  disabled={!inst.echo && !inst.filterHeld}
-                  onClick={inst.releaseAllEffects}
-                >
-                  Release FX
-                </button>
+                <div className="deck-pad-row">
+                  <PerformancePad label="Cue" ariaLabel="Cue to the start" onPress={inst.cue} />
+                  <PerformancePad label="Brake" ariaLabel="Vinyl brake" onPress={inst.brake} />
+                  <PerformancePad label="Backspin" ariaLabel="Backspin the platter" onPress={inst.backspin} />
+                  <PerformancePad
+                    label="Bend −"
+                    hint="hold"
+                    ariaLabel="Nudge tempo down"
+                    onHoldStart={() => inst.nudge(-1)}
+                    onHoldEnd={() => inst.nudge(0)}
+                  />
+                  <PerformancePad
+                    label="Bend +"
+                    hint="hold"
+                    ariaLabel="Nudge tempo up"
+                    onHoldStart={() => inst.nudge(1)}
+                    onHoldEnd={() => inst.nudge(0)}
+                  />
+                </div>
+                <div className="deck-group" role="group" aria-labelledby={holdFxId}>
+                  <span id={holdFxId} className="control-label">Hold FX</span>
+                  <div className="deck-pad-row hold-fx">
+                    <PerformancePad
+                      label="Echo"
+                      hint="throw"
+                      ariaLabel="Echo throw, while held"
+                      latched={inst.echo}
+                      onHoldStart={() => inst.holdEffect('echo')}
+                      onHoldEnd={() => inst.releaseEffect('echo')}
+                    />
+                    <PerformancePad
+                      label="Filter"
+                      hint="hold"
+                      ariaLabel="Filter hold, while held"
+                      latched={inst.filterHeld}
+                      onHoldStart={() => inst.holdEffect('filter')}
+                      onHoldEnd={() => inst.releaseEffect('filter')}
+                    />
+                    <RepeatSlot
+                      held={inst.repeatHeld}
+                      division={inst.repeatDivision}
+                      onHoldStart={() => inst.holdEffect('repeat')}
+                      onHoldEnd={() => inst.releaseEffect('repeat')}
+                      onDivision={inst.setRepeatDivision}
+                    />
+                  </div>
+                </div>
+                <div className="deck-pad-row deck-foot">
+                  <Segmented<number>
+                    label={inst.loopBars ? `Loop · ${inst.loopBars} bar${inst.loopBars === 1 ? '' : 's'}` : 'Loop · off'}
+                    value={inst.loopBars}
+                    onPick={inst.pickLoop}
+                    options={LOOP_OPTIONS}
+                  />
+                  {/* Three different exits, kept apart: Cancel scene (in the scene strip)
+                      restores the previous mix, Release FX (here, at the end of the Loop
+                      row, apart from the held pads) lets go of held effects, and Panic
+                      (in the bar, or the phone's bottom dock, so it never scrolls away)
+                      stops everything and clears the tails. */}
+                  <div className="deck-safety">
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={!inst.echo && !inst.filterHeld && !inst.repeatHeld}
+                      onClick={inst.releaseAllEffects}
+                    >
+                      Release FX
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           </InstrumentPanel>
+          </div>
 
           <InstrumentPanel title="Mix to the next track" views={['perform']} className="next-panel">
             <div className="next-row">
@@ -566,7 +688,7 @@ export function App() {
 
         </main>
 
-        <aside id="inspector" className="inspector panel" aria-label="Inspector">
+        <aside id="inspector" className="inspector panel" aria-label="Inspector" inert={inst.arranging || undefined}>
           <Inspector
             tab={inspectorTab}
             onTab={setInspectorTab}
@@ -587,6 +709,31 @@ export function App() {
         stem={selected}
         onStem={setSelected}
         phone={phone}
+      />
+
+      <EventsDrawer
+        id={eventsId}
+        open={eventsOpen}
+        source={inst.recording}
+        onClose={closeEvents}
+        returnFocus={eventsToggle}
+        timeline={
+          <TimelineToggle
+            open={arrangementOpen}
+            onToggle={() => setArrangementOpen(!arrangementOpen)}
+            controls={arrangementId}
+            buttonRef={timelineToggle}
+          />
+        }
+      />
+      <ArrangementDrawer
+        id={arrangementId}
+        open={arrangementOpen}
+        editor={inst.arrangement}
+        sceneName={sceneName}
+        source={inst.recording}
+        onClose={closeArrangement}
+        returnFocus={arrangementReturn}
       />
 
       {phone ? (

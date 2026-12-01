@@ -27,6 +27,8 @@ type Inbound =
   | { type: 'transport'; deck: DeckId; action: 'play' | 'stop' }
   | { type: 'bpm'; value: number }
   | { type: 'swing'; value: number }
+  /** Beat Repeat's division, 4, 8 or 16 (docs/NIGHT10_PROTOCOL.md). Both decks. */
+  | { type: 'repeatDivision'; value: number }
   | { type: 'master'; value: number }
   | { type: 'filter'; value: number }
   | { type: 'bands'; low: number; mid: number; high: number }
@@ -98,6 +100,8 @@ type Inbound =
        */
       fillId?: number;
       fillIndex?: number;
+      /** That fill's length: 0 (or absent) the last bar, 1 its last beat (Night 10). */
+      fillLength?: number;
       /** 1: a crash on the onset it lands (docs/NIGHT8_PROTOCOL.md). */
       accent?: number;
     }
@@ -119,7 +123,7 @@ type Inbound =
       deck?: DeckId;
       /** 0 the next bar, or 2, 4, 8 or 16: end on that phrase line (docs/NIGHT8_PROTOCOL.md). */
       phrase?: number;
-      /** 0, one bar. The only length so far. */
+      /** 0 (or absent) one bar, 1 only its last beat (Night 10). */
       length?: number;
     }
   | { type: 'cancelFill'; requestId: number }
@@ -135,7 +139,7 @@ type Inbound =
       index: number;
       /** 0 the next bar, or 2, 4, 8 or 16: the fill ends on that phrase line. */
       phrase?: number;
-      /** 0, one bar. The only length so far. */
+      /** 0 (or absent) one bar, 1 only its last beat (Night 10). */
       length?: number;
       values: ArrayLike<number>;
       deck?: DeckId;
@@ -150,7 +154,23 @@ type Inbound =
   | { type: 'gestureEnd'; token: number }
   | { type: 'gestureRenew'; token: number }
   | { type: 'releaseGestures' }
-  | { type: 'panic' };
+  | { type: 'panic' }
+  /**
+   * Arrangement playback on the live deck (docs/NIGHT13_SPEC.md): load a compiled
+   * program and play it from bar 1, stop it, or loop at its end.
+   */
+  | {
+      type: 'arrangement';
+      action: 'play';
+      header: number[];
+      cues: number[];
+      vectors: number[];
+      /** The lanes each scene, Fill into or Rise cue sets, as pattern payloads. */
+      lanes: Array<{ cue: number; data: Float32Array }>;
+      loop: boolean;
+    }
+  | { type: 'arrangement'; action: 'stop' }
+  | { type: 'arrangement'; action: 'loop'; on: boolean };
 
 type DeckId = 'a' | 'b';
 
@@ -160,12 +180,17 @@ type DeckId = 'a' | 'b';
  * Layout: `[0..7]` stem levels, `[8]` visual step, `[9]` playing, `[10]` live deck
  * (0 = A, 1 = B), `[11]` mixing, `[12]` / `[13]` master peak left / right since the
  * last frame (linear, of what actually leaves the worklet), `[14]` 1 if any sample
- * since the last frame went past full scale. One array instead of an object because
- * this crosses the thread ~30 times a second and the meters are read every frame.
+ * since the last frame went past full scale, `[15]` the `serial` of the last
+ * transport command handled (Play, Stop, Panic, Cue, a mix; 0 before any), so the
+ * host can drop a frame measured before its newest one. `[16]` the live deck's
+ * arrangement position (steps from bar 1, -1 when none plays) and `[17]` its pass
+ * (docs/NIGHT13_SPEC.md). One array instead of an
+ * object because this crosses the thread ~30 times a second and the meters are read
+ * every frame.
  *
  * Telemetry is transient: none of it is ever saved (contracts/README.md).
  */
-const TELEMETRY_LEN = 15;
+const TELEMETRY_LEN = 18;
 
 /** Stem indices, in the order of `Stem::ALL` in the engine. */
 const STEM_KICK = 0;
@@ -184,7 +209,13 @@ const MIX_ENTRY_KICK = 0.45;
  */
 const SCENE_LEN = 44;
 const SCENE_FX_FILTER = 32;
-const EVENT_WIDTH = 4;
+/**
+ * Numbers per event in the engine's ring: `[kind, id, a, b, serial]`. The worklet posts
+ * the first four as `events` (unchanged, four each) and the fifth as `s`, one per event.
+ */
+const EVENT_WIDTH = 5;
+/** Numbers per event in a posted `sceneEvents` message's `events`. */
+const POSTED_WIDTH = 4;
 /** `EVENT_CAPACITY` in engine-core/src/scheduler.rs: one drain empties the ring. */
 const EVENT_CAPACITY = 64;
 const EVENT_SCENE_APPLIED = 2;
@@ -217,9 +248,12 @@ function fillPhrase(phrase: number | undefined): number {
   return phrase === 0 || phrase === 2 || phrase === 4 || phrase === 8 || phrase === 16 ? phrase : 255;
 }
 
-/** A fill's length for the engine: 0 (or absent), one bar; anything else 255 (`invalid`). */
+/**
+ * A fill's length for the engine: 0 (or absent) one bar, 1 only its last beat (Night
+ * 10); anything else 255 (`invalid`).
+ */
 function fillLength(length: number | undefined): number {
-  return length === undefined || length === 0 ? 0 : 255;
+  return length === undefined || length === 0 ? 0 : length === 1 ? 1 : 255;
 }
 
 /** A scene's accent for the engine: 0 (or absent) none, 1 crash; anything else 255 (`invalid`). */
@@ -246,6 +280,8 @@ class EngineProcessor extends AudioWorkletProcessor {
   private mixRight = new Float32Array(128);
   private levels = new Float32Array(8);
   private telemetry = new Float32Array(TELEMETRY_LEN);
+  /** The last transport command's `serial` (telemetry `[15]`). */
+  private transportSerial = 0;
 
   /** Highest absolute output sample per channel since the last telemetry frame. */
   private peakL = 0;
@@ -344,6 +380,11 @@ class EngineProcessor extends AudioWorkletProcessor {
   }
 
   private receive(message: Inbound): void {
+    // A transport command's number, acknowledged in telemetry `[15]` from the next
+    // frame on. Taken before the command runs, so a command that throws still clears
+    // the frames before it.
+    const serial = (message as { serial?: unknown }).serial;
+    if (typeof serial === 'number') this.transportSerial = serial;
     switch (message.type) {
       case 'init':
         this.boot(message.wasm, message.sampleRate);
@@ -378,6 +419,10 @@ class EngineProcessor extends AudioWorkletProcessor {
 
       case 'swing':
         for (const engine of this.liveEngines()) engine.set_swing(message.value);
+        return;
+
+      case 'repeatDivision':
+        for (const engine of this.liveEngines()) engine.set_repeat_division(message.value);
         return;
 
       case 'master':
@@ -558,7 +603,7 @@ class EngineProcessor extends AudioWorkletProcessor {
       case 'gestureBegin': {
         const engine = this.engines[this.live];
         const token = message.token >>> 0;
-        const kind = message.kind === 1 || message.kind === 2 ? message.kind : 255;
+        const kind = message.kind === 1 || message.kind === 2 || message.kind === 3 ? message.kind : 255;
         const accepted = engine ? engine.gesture_begin(token, kind) : false;
         this.port.postMessage({ type: 'gestureBeginResult', deck: this.live, token, accepted });
         return;
@@ -578,6 +623,10 @@ class EngineProcessor extends AudioWorkletProcessor {
 
       case 'panic':
         this.panic();
+        return;
+
+      case 'arrangement':
+        this.arrangement(message);
         return;
 
       case 'build':
@@ -714,7 +763,7 @@ class EngineProcessor extends AudioWorkletProcessor {
     const bars = b === 2 || b === 4 || b === 8 ? b : 0;
     const fi = message.fillIndex ?? 0;
     const fillIndex = Number.isInteger(fi) && fi >= 0 ? fi : 0xffffffff;
-    const verdict = engine.queue_build_with(
+    const verdict = engine.queue_build_with_length(
       requestId,
       bars,
       this.buildTarget,
@@ -722,6 +771,7 @@ class EngineProcessor extends AudioWorkletProcessor {
       fillId,
       fillIndex >>> 0,
       accentCode(message.accent),
+      fillLength(message.fillLength),
     );
     if (verdict === 0) {
       this.buildPendingId = requestId;
@@ -864,8 +914,60 @@ class EngineProcessor extends AudioWorkletProcessor {
     this.drainEvents('b', this.engines.b);
   }
 
-  private postSceneEvents(deck: DeckId, events: number[]): void {
-    this.port.postMessage({ type: 'sceneEvents', deck, events });
+  /**
+   * Arrangement playback on the live deck (docs/NIGHT13_SPEC.md). Play loads the
+   * program, its lanes, and plays it; any refusal is posted as `arrangementResult`
+   * with the engine's reason (6 during an auto-mix) and leaves the deck as it was. The
+   * engine reports what happens next as events 71-74.
+   */
+  private arrangement(message: Extract<Inbound, { type: 'arrangement' }>): void {
+    const engine = this.engines[this.live];
+    if (message.action === 'stop') {
+      engine?.arrangement_stop();
+      this.drainEvents(this.live, engine);
+      return;
+    }
+    if (message.action === 'loop') {
+      engine?.arrangement_set_loop(Boolean(message.on));
+      return;
+    }
+    const result = (reason: number, part: string) =>
+      this.port.postMessage({ type: 'arrangementResult', deck: this.live, reason, part });
+    if (!engine) return result(REASON_NOT_PLAYING, 'engine');
+    if (this.mix) return result(REASON_MIXING, 'mix');
+    const loaded = engine.arrangement_load(
+      Float64Array.from(message.header),
+      Float64Array.from(message.cues),
+      Float32Array.from(message.vectors),
+    );
+    if (loaded !== 0) {
+      this.drainEvents(this.live, engine);
+      return result(loaded, 'program');
+    }
+    for (const { cue, data } of message.lanes ?? []) {
+      if (!engine.arrangement_lanes(cue >>> 0, data)) return result(REASON_INVALID, 'lanes');
+    }
+    // Whatever the host had pending on this deck is cancelled by the engine.
+    this.scenePendingId = -1;
+    this.buildPendingId = -1;
+    this.buildShownId = -1;
+    const played = engine.arrangement_play(Boolean(message.loop));
+    this.drainEvents(this.live, engine);
+    result(played, played === 0 ? 'ok' : 'play');
+  }
+
+  /**
+   * Post events four numbers each, with `s` the onset serial of each
+   * (docs/NIGHT3_PROTOCOL.md, Events). Events the worklet raises itself (refusals) are
+   * stamped with the deck engine's serial now, 0 before it exists.
+   */
+  private postSceneEvents(deck: DeckId, events: number[], s?: number[]): void {
+    let serials = s;
+    if (!serials) {
+      const now = this.engines[deck]?.onset_serial() ?? 0;
+      serials = new Array<number>(Math.floor(events.length / POSTED_WIDTH)).fill(now);
+    }
+    this.port.postMessage({ type: 'sceneEvents', deck, events, s: serials });
   }
 
   /**
@@ -919,7 +1021,14 @@ class EngineProcessor extends AudioWorkletProcessor {
       }
     }
     if (baseFor >= 0) this.postBuildBase(deck, baseFor);
-    this.postSceneEvents(deck, Array.from(buf.subarray(0, n * EVENT_WIDTH)));
+    const events = new Array<number>(n * POSTED_WIDTH);
+    const serials = new Array<number>(n);
+    for (let k = 0; k < n; k += 1) {
+      const at = k * EVENT_WIDTH;
+      for (let j = 0; j < POSTED_WIDTH; j += 1) events[k * POSTED_WIDTH + j] = buf[at + j];
+      serials[k] = buf[at + POSTED_WIDTH];
+    }
+    this.postSceneEvents(deck, events, serials);
   }
 
   /**
@@ -983,6 +1092,8 @@ class EngineProcessor extends AudioWorkletProcessor {
     }
     // The outgoing deck's pending scene and fill were for the track that is leaving
     // (`track`), and its held gestures go with it.
+    // An arrangement can't cross decks: it ends, the live state back, before the mix.
+    if (from.arrangement_active()) from.arrangement_stop();
     from.cancel_pending(REASON_TRACK);
     from.release_gestures();
     this.scenePendingId = -1;
@@ -1247,6 +1358,9 @@ class EngineProcessor extends AudioWorkletProcessor {
       this.telemetry[12] = this.peakL;
       this.telemetry[13] = this.peakR;
       this.telemetry[14] = this.peakL > 1 || this.peakR > 1 ? 1 : 0;
+      this.telemetry[15] = this.transportSerial;
+      this.telemetry[16] = live ? live.arrangement_position() : -1;
+      this.telemetry[17] = live ? live.arrangement_pass() : 0;
       this.peakL = 0;
       this.peakR = 0;
       this.port.postMessage({ type: 'telemetry', frame: this.telemetry.slice() });

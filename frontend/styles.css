@@ -37,6 +37,14 @@
   --transport-h: 4.25rem;
   --raised: linear-gradient(var(--color-raised), var(--color-surface));
   --raised-shadow: inset 0 1px 0 rgba(243, 239, 230, 0.06), 0 2px 0 #000;
+  /* Performance states (Night 10), one language across scenes, fills and pads:
+     queued = dashed acid border that pulses toward --state-queued-dim;
+     active (running or latched) = acid border, --state-active-ring, --state-active-tint;
+     held (a hand is down) = filled acid with --state-held-glow. */
+  --state-queued-dim: color-mix(in srgb, var(--color-acid) 35%, var(--color-line));
+  --state-active-tint: color-mix(in srgb, var(--color-acid) 7%, var(--color-surface));
+  --state-active-ring: 0 0 0 1px var(--color-acid) inset;
+  --state-held-glow: 0 0 1rem color-mix(in srgb, var(--color-acid) 35%, transparent);
 
   /*
    * Density (docs/DESIGN_PHILOSOPHY.md, "Density"). Every pixel of vertical space must
@@ -561,6 +569,1392 @@ body {
   }
 }
 
+/* The Record indicator's cell (Night 10): it shares the save status's grid cell, so
+   recording adds no column to the bar. On the phone the pair takes the save area. */
+.transport-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (max-width: 899.98px) {
+  .transport-status {
+    grid-area: save;
+  }
+}
+
+/* 900-1279px: beside the Record dot, the save status is its icon and
+   colored dot, as on the phone, so the track name keeps its room. Its words stay its
+   text and its name. */
+@media (min-width: 900px) and (max-width: 1279.98px) {
+  .transport-status .save-status-icon {
+    display: block;
+  }
+
+  .transport-status .save-status .status-text {
+    display: none;
+  }
+}
+
+/* The Record toggle: a dot (hollow idle, solid red recording or stopped) and "Rec"
+   where the bar has room. Red is the universal record color, used for the dot alone. */
+.record {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.record-toggle,
+.record-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: var(--control-sm);
+  min-height: var(--control-sm);
+  padding: 0 0.6rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-fg);
+  font-size: var(--text-label);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.record-clear {
+  padding: 0;
+  color: var(--color-muted);
+}
+
+.record-toggle:hover,
+.record-clear:hover {
+  border-color: color-mix(in srgb, var(--color-acid) 45%, var(--color-line));
+}
+
+.record-dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--color-muted);
+  border-radius: 999px;
+}
+
+.record[data-state="recording"] .record-toggle {
+  border-color: var(--color-danger);
+}
+
+.record[data-state="recording"] .record-dot,
+.record[data-state="stopped"] .record-dot {
+  border-color: var(--color-danger);
+  background: var(--color-danger);
+}
+
+.record[data-state="recording"] .record-dot {
+  animation: record-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes record-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .record[data-state="recording"] .record-dot {
+    animation: none;
+  }
+}
+
+/* Dot alone where the track name needs the room (38px spare at 1280, 49 on a phone). */
+@media (max-width: 1365.98px) {
+  .record-word {
+    display: none;
+  }
+
+  .record-toggle {
+    padding: 0;
+  }
+}
+
+@media (pointer: coarse), (max-width: 899.98px) {
+  .record-toggle,
+  .record-clear {
+    min-width: var(--control-md);
+    min-height: var(--control-md);
+  }
+}
+
+/* The Events toggle (Night 11): the take's event inspector, a disclosure between the
+   Record dot and Clear in the same cell, so the bar gains no column. A list icon in the
+   record chip's outline; acid-edged while the drawer is open, like Compare A/B's fold. */
+.events-toggle {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-muted);
+}
+
+.events-toggle:hover {
+  border-color: color-mix(in srgb, var(--color-acid) 45%, var(--color-line));
+  color: var(--color-fg);
+}
+
+.events-toggle[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--color-acid) 55%, var(--color-line));
+  color: var(--color-acid);
+}
+
+@media (pointer: coarse), (max-width: 899.98px) {
+  .events-toggle {
+    width: var(--control-md);
+    height: var(--control-md);
+  }
+}
+
+/* The phone's second row has no width to give (the track name is already at its
+   edge), but the position row has 74px free under the Record dot: the toggle sits
+   there, out of flow, so neither row nor the bar's 7.75rem grows. */
+@media (max-width: 899.98px) {
+  .record {
+    position: relative;
+  }
+
+  .record .events-toggle {
+    position: absolute;
+    top: calc(100% + var(--space-2));
+    left: 0;
+  }
+}
+
+/* The events drawer: a sheet pinned under the transport at the right edge, over the
+   inspector's column rather than the pads. Fixed, so it never pushes the scenes
+   toolbar or adds page scroll; it scrolls inside itself. Non-modal: the pads stay
+   playable while it shows the take filling in. */
+.events-drawer {
+  position: fixed;
+  top: calc(var(--transport-h) + var(--space-2));
+  right: var(--space-4);
+  z-index: 45;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(23rem, calc(100vw - 2 * var(--space-4)));
+  max-height: min(32rem, calc(100dvh - var(--transport-h) - var(--space-6)));
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-bg);
+  box-shadow: 0 1.25rem 3rem rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(243, 239, 230, 0.05);
+}
+
+.events-drawer[hidden] {
+  display: none;
+}
+
+.events-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.events-title,
+.events-head {
+  min-width: 0;
+}
+
+/* An opened take's file name (Night 11B, night11/run): cut with an ellipsis, not the
+   header; a take that would not open says so in the danger color and may wrap. These
+   replaced the inline styles the header and summary carried before the merge. */
+.events-drawer[data-state="opened"] .events-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.events-summary.is-error {
+  white-space: normal;
+  color: var(--color-danger);
+}
+
+.events-title .panel-title {
+  outline-offset: 2px;
+}
+
+.events-summary {
+  margin: 0.1rem 0 0;
+  font-size: var(--text-label);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--color-fg);
+}
+
+.events-drawer[data-state="recording"] .events-summary::before {
+  content: "";
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-inline-end: 0.35rem;
+  border-radius: 999px;
+  background: var(--color-danger);
+  vertical-align: 0.1em;
+}
+
+.events-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.events-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 1.75rem;
+  padding: 0 0.65rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font-size: var(--text-label);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.events-action:hover:not([aria-disabled="true"]) {
+  border-color: color-mix(in srgb, var(--color-acid) 45%, var(--color-line));
+}
+
+/* Unavailable stays focusable (its reason is its description); it reads as off. */
+.events-action[aria-disabled="true"] {
+  border-style: dashed;
+  color: var(--color-muted);
+  cursor: not-allowed;
+}
+
+.events-close {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-muted);
+}
+
+.events-close:hover {
+  color: var(--color-fg);
+}
+
+@media (pointer: coarse) {
+  .events-action,
+  .events-close {
+    min-height: var(--control-md);
+    min-width: var(--control-md);
+    justify-content: center;
+  }
+
+  .events-close {
+    width: var(--control-md);
+    height: var(--control-md);
+  }
+}
+
+.events-empty {
+  margin: 0;
+  padding: var(--space-3);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+
+/* Rows: number, kind tag, what and where on one line; how it went under the what.
+   Newest first, so a live take reads from the top. */
+.events-list {
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.events-row {
+  display: grid;
+  grid-template-columns: 1.5rem 3.25rem minmax(0, 1fr) auto;
+  grid-template-areas:
+    "seq kind what pos"
+    ". . outcome outcome";
+  align-items: baseline;
+  column-gap: var(--space-2);
+  padding: 0.3rem var(--space-3);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+.events-row + .events-row {
+  border-top: 1px solid color-mix(in srgb, var(--color-line) 55%, transparent);
+}
+
+.events-seq {
+  grid-area: seq;
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  color: var(--color-muted);
+}
+
+.events-kind {
+  grid-area: kind;
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.events-what {
+  grid-area: what;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-fg);
+}
+
+.events-pos {
+  grid-area: pos;
+  font-size: var(--text-label);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-fg);
+}
+
+.events-outcome {
+  grid-area: outcome;
+  font-size: var(--text-label);
+  color: var(--color-muted);
+}
+
+/* Needs attention (a fill cut short, a Rise canceled or replaced): the warning color
+   and a mark, never color alone; the words say it too. */
+.events-row[data-flag] .events-outcome {
+  color: var(--color-warn);
+}
+
+.events-row[data-flag] .events-outcome::before {
+  content: "! ";
+  font-weight: 800;
+}
+
+/* The Timeline toggle in the events drawer's header: on while the arrangement shows. */
+.timeline-toggle[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--color-acid) 55%, var(--color-line));
+  color: var(--color-acid);
+}
+
+/* The Arrangement drawer (Night 11B): a bottom sheet like the pattern drawer's, fixed,
+   so it adds no page height; the lanes scroll sideways inside it. One lane label
+   column stays put while they scroll. */
+.arrangement {
+  --lane-label: 4.5rem;
+  --lane-h: 1.875rem; /* 30px: a 24px marker and its air */
+  --marker-h: 1.5rem;
+  position: fixed;
+  right: var(--space-4);
+  bottom: 0;
+  left: var(--space-4);
+  z-index: 44;
+  /* A column: the handle, header and toolbar at their size, the lanes take the rest
+     of the height (set inline from the handle, remembered), the inspector at the foot.
+     Fixed left and right, so no child's max-content can widen it. */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-bottom: 0;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  background: var(--color-bg);
+  box-shadow: 0 -1rem 3rem rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(243, 239, 230, 0.05);
+}
+
+.arrangement[hidden] {
+  display: none;
+}
+
+.arrangement > * {
+  flex: none;
+  min-width: 0;
+}
+
+/* The resize handle: the sheet's top edge, a separator for drag and the arrows. */
+.arrangement-handle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 0.625rem;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.arrangement-grip {
+  width: 2rem;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--color-line);
+}
+
+.arrangement-handle:hover .arrangement-grip,
+.arrangement-handle:focus-visible .arrangement-grip {
+  background: var(--color-acid);
+}
+
+.arrangement-handle:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (pointer: coarse) {
+  /* 24px drawn, 44px to the touch: the hit area reaches up over the page edge. */
+  .arrangement-handle {
+    height: 1.5rem;
+  }
+
+  .arrangement-handle::before {
+    content: "";
+    position: absolute;
+    inset: -1.25rem 0 0;
+  }
+}
+
+/* The edit toolbar: one compact row of pills, no menus; the status line takes the rest. */
+.arrangement-toolbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.arrangement-tools {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* The phone: the tools are one row that scrolls sideways (wrapped, three 44px rows
+   covered the lanes), the status line under them. */
+@media (max-width: 899.98px) {
+  .arrangement-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.125rem;
+  }
+
+  .arrangement-tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+
+  .arrangement-toolbar .arrangement-status {
+    /* A column now: the desktop's 8rem basis would be its height (measured 128px). */
+    flex: none;
+    min-height: 1.2em;
+    margin: 0;
+  }
+}
+
+.arrangement-action,
+.arrangement-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: 1.5rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font-size: var(--text-label);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.arrangement-icon {
+  min-width: 1.75rem;
+  padding: 0;
+}
+
+.arrangement-action:hover:not([aria-disabled="true"]),
+.arrangement-icon:hover:not([aria-disabled="true"]) {
+  border-color: color-mix(in srgb, var(--color-acid) 45%, var(--color-line));
+}
+
+.arrangement-action.is-primary {
+  border-color: color-mix(in srgb, var(--color-acid) 60%, var(--color-line));
+  color: var(--color-acid);
+}
+
+.arrangement-action[aria-disabled="true"],
+.arrangement-icon[aria-disabled="true"] {
+  border-style: dashed;
+  color: var(--color-muted);
+  cursor: not-allowed;
+}
+
+/* Playback (Night 13): Play or Stop, Restart, Loop and the position, ahead of the
+   edit tools, which step aside while it plays. Touch sizes: the coarse-pointer rule
+   for .arrangement-action and .arrangement-icon below. */
+.arrangement-transport {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.arrangement-icon[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--color-acid) 60%, var(--color-line));
+  color: var(--color-acid);
+}
+
+.arrangement-position {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 4.5rem;
+  padding-inline: var(--space-1);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.arrangement-position .value-number {
+  font-weight: 800;
+}
+
+.arrangement-grid {
+  position: relative;
+}
+
+/* Above the lanes, under the sticky lane labels. Moved by the engine's own position. */
+.arrangement-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--color-acid);
+  pointer-events: none;
+}
+
+/* While an arrangement plays, the live instrument can't be touched (it is inert); it
+   says so by fading back. */
+[data-arranging] > .perform-area,
+[data-arranging] > .inspector {
+  opacity: 0.55;
+}
+
+.arrangement-marker[data-sounding] {
+  outline: 2px solid var(--color-acid);
+  outline-offset: 1px;
+}
+
+.arrangement-sep {
+  flex: none;
+  width: 1px;
+  height: 1rem;
+  margin-inline: var(--space-1);
+  background: var(--color-line);
+}
+
+/* Snap and the Take | Edit switch: joined pills, like Fill length's. */
+.arrangement-snap.segmented,
+.arrangement-view.segmented {
+  /* .segmented (a grid, later in this file) would stack the pills: measured 105px. */
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0;
+}
+
+.arrangement-snap-label {
+  margin-inline-end: var(--space-1);
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.arrangement-snap .segment,
+.arrangement-view .segment {
+  position: relative;
+  min-height: 1.5rem;
+  margin-inline-start: -1px;
+  padding: 0.1rem 0.55rem;
+  border-radius: 0;
+  font-size: var(--text-label);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.arrangement-snap .segment:first-of-type,
+.arrangement-view .segment:first-of-type {
+  border-radius: 999px 0 0 999px;
+}
+
+.arrangement-snap .segment:last-of-type,
+.arrangement-view .segment:last-of-type {
+  border-radius: 0 999px 999px 0;
+}
+
+.arrangement-snap .segment[aria-checked="true"],
+.arrangement-view .segment[aria-checked="true"],
+.arrangement-snap .segment:focus-visible,
+.arrangement-view .segment:focus-visible {
+  z-index: 1;
+}
+
+.arrangement-status {
+  flex: 1 1 8rem;
+  min-width: 0;
+  margin: 0 0 0 var(--space-2);
+  overflow: hidden;
+  font-size: var(--text-label);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-muted);
+}
+
+/* A refused edit: the warning color and a mark, and the reason in words. */
+.arrangement-status[data-tone="refused"] {
+  color: var(--color-warn);
+}
+
+.arrangement-status[data-tone="refused"]::before {
+  content: "! ";
+  font-weight: 800;
+}
+
+.arrangement-help {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: var(--space-2);
+  z-index: 4;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-raised);
+  box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.6);
+}
+
+.arrangement-help dl {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+  font-size: var(--text-label);
+}
+
+.arrangement-help dl > div {
+  display: grid;
+  grid-template-columns: 9rem auto;
+  gap: var(--space-3);
+}
+
+.arrangement-help dt {
+  font-weight: 800;
+  color: var(--color-fg);
+}
+
+.arrangement-help dd {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.arrangement-dirty {
+  font-size: 0.5rem;
+  line-height: 1;
+  color: var(--color-warn);
+}
+
+@media (pointer: coarse) {
+  .arrangement-action,
+  .arrangement-icon,
+  .arrangement-snap .segment,
+  .arrangement-view .segment {
+    min-width: var(--control-md);
+    min-height: var(--control-md);
+  }
+}
+
+@media (pointer: coarse) {
+  .arrangement {
+    --lane-h: 3rem;
+    --marker-h: var(--control-md);
+  }
+}
+
+.arrangement-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.arrangement-title {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.arrangement-title .panel-title {
+  outline-offset: 2px;
+}
+
+.arrangement-source {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  font-size: var(--text-label);
+  font-weight: 700;
+  color: var(--color-fg);
+}
+
+.arrangement[data-source="opened"] .arrangement-source {
+  border-color: color-mix(in srgb, var(--color-acid) 55%, var(--color-line));
+  color: var(--color-acid);
+}
+
+/* An opened take's file name beside "Opened": cut short before the summary is. */
+.arrangement-file {
+  flex: 0 1 auto;
+  min-width: 2rem;
+  overflow: hidden;
+  font-size: var(--text-label);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  color: var(--color-fg);
+}
+
+.arrangement-summary {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-label);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  color: var(--color-muted);
+}
+
+.arrangement-zoom {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.arrangement-zoom-button,
+.arrangement-close {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-fg);
+}
+
+.arrangement-close {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-muted);
+}
+
+.arrangement-zoom-button:hover:not([aria-disabled="true"]) {
+  border-color: color-mix(in srgb, var(--color-acid) 45%, var(--color-line));
+}
+
+.arrangement-close:hover {
+  color: var(--color-fg);
+}
+
+.arrangement-zoom-button[aria-disabled="true"] {
+  border-style: dashed;
+  color: var(--color-muted);
+  cursor: not-allowed;
+}
+
+.arrangement-zoom-value {
+  min-width: 4.5rem;
+  font-size: var(--text-label);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--color-fg);
+}
+
+@media (pointer: coarse) {
+  .arrangement-zoom-button,
+  .arrangement-close {
+    width: var(--control-md);
+    height: var(--control-md);
+  }
+}
+
+.arrangement-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  font-size: 0.75rem;
+  color: var(--color-muted);
+}
+
+.arrangement-empty p {
+  margin: 0;
+}
+
+.arrangement-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.arrangement-grid {
+  display: grid;
+  padding-bottom: var(--space-1);
+}
+
+.arrangement-ruler,
+.arrangement-lane {
+  display: flex;
+}
+
+/* The label column: sticky, so a lane keeps its name while the take scrolls by. */
+.arrangement-corner,
+.arrangement-lane-label {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: none;
+  width: var(--lane-label);
+  padding-inline: var(--space-3) var(--space-2);
+  background: var(--color-bg);
+  border-right: 1px solid var(--color-line);
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.arrangement-corner {
+  height: 1.25rem;
+  line-height: 1.25rem;
+}
+
+.arrangement-lane-label {
+  height: var(--lane-h);
+  line-height: var(--lane-h);
+  border-top: 1px solid color-mix(in srgb, var(--color-line) 55%, transparent);
+}
+
+/* Bar lines on every bar; beat lines once a bar is 64px or wider. */
+.arrangement-ruler-track,
+.arrangement-track {
+  position: relative;
+  flex: none;
+  background-image: linear-gradient(to right, var(--color-line) 1px, transparent 1px);
+  background-size: var(--bar-px) 100%;
+}
+
+.arrangement-scroll[data-beats] .arrangement-track {
+  background-image:
+    linear-gradient(to right, var(--color-line) 1px, transparent 1px),
+    linear-gradient(to right, color-mix(in srgb, var(--color-line) 45%, transparent) 1px, transparent 1px);
+  background-size: var(--bar-px) 100%, calc(var(--bar-px) / 4) 100%;
+}
+
+.arrangement-ruler-track {
+  height: 1.25rem;
+}
+
+.arrangement-bar-number {
+  position: absolute;
+  top: 0;
+  padding-inline-start: 0.25rem;
+  font-size: var(--text-label);
+  font-weight: 700;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fg);
+}
+
+.arrangement-track {
+  height: var(--lane-h);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid color-mix(in srgb, var(--color-line) 55%, transparent);
+}
+
+.arrangement-item {
+  position: absolute;
+  top: calc((var(--lane-h) - var(--marker-h)) / 2);
+  height: var(--marker-h);
+}
+
+/* Markers. A span runs from its start to its end; a point (a scene, a Fill into) is
+   a tag whose left edge is the moment. Neutral by kind (the lane says which); acid
+   only for the one selected, the warning color only for an outcome that needs it. */
+.arrangement-marker {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  width: 100%;
+  min-width: 1.5rem;
+  height: 100%;
+  padding: 0 0.4rem;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 0.375rem;
+  background: color-mix(in srgb, var(--color-fg) 7%, var(--color-surface));
+  color: var(--color-fg);
+  font-size: var(--text-label);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  outline-offset: 1px;
+}
+
+.arrangement-marker:not([data-span]) {
+  width: auto;
+  border-left: 2px solid var(--color-fg);
+  border-radius: 0 0.375rem 0.375rem 0;
+}
+
+.arrangement-marker-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arrangement-marker:hover {
+  border-color: color-mix(in srgb, var(--color-acid) 45%, var(--color-line));
+}
+
+.arrangement-marker[data-open] {
+  border-right-style: dashed;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.arrangement-marker[data-flag] {
+  border-style: dashed;
+  border-color: var(--color-warn);
+}
+
+.arrangement-marker[data-conflict] {
+  border-color: var(--color-warn);
+  background: color-mix(in srgb, var(--color-warn) 18%, var(--color-surface));
+}
+
+.arrangement-marker[aria-current="true"] {
+  border-color: var(--color-acid);
+  background: var(--color-acid);
+  color: var(--color-acid-ink);
+}
+
+/* Selected with it (Shift or Ctrl/⌘ click, a conflict): acid outline, not filled. */
+.arrangement-marker[data-selected] {
+  border-color: var(--color-acid);
+  box-shadow: inset 0 0 0 1px var(--color-acid);
+}
+
+/* Editing: markers drag. The one being dragged dims; its ghost rides the snap grid and,
+   refused, glides back home. */
+.arrangement[data-editor] .arrangement-marker {
+  cursor: grab;
+}
+
+.arrangement[data-dragging] .arrangement-marker {
+  cursor: grabbing;
+}
+
+.arrangement-item[data-ghosted] {
+  opacity: 0.35;
+}
+
+.arrangement-ghost {
+  z-index: 3;
+  pointer-events: none;
+}
+
+.arrangement-ghost .arrangement-marker {
+  border: 1px dashed var(--color-acid);
+  background: color-mix(in srgb, var(--color-acid) 22%, var(--color-surface));
+}
+
+.arrangement-ghost[data-back] {
+  transition: left 180ms cubic-bezier(0.2, 0, 0, 1), opacity 180ms ease-out;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrangement-ghost[data-back] {
+    transition: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .arrangement-marker {
+    min-width: var(--control-md);
+  }
+}
+
+/* The inspector: what the selected event was, where (the take's bar and the song's),
+   how long and how it went. */
+.arrangement-conflicts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+.arrangement-conflicts-label {
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-warn);
+}
+
+.arrangement-conflict {
+  min-height: 1.5rem;
+  padding: 0 0.6rem;
+  border: 1px dashed var(--color-warn);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-warn);
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+
+@media (pointer: coarse) {
+  .arrangement-conflict {
+    min-height: var(--control-md);
+  }
+}
+
+.arrangement-inspector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  min-height: 2.5rem;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+
+.arrangement-inspector-hint {
+  margin: 0;
+  font-size: var(--text-label);
+  color: var(--color-muted);
+}
+
+.arrangement-inspector-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.arrangement-inspector-kind {
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.arrangement-inspector-label {
+  font-size: var(--text-value);
+  font-weight: 700;
+  color: var(--color-fg);
+}
+
+.arrangement-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  font-size: var(--text-label);
+}
+
+.arrangement-facts > div {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.arrangement-facts dt {
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.arrangement-facts dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fg);
+}
+
+/* Editing the selection: the app's own pickers, compact with a mouse. */
+.arrangement-inspector.is-edit {
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+}
+
+.arrangement-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.arrangement-field .segmented-block {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.arrangement-field .segmented {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.arrangement-field .segment {
+  min-height: 1.5rem;
+  padding: 0.1rem 0.55rem;
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+
+.arrangement-at-value {
+  min-width: 3.5rem;
+  font-size: var(--text-label);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.arrangement-inspector-also {
+  font-size: var(--text-label);
+  font-weight: 600;
+  color: var(--color-acid);
+}
+
+/* The length, with nothing selected: − [n] bars + by a phrase (4 bars). */
+.arrangement-length-step {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-fg);
+}
+
+.arrangement-length-step[aria-disabled="true"] {
+  opacity: 0.4;
+}
+
+.arrangement-length-input {
+  width: 3.75rem;
+  min-height: 1.5rem;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font: inherit;
+  font-size: var(--text-label);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (pointer: coarse) {
+  .arrangement-length-step {
+    width: var(--control-md);
+    height: var(--control-md);
+  }
+
+  .arrangement-length-input {
+    min-height: var(--control-md);
+  }
+}
+
+/* ◀ ▶ nudges: on touch, where dragging is hard; the arrows do it with a keyboard. */
+.arrangement-nudge {
+  display: none;
+}
+
+.arrangement-refusal {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: 600;
+  color: var(--color-warn);
+}
+
+.arrangement-refusal::before {
+  content: "! ";
+  font-weight: 800;
+}
+
+@media (pointer: coarse) {
+  .arrangement-nudge {
+    display: inline-grid;
+    place-items: center;
+    width: var(--control-md);
+    height: var(--control-md);
+    padding: 0;
+    border: 1px solid var(--color-line);
+    border-radius: 999px;
+    background: var(--color-surface);
+    color: var(--color-fg);
+  }
+
+  .arrangement-field .segment {
+    min-width: var(--control-md);
+    min-height: var(--control-md);
+  }
+
+  .arrangement-field .fill-style-select {
+    min-height: var(--control-md);
+  }
+}
+
+/* The phone: edge to edge, above the view dock. */
+@media (max-width: 899.98px) {
+  .arrangement {
+    right: 0;
+    /* The dock is a 44px row, 1rem of padding and a 1px rule. */
+    bottom: calc(var(--control-md) + 1rem + 1px + env(safe-area-inset-bottom));
+    left: 0;
+    max-height: calc(100dvh - var(--transport-h) - var(--control-md) - 1rem - 1px - env(safe-area-inset-bottom));
+    border-width: 1px 0;
+    border-radius: 0;
+    --lane-label: 3.75rem;
+  }
+
+  /* The title and its source on one row; zoom and Close on the next, Close at its end. */
+  .arrangement-head {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .arrangement-title {
+    flex: 1 0 100%;
+    padding-top: var(--space-1);
+  }
+
+  .arrangement-close {
+    margin-inline-start: auto;
+  }
+}
+
+/* The phone: the inspector's sheet, from the bar's line to the dock. */
+@media (max-width: 899.98px) {
+  .events-drawer {
+    top: var(--transport-h);
+    right: 0;
+    width: min(23rem, 100vw);
+    max-height: calc(100dvh - var(--transport-h) - var(--control-md) - 1rem - env(safe-area-inset-bottom));
+    border-width: 0 0 1px 1px;
+    border-radius: 0 0 0 var(--radius-control);
+  }
+}
+
+/* A phone narrower than the sheet: edge to edge, not a sliver of page beside it. */
+@media (max-width: 25.99rem) {
+  .events-drawer {
+    left: 0;
+    width: auto;
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+}
+
+/* Room for the Events toggle (Night 11), measured: at 1180-1279px the track name is
+   at its 8rem floor and the meter has ~19px to give, so the clip light loses its word
+   here too (as below 1180), color and name kept. Below 1180 (the library-overlay tier)
+   the tempo rides under the track name, as on the phone, so the name keeps its room:
+   at 1040 the full wordmark is back and the name was 14px short without it. */
+@media (min-width: 1180px) and (max-width: 1279.98px) {
+  .clip-light {
+    width: 0.7rem;
+    height: 0.7rem;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 999px;
+    font-size: 0;
+  }
+
+  .master-meter {
+    grid-template-columns: minmax(4rem, 8rem) auto;
+  }
+}
+
+@media (min-width: 900px) and (max-width: 1179.98px) {
+  .tempo-readout {
+    display: none;
+  }
+
+  .now-sub-bpm {
+    display: inline;
+    color: var(--color-fg);
+    font-weight: 600;
+  }
+}
+
+/* Inside the Record cell the chips sit closer than the cell's own gap. */
+.record {
+  gap: var(--space-1);
+}
+
 /* Syne is wide: below 1280px the wordmark steps down so the track name and Panic
    keep their room. (Measured with the bundled fonts, not a fallback.) */
 @media (max-width: 1279.98px) {
@@ -964,11 +2358,37 @@ body {
   translate: 0 1px;
 }
 
+/* Held: filled acid with a glow, whether a finger or a key holds it. (No transform: the
+   pad must not move under a captured pointer.) */
 .pad[aria-pressed="true"] {
   border-color: var(--color-acid);
   background: var(--color-acid);
   color: var(--color-acid-ink);
-  box-shadow: 0 0 1rem color-mix(in srgb, var(--color-acid) 35%, transparent);
+  box-shadow: var(--state-held-glow);
+}
+
+.pad[aria-pressed="true"] /* A label with a glyph lays out as one flex line no taller than the text, and the glyph
+   takes no pointer events, so a press always lands on the pad's own label. */
+.pad-label:has(.pad-icon) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+}
+
+.pad-icon {
+  display: block;
+  pointer-events: none;
+}
+
+.pad-icon > svg {
+  display: block;
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.pad-hint {
+  opacity: 0.8;
 }
 
 .pad-label {
@@ -1319,7 +2739,7 @@ body {
   }
 }
 
-/* The jog wheel beside its six pads in a 2 x 3 block, centered on the wheel. */
+/* The jog wheel beside the pad column, centered on the wheel. */
 .deck-row {
   --jog: clamp(min(11rem, var(--jog-max)), 30cqi, var(--jog-max));
   display: grid;
@@ -1327,27 +2747,44 @@ body {
   grid-template-areas: "jog pads";
   align-items: center;
   gap: var(--space-6);
-  padding: 0 0 var(--section-gap);
 }
 
+/*
+ * The pad column (Night 10): three rows on one five-column grid, so every row keeps
+ * the same column rhythm. The deck's own gestures; Hold FX, the momentary effects
+ * (Echo, Filter, then Beat Repeat at column three with its division across four and
+ * five); and Loop, with Release FX in column five. Loop used to be a row under the jog
+ * as well; inside this column it costs nothing, since the jog column is the taller.
+ */
 .deck-pads {
   grid-area: pads;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--section-gap);
+}
+
+.deck-group {
+  display: grid;
   gap: var(--group-gap);
 }
 
-/* Loop and Release FX share the deck's bottom row: the loop lengths on the left, the
-   safety exit at the far end, apart from the gesture pads. */
-.deck-foot {
-  display: flex;
-  flex-wrap: wrap;
+.deck-pad-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: end;
-  gap: var(--group-gap) var(--space-4);
+  gap: var(--group-gap);
+}
+
+.hold-fx > .repeat-division {
+  grid-column: span 2;
+  align-self: center;
+}
+
+.repeat-division .segment {
+  min-height: var(--button-sm-h);
 }
 
 .deck-foot > .segmented-block {
-  flex: 1 1 18rem;
+  grid-column: span 4;
 }
 
 .deck-foot .segment {
@@ -1355,7 +2792,36 @@ body {
 }
 
 .deck-foot > .deck-safety {
-  margin-inline-start: auto;
+  justify-content: stretch;
+}
+
+.deck-foot > .deck-safety > .text-button {
+  width: 100%;
+  min-height: var(--button-sm-h);
+  /* One line at 1024 too, where a column is about 86px. */
+  padding-inline: var(--space-2);
+  white-space: nowrap;
+}
+
+/* A phone-width deck: three columns, the division and Loop each a full row. */
+@container (max-width: 30rem) {
+  .deck-pad-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .hold-fx > .repeat-division,
+  .deck-foot > .segmented-block {
+    grid-column: 1 / -1;
+  }
+
+  .deck-foot > .deck-safety {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .deck-foot > .deck-safety > .text-button {
+    width: auto;
+  }
 }
 
 @container (max-width: 34rem) {
@@ -1365,6 +2831,53 @@ body {
     grid-template-areas:
       "jog"
       "pads";
+  }
+}
+
+/*
+ * The performance surface (Night 10): the Scenes panel (the transition group: scenes,
+ * Fill, Fill → Drop, Rise) and the Deck panel (the momentary group: pads, Hold FX,
+ * Loop) read as one area. They share one border and are split by a single rule, not a
+ * gap between two cards. On a phone this holds in Perform, the one view showing both.
+ */
+.performance {
+  display: grid;
+  gap: var(--workspace-pad);
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .performance {
+    gap: 0;
+  }
+
+  .performance > .scenes-panel:has(+ .deck-panel) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .performance > .scenes-panel + .deck-panel {
+    border-top-color: color-mix(in srgb, var(--color-line) 70%, transparent);
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    margin-top: -1px;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .app[data-view="perform"] .performance {
+    gap: 0;
+  }
+
+  .app[data-view="perform"] .performance > .scenes-panel:has(+ .deck-panel) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .app[data-view="perform"] .performance > .scenes-panel + .deck-panel {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    margin-top: -1px;
   }
 }
 
@@ -2104,6 +3617,11 @@ body {
     min-height: var(--control-md);
   }
 
+  /* Echo's divisions and the stem pills too: real 44px pills, not just a hit area. */
+  .inspector .segment {
+    min-height: var(--control-md);
+  }
+
   .inspector-head .segment {
     min-height: var(--control-md);
   }
@@ -2156,6 +3674,60 @@ body {
     min-height: 1.5rem;
     padding-block: 0;
     padding-inline: 0.2rem;
+  }
+}
+
+/* Short windows, with a mouse: the rack's rhythm tightens so it fits without scrolling.
+   Below 820px tall (1280 x 800, 1024 x 768) Output open fits too: the groups close up
+   to 6px, a heading sits on its knobs, the value pill drops to 24px, the compact
+   floor, and Echo's divisions lose their word "Time". Below 680px tall (1366 x 640) the dials also step down to 40px; the 48px
+   dial stays everywhere the rack fits at 48. Text sizes and colors do not change. */
+/* Words a heading carries only while a short window has hidden them elsewhere. */
+.inspector-short-only {
+  display: none;
+}
+
+@media (pointer: fine) and (min-width: 900px) and (max-height: 819.98px) {
+  .inspector-short-only {
+    display: inline;
+  }
+
+  /* Groups keep more air between them than inside them: 6px apart, the heading
+     flush on its knobs, told apart by weight and color rather than space. */
+  .inspector-body {
+    gap: var(--group-gap);
+  }
+
+  .inspector-legend {
+    margin-bottom: 0;
+    line-height: 1;
+  }
+
+  /* Echo's three rows of 24px divisions stand as tall as a knob once their word
+     "Time" goes, as "Fill at" does in a narrow scenes toolbar. The divisions keep it
+     as their group's name, and its "off" shows on the Echo heading instead. */
+  .inspector-echo > .segmented-block > .control-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .inspector .knob {
+    gap: 1px;
+  }
+
+  .inspector .knob-value {
+    min-height: 1.5rem;
+    padding-block: 0;
+  }
+}
+
+@media (pointer: fine) and (min-width: 900px) and (max-height: 679.98px) {
+  .inspector {
+    --knob-size: 2.5rem;
   }
 }
 
@@ -3475,6 +5047,39 @@ html[data-control-drag="yes"] * {
   outline-offset: 2px;
 }
 
+/* Touch (Night 9B): the value and its Reset take a 44px finger without growing. The
+   value is a transparent pill, so it simply widens to 44px; each gets a 44px-tall hit
+   area from an invisible ::before, and Reset's reaches 12.8px around its 20px ring
+   (45.6px), so the pair sits as far apart and the two areas meet without overlapping.
+   Both reach about 9px above the readout, over the dial's empty bottom corners (the
+   dial keeps a 49px-tall hit), and as far below it, into the gap before the next row. */
+@media (pointer: coarse) {
+  .knob-readout {
+    gap: 0.8rem;
+  }
+
+  .knob-value,
+  .knob-reset {
+    position: relative;
+  }
+
+  .knob-value {
+    min-width: var(--control-md);
+  }
+
+  .knob-value::before {
+    content: "";
+    position: absolute;
+    inset: calc((var(--control-md) - 100%) / -2) 0;
+  }
+
+  .knob-reset::before {
+    content: "";
+    position: absolute;
+    inset: -0.8rem;
+  }
+}
+
 .knob-dial {
   position: relative;
   width: var(--knob);
@@ -3691,6 +5296,253 @@ html[data-control-drag="yes"] * {
   color: var(--color-fg);
 }
 
+/* Fill style (Night 9): a compact native menu in the scenes header, beside the status
+   line and the Shift 1-4 hint, with the drawn chevron the Next song menu uses. 24px
+   for a mouse (the compact floor), so the header keeps its height; 44px on touch. */
+.scene-fill-style {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.scene-fill-style > .control-label {
+  white-space: nowrap;
+}
+
+.fill-style-select {
+  min-height: 1.5rem;
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0.1rem 1.6rem 0.1rem 0.7rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background-color: var(--color-surface);
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%238e939c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  background-size: 0.6rem;
+  color: var(--color-fg);
+  font: inherit;
+  font-size: var(--text-label);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .fill-style-select {
+    min-height: var(--control-md);
+  }
+}
+
+/* Fill style and Fill length as one pill (Night 11): "Fill [Classic ▾ | Bar | Beat]".
+   The menu keeps its left cap, the two radios share its outline and take the right
+   cap, so the pair reads as one setting and costs one header row, not two. 24px with
+   a mouse like the menu; 44 x 44 on touch. */
+.scene-fill-set {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.scene-fill-set .fill-style-select {
+  border-radius: 999px 0 0 999px;
+}
+
+.scene-fill-length {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.scene-fill-length .segment {
+  position: relative;
+  min-height: 1.5rem;
+  margin-inline-start: -1px;
+  padding: 0.1rem 0.6rem;
+  border-radius: 0;
+  font-size: var(--text-label);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.scene-fill-length .segment:last-of-type {
+  padding-inline-end: 0.75rem;
+  border-radius: 0 999px 999px 0;
+}
+
+/* The checked one, and a hovered or focused one, draw their whole edge. */
+.scene-fill-length .segment:hover,
+.scene-fill-length .segment:focus-visible,
+.scene-fill-length .segment[aria-checked="true"] {
+  z-index: 1;
+}
+
+.scene-fill-length .segment[aria-disabled="true"] {
+  border-style: dashed;
+  color: var(--color-muted);
+}
+
+@media (pointer: coarse) {
+  .scene-fill-length .segment {
+    min-width: var(--control-md);
+    min-height: var(--control-md);
+  }
+}
+
+/* Given a full row on a narrow phone (below), the menu is what gives way, never the
+   radios: it shrinks inside the pill rather than pushing it past the edge. */
+.scene-fill-set {
+  min-width: 0;
+}
+
+.scene-fill-set .scene-fill-style {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.scene-fill-set .fill-style-select {
+  min-width: 0;
+}
+
+/* 320px: the word "Fill" goes so the menu keeps its longest choice whole; its name
+   stays "Fill style". */
+@container scenes (max-width: 18.5rem) {
+  .scene-fill-style > .control-label > [aria-hidden="true"] {
+    display: none;
+  }
+}
+
+/* Room for the status line: below a 40rem panel (a mouse at 900-1279px) the header
+   extras take their own row under the title, so the status keeps ~170px rather than a
+   sliver; from 40rem (1280 up) title and extras share one row. */
+@container scenes (max-width: 39.99rem) {
+  .scenes-panel .panel-actions {
+    flex-basis: 100%;
+  }
+}
+
+/* Compare A/B's fold (Night 9B): a header pill like Fill style beside it, so the
+   toolbar is two rows until Compare is wanted. The chevron turns as Output's does.
+   While a capture holds the row open the pill reads as on but inert (aria-disabled),
+   and a press says why in the status line. */
+.compare-toggle {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.5rem;
+  padding: 0.1rem 0.7rem 0.1rem 0.5rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font: inherit;
+  font-size: var(--text-label);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.compare-toggle:hover:not([aria-disabled="true"]) {
+  border-color: color-mix(in srgb, var(--color-acid) 40%, var(--color-line));
+}
+
+.compare-toggle[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--color-acid) 55%, var(--color-line));
+}
+
+.compare-toggle[aria-disabled="true"] {
+  cursor: default;
+}
+
+.compare-toggle-chevron {
+  flex: none;
+  color: var(--color-muted);
+  transition: transform 120ms ease-out;
+}
+
+.compare-toggle[aria-expanded="true"] .compare-toggle-chevron {
+  transform: rotate(90deg);
+}
+
+/* "A/B" until the panel has room for the full words (1440px and up with a mouse). */
+.compare-toggle-full {
+  display: none;
+}
+
+@container scenes (min-width: 47rem) {
+  .compare-toggle-full {
+    display: inline;
+  }
+
+  .compare-toggle-short {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .compare-toggle {
+    min-height: var(--control-md);
+    min-width: var(--control-md);
+    justify-content: center;
+  }
+}
+
+/* A narrow touch panel, and any phone-width one: Fill style and the A/B toggle share
+   one row under the title (A/B at its end), and the status takes its own full line
+   below them, next to the pads it reports on, rather than a sliver beside them. A
+   mouse at 900-1180px (a 34rem panel) keeps the one header row. */
+@media (pointer: coarse) {
+  @container scenes (max-width: 34rem) {
+    .scenes-panel .panel-actions {
+      flex-wrap: wrap;
+      row-gap: var(--group-gap);
+    }
+
+    .scenes-panel .scene-status {
+      flex: 1 1 0;
+      order: 1;
+    }
+
+    /* Night 11: the Fill pill has the row under the title; the status and A/B share
+       the next, A/B at its end. */
+    .scene-fill-set {
+      flex: 1 0 100%;
+    }
+
+    .compare-toggle {
+      order: 2;
+      margin-inline-start: auto;
+    }
+  }
+}
+
+@container scenes (max-width: 26rem) {
+  .scenes-panel .panel-actions {
+    flex-wrap: wrap;
+    row-gap: var(--group-gap);
+  }
+
+  .scenes-panel .scene-status {
+    flex: 1 1 0;
+    order: 1;
+  }
+
+  .scene-fill-set {
+    flex: 1 0 100%;
+  }
+
+  .compare-toggle {
+    order: 2;
+    margin-inline-start: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .compare-toggle-chevron {
+    transition: none;
+  }
+}
+
 .scene-keys {
   flex-shrink: 0;
   display: inline-flex;
@@ -3820,8 +5672,8 @@ html[data-control-drag="yes"] * {
 .scene-slot[data-state="active"] .scene-pad,
 .scene-slot[data-state="modified"] .scene-pad {
   border-color: var(--color-acid);
-  box-shadow: 0 0 0 1px var(--color-acid) inset, var(--raised-shadow);
-  background: color-mix(in srgb, var(--color-acid) 7%, var(--color-surface));
+  box-shadow: var(--state-active-ring), var(--raised-shadow);
+  background: var(--state-active-tint);
 }
 
 .scene-slot[data-state="active"] .scene-mix-level,
@@ -3853,7 +5705,7 @@ html[data-control-drag="yes"] * {
 
 @keyframes scene-queued {
   50% {
-    border-color: color-mix(in srgb, var(--color-acid) 35%, var(--color-line));
+    border-color: var(--state-queued-dim);
   }
 }
 
@@ -3862,9 +5714,10 @@ html[data-control-drag="yes"] * {
    forced colors lose nothing. */
 .scene-slot[data-state="building"] .scene-pad {
   border-color: var(--color-acid);
+  box-shadow: var(--state-active-ring), var(--raised-shadow);
   background:
     linear-gradient(var(--color-acid), var(--color-acid)) left bottom / calc(var(--build-progress, 0) * 100%) 3px no-repeat,
-    color-mix(in srgb, var(--color-acid) 4%, var(--color-surface));
+    var(--state-active-tint);
   transition: background-size 240ms ease-out;
 }
 
@@ -4155,17 +6008,24 @@ html[data-control-drag="yes"] * {
   white-space: nowrap;
 }
 
+/* Queued (sending or waiting for its bar): the queued scene's dashed, pulsing border. */
 .fill-button.is-on,
 .fill-into-button.is-on {
   border-style: dashed;
   border-color: var(--color-acid);
+  animation: scene-queued 1.1s ease-in-out infinite;
 }
 
+/* Playing: active, as a running Rise or the active scene is. Filled acid is kept for
+   what a hand is holding. */
 .fill-button[data-state="playing"],
 .fill-into-button[data-state="playing"] {
   border-style: solid;
-  background: var(--color-acid);
-  color: var(--color-acid-ink);
+  border-color: var(--color-acid);
+  background: var(--state-active-tint);
+  box-shadow: var(--state-active-ring), var(--raised-shadow);
+  color: var(--color-acid);
+  animation: none;
 }
 
 /* Unavailable is aria-disabled (still focusable, reason read as its description). */
@@ -4712,6 +6572,14 @@ html[data-control-drag="yes"] * {
   }
 }
 
+/* The Shift 1-4 tag gives its room to the Fill length pill below a 47rem panel (1280
+   and down): the shortcut stays in each pad's tooltip and its aria-keyshortcuts. */
+@container scenes (max-width: 46.99rem) {
+  .scene-keys {
+    display: none;
+  }
+}
+
 /* A phone has no Shift key to press. */
 @media (pointer: coarse) and (max-width: 899.98px) {
   .scene-keys {
@@ -4721,7 +6589,9 @@ html[data-control-drag="yes"] * {
 
 @media (prefers-reduced-motion: reduce) {
   .scene-slot[data-state="queued"] .scene-pad,
-  .scene-slot[data-state="sending"] .scene-pad {
+  .scene-slot[data-state="sending"] .scene-pad,
+  .fill-button.is-on,
+  .fill-into-button.is-on {
     animation: none;
   }
 }
@@ -4923,4 +6793,117 @@ html[data-control-drag="yes"] * {
   .seg-short {
     display: inline;
   }
+}
+
+/* ---- Export (Night 14): Current mix | Arrangement, inside the Projects dialog ----------
+   No new panel: the Arrangement source adds three compact rows to the Export group. */
+.export-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.project-dialog .export-source.segmented,
+.project-dialog .export-rate.segmented {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.project-dialog .export-source .segment,
+.project-dialog .export-rate .segment {
+  min-height: var(--control-sm);
+  padding: 0.25rem 0.75rem;
+}
+
+.export-arrangement {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: 0.6rem;
+  background: var(--color-bg);
+}
+
+.export-meta {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-value);
+  font-variant-numeric: tabular-nums;
+}
+
+.export-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.project-dialog label.export-tail {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  min-height: var(--control-sm);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.project-dialog .export-tail input {
+  width: 1rem;
+  height: 1rem;
+  min-height: 0;
+  padding: 0;
+  accent-color: var(--color-acid);
+}
+
+.export-readout {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-line);
+}
+
+.export-readout dt {
+  color: var(--color-muted);
+  font-size: var(--text-label);
+  font-weight: 600;
+}
+
+.export-readout dd {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.export-readout div:first-child dd {
+  color: var(--color-acid);
+}
+
+.export-refusal {
+  margin: 0;
+  color: var(--color-warn);
+  font-size: 0.75rem;
+}
+
+.export-progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-line);
+}
+
+.export-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--color-acid);
+  transition: width 120ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .export-progress > span { transition: none; }
 }

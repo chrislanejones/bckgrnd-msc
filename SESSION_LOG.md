@@ -333,3 +333,456 @@ priority order. Branches merged in: `night8/adrs` (Dara), `night8/fill-ui`,
 
 Listening: Fill → Drop and Rise + Fill at 70/105/140 bpm, crash level alone and merged,
 slow Rise stepping. ADRs 020–023 to accept. MCP resync + npm publish to ship with v4.
+
+# Night 9 session log (11-24-2026)
+
+Baseline `main` 5e2e809 (Night 8 merged). Integration branch `night9/run` merges three
+task branches; the MCP work is on `night9/mcp-v4` in bckgrnd-msc-mcp.
+
+## What changed
+
+| Task | Commits | Result |
+|---|---|---|
+| 9A host requests | `49f896b` | One record per request id (`RequestBook`). A scene canceled over a running Rise no longer blanks Drop. Following a Rise writes exact values, not float32 copies (a saved project could not reopen) |
+| 9A audio thread | `473d13c` | Tone notes no longer allocate in `process()`; ported from bf21398 on `claude/tender-sagan-stmwjt` |
+| 9B fill styles | `ea7cd66`, `3608cbd`, `9498552` | Classic (default, byte-for-byte the old fill), Simple, Busy, Syncopated. PHP generates them; shipped as `fillStyles` beside the track; app preference `bckgrnd-msc:fill-style`; used by Fill, Fill → Drop and Rise + Fill |
+| 9C inspector | `c5d9385` | Short-window rack: 1366×640 fits; Output open fits at 1280×800 and 1024×768 |
+| 9C toolbar / Compare | none | Investigated only; recommendation below |
+| Docs | `9567b63` | ADR-024 (draft) and amendments to ADR-015, 016, 019; NIGHT8_PROTOCOL fill index |
+
+## Decisions made in the build
+
+| Call | Why |
+|---|---|
+| Styles beside the track, not in `track.fills` | A saved project names its track by a hash of the track JSON; changing `fills` would flag every saved project and the MCP would refuse them (ADR-024) |
+| Fill Style menu in the Scenes header | The Fill row was full at 900–1280 px; there it kept the toolbar at 108 px |
+| Compare A/B not moved | No spot holds it without adding a row when Rise or Phrase end is on. Recommend folding it behind a header toggle (toolbar 70 px by default) |
+| Ported the WIP branch's fixes, didn't merge it | Its own message says "a record to port from, not something to merge" |
+
+## Gates (`night9/run`, integrated)
+
+| Gate | Result |
+|---|---|
+| cargo fmt / clippy `--all-targets -D warnings` | clean |
+| cargo test | 330 pass, 1 ignored |
+| no-alloc test | 7/7 (4 fail on main's engine) |
+| wasm | 246,024 → 245,282 B (−742) |
+| bench | flat, +0.2 to +0.7% (noise) |
+| Renders | 20 tracks × 44.1/48 kHz × plain and under Rises: 80/80 bit-identical |
+| phpunit | 286 tests, 19,050 assertions |
+| verify:web | 8/8 |
+| verify:desktop | 10/10, 1,082 checks |
+| MCP (branch) | v4 read, v3 migrate, v5 refused; vitest 74/74; parity 48/48 byte-identical |
+
+## Waiting on Chris
+
+Listening: the four fill styles on each track kind (none listened to). ADR-024 and the
+three amendments to accept. The Compare A/B fold. MCP release (version, changelog,
+npm publish) together with the next desktop build.
+
+# Night 9B session log (11-24-2026)
+
+Continued on `night9/run` from 5fed84b (PR #12). Chris approved the Compare A/B fold.
+
+| Task | Commits | Result |
+|---|---|---|
+| Random and Rotate | `224a7fb`, `c89f1fc` | Resolved when a fill is queued; Rotate cycles Classic → Simple → Busy → Syncopated; Random is seeded, never repeats, only the track's styles; a pick moves on only when a fill starts playing; menu and Fill button name the next pick |
+| Review: effective style | `224a7fb` | A track without `fillStyles` now says Classic, not the chosen style (CodeRabbit) |
+| Review: Panic under a Rise | `ba64537`, `fb672bf` | Panic or auto-mix with a scene queued over a running Rise no longer leaves the knobs half-risen (CodeRabbit); ADR-016/019 amendment wording fixed |
+| Compare A/B fold | `3a04c94`, `b2c5440` | Header toggle, remembered (`bckgrnd-msc:compare-open`, closed by default). Toolbar 70 px folded, 108 while comparing, 900–1440 |
+| Touch | `3a04c94` | 44 px taps for knob value, Reset, Echo time and inspector buttons; a press on an unavailable Fill shows the reason |
+
+No engine, contract or PHP changes since 5fed84b, so the audio parity above still holds.
+Gates for the final commit follow in the PR.
+
+# Night 10 / 10B session log (11-25-2026)
+
+Branch `night10/run`, worktree `~/ai-repo/bckgrnd-night10`, from `night9/run` at
+`9611412` (PR #12, not merged yet). Spec: the Night 10B brief (Beat Repeat first,
+recording second, one-beat fills moved to Night 11). Written up in
+[docs/NIGHT10_SPEC.md](docs/NIGHT10_SPEC.md).
+
+## Who owned what
+
+| Area | Owner | Branch |
+|---|---|---|
+| PR #12 review fixes, `.env` packaging | main session | `night9/run` |
+| Beat Repeat engine, worklet, host wiring, NIGHT10_PROTOCOL | Silas | `night10/beat-repeat` |
+| Performance event contract v1, recording session | recording agent | `night10/recording` |
+| Performance surface, state language, Repeat slot, Record indicator | Lacey | `night10/perf-ui` |
+| ADR-025 (Beat Repeat), ADR-026 (performance take) | Dara | files on `night10/run` |
+| One-beat fills | fills agent | `night10/beat-fills` (parked) |
+
+## Work
+
+| Task | Commits | Result |
+|---|---|---|
+| PR #12: double Panic under a Rise | `c57013d` | A second cancel with no Rise no longer drops one still closing (CodeRabbit) |
+| PR #12: stale reason notice | `c57013d` | A press's reason notice clears when the status line moves on (CodeRabbit) |
+| PR #12: fixed delays in fill checks | `9611412` | Checks wait for the expected status line (CodeRabbit) |
+| `.env` in a packaged build | `fecea69` | NativePHP copies `.env` by design; the deny-list now strips secret-shaped keys, pinned by `NativeEnvCleanupTest`. No secrets read |
+| **Beat Repeat** | `f8129d1`, `729ede4` | Gesture kind 3, 1/4 · 1/8 · 1/16 (default 1/8), next grid line, 2.5 ms seams, 8 ms release. Wasm **+5,029 B (+2.1%)** |
+| **Performance events v1** | `7948116`, `cd1014f`, `76cafcc`, `65808fa`, `fa219a5` | Applied scene, fill and Rise events at song steps; Start, Stop, Clear in memory; developer log |
+| Performance surface | `a8d0119`, `2f9e05f` | One surface for Scenes and Deck, Hold FX row, rest/queued/active/held states. Toolbar still 70 px |
+| Record indicator | `81347f3` | Hollow, pulsing or solid dot in the save cell; Clear when stopped; 44 px on touch |
+| Repeat check flake | `c007db9` | The lost-capture check released a capture still pending (Chrome fires no event then). Fixed in the test; **23 of 24** standalone runs pass |
+| ADRs | `0e6e860`, `39ac28d` | ADR-025 and ADR-026, both **draft** |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Beat Repeat loops the pre-master feed (after the stem sum, before the master chain) | One slice of the whole mix, and the master chain still shapes it. ADR-025 |
+| The Repeat division is a viewer preference, not mix state | It's a performance setting, like the Fill style. Not in scenes, projects or renders |
+| A brake, backspin or scratch ends a repeat (event 21, `b = 1`) | The platter takes the deck; a held loop over it would fight the gesture |
+| A take records only applied events | Queued, canceled and replaced requests were never heard. ADR-026 |
+| A take ends on Stop, Panic, a track change or auto-mix | One take is one uninterrupted run of one track. Cue and seek keep it |
+| `cancelled` stays in the v1 contract | It matches `scenes.ts`'s status words; renaming only the contract would split them. Parked |
+
+## Order deviations
+
+| Spec said | Did | Why |
+|---|---|---|
+| Night 10 plan: one-beat fills (10C) | Moved to Night 11 | The Night 10B brief replaced the plan |
+| Agents in parallel | Lacey round 3 and ADR-026 waited about 3.5 hours | Rate limit (resets 5:10 am); resumed at 8:38 am |
+
+## Skipped or not claimed
+
+| Item | Why |
+|---|---|
+| Listening to Beat Repeat | Chris's ears; not claimed |
+| npm publish, Netlify deploy, Linux rc.4 | Chris's steps |
+| Browser/installed-native render parity leg | Needs `NATIVE_CDP`; Node parity only |
+| Replay, timeline, export of a take | Nights 12–14 by plan |
+
+## Final gates (`3fda197`, under heavy)
+
+| Gate | Result |
+|---|---|
+| cargo fmt --check | Pass |
+| clippy --all-targets -D warnings | Pass |
+| cargo test --release (no_alloc included) | **344 pass**, 0 fail, 1 ignored (as before) |
+| Beat Repeat bypass | **80 of 80 renders bit-identical** (Silas, `f8129d1`) |
+| build:netlify (engine, worklet, app, static) | Pass |
+| typecheck | Pass |
+| lint | 0 errors; 5 warnings, all on main before Night 10 |
+| verify:web | **9 of 9 stages ok** (contract, scenes, recording, editing, typecheck, lint, dist audit, static library/audio, static projects) |
+| verify:desktop | **11 of 11 stages ok**; 1,224 ok checks; PHPUnit 308 tests, 19,072 assertions |
+| verify-ui-repeat standalone | 23 of 24 after `c007db9` |
+| Installed native app | Skipped (needs `VERIFY_NATIVE=1` and the installed app) |
+
+The first gate run stopped during verify:desktop at a 10-minute limit set by mistake;
+verify:desktop was rerun alone and passed.
+
+# Night 11 and 11B session log (11-26-2026 and 11-27-2026)
+
+Branch `night11/run`, worktree `~/ai-repo/bckgrnd-night11`, from `night10/run` at `a362eea`
+(PR #13, not merged yet). Night 11 was the Thanksgiving morning brief; Night 11B, the Black
+Friday brief, finished it and added take files and a timeline preview. Both land on this one
+branch to keep the PR backlog down. Written up in [docs/NIGHT11_SPEC.md](docs/NIGHT11_SPEC.md).
+
+## Who owned what
+
+| Area | Owner | Branch |
+|---|---|---|
+| Integration order, PR #12 threads, merges, gates, MCP resync | main session | `night11/run` |
+| Repeat events 61/62, the onset serial, bypass hashes | Silas | `night11/engine-rec` |
+| Beat-fills QA, Dara's three fixes, Panic investigations | Tara | `night11/fills-qa`, `night11b/panic` |
+| Take v2, export, `initial`, opening a take | recording agent | `night11/recording`, `night11b/takes` |
+| Events drawer, Fill length pill, Arrangement timeline | Lacey | `night11/drawer`, `night11b/timeline` |
+| ADR-027, ADR-026 v2 amendment | Dara | on `night11/run` |
+
+## Work
+
+| Task | Commits | Result |
+|---|---|---|
+| **One-beat fills** | `5ce2fba`, `2e495cd` | PHP beat recipes beside the track; Bar (default) or Beat; all styles and modes; Fill into Drop and Rise with Fill. QA: phrase lines, loop wrap, cancel, old projects |
+| Fill length wording and guard | `2e495cd` | Beat plays only when beat fills loaded; "last beat of bar N" wording (Dara's review) |
+| **Repeat events and onset serial** | `507d209` | Events 61/62 with token, step, division or reason; a fifth event column with the onset serial. Wasm **+739 B** |
+| **Take v2 and export** | `defaae2`, `6952787`, `75de437` | Onsets, passes, repeats, fill length; `bckgrnd-take-<track>-<date>.json` |
+| Events drawer, Fill length pill | `015673b`, `132b659` | Collapsed by default; toolbar still **70 px** |
+| **State at Record** | `72c29aa` | `initial`: scene, full mix, fill, repeat division, loop. v2 amendment |
+| **Opening a take** | `72c29aa`, `69b6139`, `9fcb7af` | View only; plain-English errors; one shared validator |
+| Tolerant reader | `42a3bad` | A take still opens after a parameter or stem is added or removed |
+| **Arrangement timeline** | `e3ef8c2`, `2ac076e` | Read-only sheet: bars, four lanes, inspector, zoom 8–256 px/bar |
+| Panic diagnostics | `19c7a1a` | The mixing Panic check records the worklet port; no root cause found |
+| Gate fixes | `c655135` | The take input's accessible name; project checks pick the project input |
+| ADRs | `d80d522`, `18d6e46`, `b13b92f` | ADR-027 and the ADR-026 v2 amendment, both **draft** |
+| PR #12 review threads | — | **3 of 3** resolved on GitHub, each with the fixing commit |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Night 11B lands on `night11/run`, not a new stacked branch | Five PRs were open; one more layer, not two |
+| `initial` amends v2 instead of a v3 | No v2 file was ever pushed or released |
+| A reader requires no mix id | Adding a parameter must not lock old takes out (Dara) |
+| Opening a take is view only | Replay is Night 13; loading its mix would overwrite the live state |
+| The timeline opens from the events drawer | No room in the transport at 1180–1280 px or on a phone (Lacey, measured) |
+| The worklet event field stays `s` | The recorder reads `e.s`; renaming one side alone would lose serials silently (Silas) |
+
+## Skipped or not claimed
+
+| Item | Why |
+|---|---|
+| Listening to beat fills, Beat Repeat | Chris's ears; not claimed |
+| Installed native app | Needs `VERIFY_NATIVE=1` and the installed app |
+| npm publish, Netlify deploy | Chris's steps |
+| The Panic failures' cause | Not reproduced in 48 load runs; diagnostics left in |
+| Timebox | Night 11 ran hours over (agents hit a usage limit); 11B ran about 2½ h |
+
+## Final gates (`c655135`, under heavy)
+
+| Gate | Result |
+|---|---|
+| cargo fmt --check, clippy -D warnings | Pass |
+| cargo test --release (no_alloc included) | **370 pass**, 0 fail |
+| Bypass renders | **120/120** identical to main `5e2e809`; **160/160** to `5ce2fba` with Beat Repeat (Silas) |
+| build:netlify, typecheck, lint | Pass; lint 0 errors, the same 5 warnings |
+| verify:web | **9 of 9** stages ok |
+| verify:desktop | **11 of 11** stages ok; **1,516** ok checks |
+| PHPUnit | **OK, 318 tests**, 31,596 assertions |
+| Wasm | **251,517 B** |
+| MCP resync | See the MCP PR (parity against `c655135`) |
+
+The first full run on `d253f35` failed two checks, both from the new hidden take input; fixed
+in `c655135` and the browser stages rerun. The base run on `13752e0` failed the mixing Panic
+check once; the final runs passed it.
+
+# Night 12 session log (11-28-2026)
+
+Branch `night12/run`, worktree `~/ai-repo/bckgrnd-night12`, from `night11/run` at `aad127b`
+(PR #14, not merged yet). Spec: the Night 12 brief (the arrangement editor). Written up in
+[docs/NIGHT12_SPEC.md](docs/NIGHT12_SPEC.md). Paused 1:05–2:03 AM for a usage limit.
+
+## Who owned what
+
+| Area | Owner | Branch |
+|---|---|---|
+| PR review state, merges, gates, docs | main session | `night12/run` |
+| Arrangement model, contract, history, files | recording agent | `night12/model` |
+| Arrangement editor UI | Lacey | `night12/editor-ui` |
+| Stale telemetry after Panic | Tara | `night12/panic` |
+| ADR-024 to 027 review, ADR-028 | Dara | on `night12/run` |
+
+## Work
+
+| Task | Commits | Result |
+|---|---|---|
+| PR review state | — | #12, #13, #14 and MCP #5: **0** unresolved threads. CodeRabbit skips #13/#14 (not into `main`) |
+| ADR review | `0d11cf0` | 024–027 checked against `aad127b`; stale details fixed; recommendations for Chris |
+| **Arrangement model** | `3a5b631`, `b231cae`, `10a85d3` | `bckgrnd-msc/arrangement` v1; linked pairs folded; snapping; conflict refusal; 200-step undo; save and open. 68 checks, 22 of 22 mutants caught |
+| **Editor UI** | `58b725d`, `e6a1022`, `c2896e2` | Toolbar, drag and keys, editable inspector, conflicts, resizable drawer. 94 editor checks |
+| ADR-028 | `705186e` | The working arrangement contract, **draft** |
+| **Stale telemetry fix** | `b2181df` | Forced in a test (fails on the old code); transport serial echoed in telemetry |
+| Docs | `59f71a6` | Stale timeline and fill-style lines |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| An arrangement is its own document | The take stays what was performed (ADR-028) |
+| Linked pairs fold into one event | Orphans can't exist, rather than being checked for |
+| Conflicting edits are refused | A working arrangement is always valid; a reason is always shown |
+| Canceled Rises are dropped from a take's arrangement | The take has no step for where it was cut |
+| A take's arrangement gets 16 bars or 4 past the take | A one-scene take made a one-bar arrangement with no room to edit |
+| No MCP resync tonight | Only a new contract file changed; the MCP doesn't read it |
+
+## Skipped or not claimed
+
+| Item | Why |
+|---|---|
+| Listening | Chris's ears; not claimed |
+| That the stale frame caused the suite failures | Likely, not proven: no run showed a long enough stall |
+| Installed native app | Needs `VERIFY_NATIVE=1` and the installed app |
+| Split, multi-select, length control | Stretch; parked |
+| npm publish, deploy | Chris's steps |
+
+## Final gates
+
+| Gate | Result |
+|---|---|
+| cargo fmt, clippy -D warnings | Pass (`10a85d3`) |
+| cargo test --release (no_alloc included) | **370 pass**, 0 fail (`10a85d3`; no Rust changed after) |
+| PHPUnit | **OK, 318 tests** (`10a85d3`) |
+| typecheck, lint | Pass (`3d3cf21`) |
+| build:netlify, verify:web | Pass (`3d3cf21`) |
+| verify:desktop | **11 of 11** stages, **1,658** ok checks (`3d3cf21`) |
+| Wasm | 251,517 B, unchanged |
+| Render parity | No engine change; bypass unchanged from Night 11 |
+
+# Night 12 parking lot pass (11-28-2026, morning)
+
+Branch `night12/parking` from `night12/run` (`4cec3e2`, PR #15). Chris: "go ahead and push
+and do parking lot". `night12/run` was already pushed to both remotes; this pass works the
+Night 12 and 11B parking lot items that need no decision from Chris.
+
+## Work
+
+| Item | Commit | Result |
+|---|---|---|
+| **Arrangement length** | `5e962e9`, `4b95e29` | `setLength`, refused under `minLength()`; Length field (- and + by 4 bars, or typed) with nothing selected |
+| **Multi-select** | `5e962e9`, `4b95e29` | Selection is a list; Shift or Ctrl/⌘ click; a conflict selects all its events; Delete and arrows act on all |
+| **Take inspector shows `initial`** | `4b95e29` | "At Record": tempo, swing, scene, fill, repeat, loop |
+| **Stalled audio thread** | `29bd71f` | "Audio has stalled" alert after 1.5 s with no telemetry while playing; clears itself |
+| Check fixes | `a048d75` | Three timing and order mistakes in the new UI checks, not app bugs |
+| Model checks | `5e962e9` | **90** checks (was 68), **29** mutants (was 22), all caught |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Group nudge uses the coarsest grid among the selection | Every event stays on its own grid; no event drifts off it |
+| A stall is said, not acted on | A stall can clear itself; stopping the transport would be a guess |
+| Drag still moves one event | A group drag needs a ghost per event; parked |
+| No chris-voice pass on ARRANGEMENT.md | A developer contract, like PERFORMANCE_EVENTS.md |
+| No ADR | No file format, dependency or boundary changed; `lengthBars` was already in v1 |
+| No MCP resync | No engine or shared contract file changed |
+
+## Skipped or not claimed
+
+| Item | Why |
+|---|---|
+| MCP resync for `arrangement.json` | Waits on PR #15 merging |
+| `58b725d wip(ui):` | Rewriting history under a merge; left |
+| Listening, installed native app | Chris's steps |
+
+## Final gates
+
+| Gate | Result |
+|---|---|
+| cargo fmt, clippy -D warnings | Pass (`29bd71f`) |
+| cargo test --release | **370 pass**, 0 fail (`29bd71f`; no Rust changed) |
+| PHPUnit | **OK** (`29bd71f`) |
+| typecheck, lint | Pass; lint has the same 5 warnings as `night12/run` |
+| build:netlify, verify:web | Pass (`a048d75`) |
+| verify:desktop | **12 of 12** stages, **1,709** ok checks (`a048d75`, was 1,658) |
+| Wasm | 251,517 B, unchanged |
+
+# Night 13 session log (11-29-2026)
+
+Branch `ccr-19b2d875-gdlrlf`, a cloud session, from `night12/parking` at `6c5577f` (PR #16,
+not merged; it stacks on #15 at `4cec3e2`). Spec: the Night 13 brief (arrangement
+playback). Written up in [docs/NIGHT13_SPEC.md](docs/NIGHT13_SPEC.md). One session, no
+agents. Timebox about two hours.
+
+## Work
+
+| Task | Where | Result |
+|---|---|---|
+| **Compiler** | `frontend/lib/arrangement-player.ts` | Arrangement + project → a flat cue program. Refuses conflicts, another track, a missing scene, beat fills a track lacks. A missing `initial` id starts from its default and says so (the Night 11B parking-lot rule) |
+| **Player** | `engine-core/src/arrangement.rs` | Cues run inside `process()` through the live scene, fill, build and Beat Repeat paths, one position per onset, never wrapping with the song. Loop wrap puts the song back on step 0 and the initial state back. Lanes swap with an undo journal |
+| Ending | same | Completion, Stop, `arrangement_stop`, Restart, Play, Panic and a track load each end it with their own reason and put back the mix, tempo, swing, loop, division and latch from before Play |
+| Live commands refused | `lib.rs`, `fills.rs`, `build.rs` | Reason 12 for scenes, fills, builds and patterns; gestures, cue, loop, brake, backspin, scratch and nudge do nothing |
+| Host | `engine.ts`, `engine-processor.ts` | One `arrangement` message; telemetry `[16]` position, `[17]` pass; ids from `0x40000000` go to `onArrangementEvents` only, never the request books or a take |
+| **UI** | `ArrangementDrawer.tsx`, `instrument.ts`, `app.tsx` | Play/Stop, Restart, Loop and the position in the drawer's toolbar; a playhead; the sounding event outlined; edit tools step aside; the performance area and inspector inert; a take recording ends at Play |
+| ADR-030 | `docs/adr/` | **Draft.** 029 left for the take v2 split |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| The engine runs the program, the host only compiles it | The engine's clock is the only one that doesn't drift, and the Night 14 render needs the same player |
+| Cues go through the live paths, placed due on their own onset | One implementation of what a fill, a Fill into, a Rise and a repeat sound like |
+| A Rise + Fill's fill is placed on its last bar, not queued at the Rise's start | Live, the Rise's fill holds the one fill slot from the start; an arrangement may have a plain fill earlier in the Rise |
+| Bar 1 plays from song step 0 | The arrangement records no song step for bar 1; adding one is a format change (parked) |
+| Initial lanes are the project's at Play | Take v2's `initial` has no lanes |
+| A Rise + Fill plays Classic, a bar | The `rise` event has no fill style or length (ADR-028); the Fill menu is a live preference |
+| Playback leaves no trace | The UI never followed it (inert), so the engine puts back what the UI still shows |
+| Completion live = Stop (tails cleared); render = `end_score` | Matches the app's Stop; the header's end mode keeps the render's tails |
+| No seek, pause or resume | Stretch; a partial state (half a Rise, a held repeat) would be guessed |
+| No MCP resync | No contract the MCP reads changed; renders without an arrangement are byte-identical; this session can't push to the MCP repo |
+
+## Panic
+
+The two intermittent Panic checks ("repeat: Panic stops the transport", "mixing: Panic
+abandons the mix") both passed in the one full `verify-ui` run. One run proves nothing about
+an intermittent failure; they stay open in the parking lot with their diagnostics. Arrangement Panic was traced by reading and tested: the worklet handles `play`
+then `panic` in order, the engine ends the arrangement inside `panic()` after the cancels
+and before the latch goes, and the host drops telemetry older than either command (both
+carry the transport serial). No retry was added anywhere.
+
+## Skipped or not claimed
+
+| Item | Why |
+|---|---|
+| Listening | Nobody listened. Event timing is tested; the sound is not |
+| Installed native app, `verify:desktop` in full | No installed app in a cloud container; the browser stages ran against `php artisan serve` |
+| Browser and native render-parity legs | `tools/verify-render-parity.mjs` needs `NATIVE_CDP`. The engine-level parity ran instead (below) |
+| Bit-exact audio across restarts | The engine's noise is one stream per thread (Night 11 parking lot). Events repeat exactly |
+| npm publish, deploy | Not asked; not done |
+
+## Final gates (`7a98c6a`)
+
+| Gate | Result |
+|---|---|
+| cargo fmt --check, clippy --all-targets -D warnings | Pass |
+| cargo test --release (no_alloc included) | **382 pass**, 0 fail, 1 ignored (329 lib, was 319; no_alloc 10, was 9) |
+| Engine render parity, no arrangement loaded | **40 of 40** render hashes identical to `6c5577f` (`examples/render_hashes.rs`: 20 tracks, plain and with a live scene, fill and Rise) |
+| check-arrangement-player | **29** pass (compiler, then compiled programs on the built wasm) |
+| check-arrangement --mutants, contract, scenes, recording, editing | Pass |
+| typecheck, lint | Pass; lint the same 5 warnings |
+| verify-ui (full, `php artisan serve`) | **1,111 ok, 1 fail**: "playback: Stop ends it" read `data-playing` before the telemetry frame after the stop event. Fixed in the check (`7a98c6a`, waits up to 5 s, prints what it read); the playback checks then passed 3 runs of 3 |
+| Both old Panic checks | Passed in that run |
+| PHPUnit | 318 tests, **3 fail**, the same 3 on the untouched `6c5577f` in this container (root, PHP 8.3) |
+| Wasm | **263,869 B** (+12,352, +4.9%) |
+| verify:web, verify:desktop as suites, build:netlify | Not run as suites: the stages above ran one by one; no static build or Netlify build was made |
+| Installed native app, browser/native render parity | Not run (no installed app) |
+
+## Stacked PRs
+
+Integration order is unchanged and bottom-up: #12 (`night9/run`) → #13 → #14 → #15 →
+#16 → this branch. MCP #5 (synced to `aad127b`, Night 11) follows #14; resync the MCP once
+#15 and #16 are in. No PR opened for this branch.
+
+# Night 14B session log
+
+Branch `claude/cool-pascal-bl8imi`, started 12-01-2026 from PR #17
+(`ccr-19b2d875-gdlrlf`, `81ea715`). Spec: `docs/NIGHT14_SPEC.md`. ADR-031 (draft).
+MCP: PR #5's branch `night11/mcp-integration`, `be29a85` → `587f8d8` (synced from `860011d`).
+
+## Work
+
+| Part | Files |
+|---|---|
+| Integration review | #12–#16 are ancestors of #17; #18 is a second Night 13 player, not in #17 |
+| Engine | `arrangement_end_offset`, `reset_noise` (`arrangement.rs`, `dsp.rs`, `lib.rs`); `render_tests.rs` (6); no_alloc +1 |
+| Offline render | `frontend/lib/arrangement-renderer.ts`; `export-worker.ts`, `export.ts` stream chunks; `ArrangementWire` moved beside its compiler |
+| Export UI | `frontend/ui/ExportSource.tsx` in `ProjectMenu.tsx`; `projects.ts` `exportArrangement`; `instrument.ts` exposes `fillLibrary`; styles |
+| Shared runtime | `renderArrangement`, `estimateArrangement`, `compileForRender`, `renderContext`, `validateArrangement`, `openArrangementText` for the MCP |
+| Checks | `tools/check-arrangement-render.mjs` (39, in the suite), `tools/verify-ui-export.mjs` (19, in verify-ui) |
+| Docs | NIGHT14_SPEC, ADR-031, INDEX, this log, PARKING_LOT |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Build on #17, leave #18 out | #17 has #12–#16 and the playback the brief names; two players can't both ship |
+| The engine reports the end sample | A TypeScript end-frame prediction would be a second clock, and wrong by the step clock's rounding |
+| Tail = exactly 2 s, then a 20 ms fade | A stated, exact duration; the fade so no file ends on a click |
+| `reset_noise` at render start, not a seeded per-engine noise | Repeatable to the byte without changing every existing render's bytes |
+| Stream chunks out of the worker; cap 30 minutes | Constant worker memory; the main thread's Blob and the desktop's PHP hand-off still hold the whole file |
+| Current mix stays the default source | The one-click mix export, the desktop menu and their checks don't change |
+| No waveform | Nothing is rendered before Render; drawing one would be invented |
+| MCP flags tied to Night 15 tool names | They stay false until the tools exist: nothing unsupported is advertised |
+
+## Skipped or not claimed
+
+| Item | Why |
+|---|---|
+| Listening | Nobody listened to an export. Timing, length, determinism and tails are measured |
+| Installed native app, `verify:desktop`, browser/native render parity | No installed app or `NATIVE_CDP` in a cloud container |
+| Full `verify-ui` run | Its playback stage and the new export stage ran on their own |
+| npm publish, deploy, Netlify build | Not asked; not done |
+| PRs | None opened. The app branch is #17 plus five commits; MCP PR #5 was fast-forwarded |
+
+## MCP (Phase D)
+
+| Gate | Result |
+|---|---|
+| sync-engine `--expect-commit 860011d` | Pass, after generating the variation catalog (a static-build output) |
+| typecheck, lint | Pass |
+| vitest | 87/87 (+3 arrangement runtime) |
+| verify-parity `--baseline .vendor-previous` | 48/48 byte-identical |
+| test:package | Pass |
+| Capabilities | `arrangement_rendering`, `arrangement_editing` false (no tools); `engine_features.arrangement_version` 1, `arrangement_offline_render` true |

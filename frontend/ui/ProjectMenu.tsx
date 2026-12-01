@@ -3,8 +3,9 @@ import { FolderOpen } from 'lucide-react';
 import type { useProjects } from '../lib/projects';
 import type { ProjectRecord } from '../lib/project-store';
 import { StatusIndicator } from './controls';
+import { ExportGroup } from './ExportSource';
 
-export function ProjectMenu({ projects: p }: { projects: ReturnType<typeof useProjects> }) {
+export function ProjectMenu({ projects: p, trackId = null }: { projects: ReturnType<typeof useProjects>; trackId?: string | null }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
@@ -41,14 +42,7 @@ export function ProjectMenu({ projects: p }: { projects: ReturnType<typeof usePr
             {p.native && <button onClick={() => void p.recoveryFolder()}>Open Recovery Folder</button>}
           </div>
         </div>
-        <div className="project-group" role="group" aria-label="Export">
-          <span className="control-label" aria-hidden="true">Export</span>
-          <div className="project-group-row">
-            <button disabled={!!p.blocked || p.exportProgress !== null} onClick={() => void p.exportWav()}>Export WAV</button>
-            {p.exportProgress !== null && <button onClick={p.cancelExport}>Cancel export ({p.exportProgress}%)</button>}
-            {p.native && <button onClick={() => void p.reveal()}>Reveal Export</button>}
-          </div>
-        </div>
+        <ExportGroup p={p} trackId={trackId} />
       </div>
       <input hidden type="file" ref={file} accept=".json" aria-label="Import project file" onChange={async (e) => {
         const f = e.target.files?.[0]; if (!f) return;
