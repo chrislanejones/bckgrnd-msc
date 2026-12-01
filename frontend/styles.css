@@ -1537,6 +1537,12 @@ body {
   color: var(--color-acid-ink);
 }
 
+/* Selected with it (Shift or Ctrl/⌘ click, a conflict): acid outline, not filled. */
+.arrangement-marker[data-selected] {
+  border-color: var(--color-acid);
+  box-shadow: inset 0 0 0 1px var(--color-acid);
+}
+
 /* Editing: markers drag. The one being dragged dims; its ghost rides the snap grid and,
    refused, glides back home. */
 .arrangement[data-editor] .arrangement-marker {
@@ -1713,6 +1719,54 @@ body {
   font-size: var(--text-label);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.arrangement-inspector-also {
+  font-size: var(--text-label);
+  font-weight: 600;
+  color: var(--color-acid);
+}
+
+/* The length, with nothing selected: − [n] bars + by a phrase (4 bars). */
+.arrangement-length-step {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-fg);
+}
+
+.arrangement-length-step[aria-disabled="true"] {
+  opacity: 0.4;
+}
+
+.arrangement-length-input {
+  width: 3.75rem;
+  min-height: 1.5rem;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+  color: var(--color-fg);
+  font: inherit;
+  font-size: var(--text-label);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (pointer: coarse) {
+  .arrangement-length-step {
+    width: var(--control-md);
+    height: var(--control-md);
+  }
+
+  .arrangement-length-input {
+    min-height: var(--control-md);
+  }
 }
 
 /* ◀ ▶ nudges: on touch, where dragging is hard; the arrows do it with a keyboard. */

@@ -652,8 +652,9 @@ not. Things to settle before or while building it:
 - **Replay needs a rule for a missing `initial.mix` id.** Since 42a3bad a take opens with ids
   missing or unknown. Harmless while opening is view only; Night 13 has to say what a missing
   id starts from, or a replay quietly starts from defaults instead of what was heard. (Night 13)
-- **The timeline inspector doesn't show `initial` yet.** With nothing selected it shows a hint.
-  Small follow-up for Night 12. (Lacey)
+- ~~**The timeline inspector doesn't show `initial` yet.**~~ **Done** on `night12/parking`:
+  with nothing selected, the take view's inspector shows "At Record": tempo and swing, the
+  scene, the fill, the repeat division and the loop. (Lacey)
 - **Two Panic checks fail now and then, only in the full suite.** "repeat: Panic stops the
   transport" (Night 11) and "mixing: Panic abandons the mix and the pads come back" (Night 11B,
   base gates on 13752e0). Not reproduced in 48 load runs or 4 standalone `verify:ui` runs;
@@ -682,19 +683,34 @@ not. Things to settle before or while building it:
   that leaves `running`, but a render thread that stops calling `process` while the
   context still reads `running` shows nothing: the meters freeze and the playhead stops
   with no message. A host watchdog (no telemetry for, say, 1 s while playing) could say
-  "Audio has stalled". Not built. (Chris, Felix)
+  "Audio has stalled". ~~Not built.~~ **Built** on `night12/parking`: 1.5 s with no
+  telemetry while playing, context `running`, tab visible. An alert with no button, said
+  and not acted on (the transport is left alone); the next frame clears it. verify-ui
+  "stall". Chris: the 1.5 s and the wording are yours to change. (Chris, Felix)
 
 ## Found in Night 12 (11-28-2026)
 
-- **An arrangement's length can't be changed.** `fromTake` gives at least 16 bars, and 4
-  past the take (10a85d3), and `startEmpty` gives 16. A length control (`setLength`, plus
-  a field in the drawer) is the follow-up. (Lacey, recording agent)
-- **Clicking a conflict selects only its first event.** Multi-select would let it select
-  them all. (Lacey)
+- ~~**An arrangement's length can't be changed.**~~ **Done** on `night12/parking`:
+  `setLength(bars)`, refused under `minLength()`; with nothing selected the inspector has
+  a Length field (- and + by 4 bars, or typed). (Lacey, recording agent)
+- ~~**Clicking a conflict selects only its first event.**~~ **Done** on `night12/parking`:
+  the selection is a list. Shift or Ctrl/⌘ click adds or takes out, a conflict selects all
+  its events, and Delete and the arrows act on them together (by the coarsest grid among
+  them). Drag still moves one event. (Lacey)
 - **One commit message isn't conventional:** `58b725d wip(ui): ...` sits under a merge on
   `night12/run`. Left as is rather than rewriting history under a merge. (Lacey)
 - **The MCP resync for `contracts/arrangement.json` is deferred.** No engine file changed,
   and the MCP doesn't read arrangements; resync when PR #15 merges. (main session)
 - **`docs/ARRANGEMENT.md` hasn't had a chris-voice pass.** It is a developer contract, like
-  PERFORMANCE_EVENTS.md. (recording agent)
+  PERFORMANCE_EVENTS.md. Left as is on the parking lot pass: chris-voice is for prose a
+  stranger reads (README, changelog), and neither contract has had one. (recording agent)
 
+## Found in the Night 12 parking lot pass (11-28-2026)
+
+- **Dragging a group moves one event.** Delete and the arrows act on the whole selection;
+  a drag moves the one under the pointer and selects only it. Group drag needs a ghost per
+  event. (Lacey)
+- **No range select.** Shift click adds one event, not everything between. (Lacey)
+- **The stall alert can show during the stale-telemetry check.** That check drops frames
+  for over a second on purpose; the alert comes and goes with them. Harmless, and the
+  check doesn't read it. (Tara)

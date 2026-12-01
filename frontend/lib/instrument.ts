@@ -537,6 +537,9 @@ export function useInstrument() {
 
   // A fault on the audio thread is otherwise silent, so surface it.
   useEffect(() => engine.onError((message) => { setError(message); setPlaying(false); }), []);
+  // The render thread stopped answering while playing (engine.onStall): said, not acted on.
+  const [audioStalled, setAudioStalled] = useState(false);
+  useEffect(() => engine.onStall(setAudioStalled), []);
 
   const songStep = step < 0 ? -1 : step % STEPS;
   const bar = songStep < 0 ? 0 : Math.floor(songStep / 16);
@@ -2009,6 +2012,10 @@ export function useInstrument() {
     canRedo: a.canRedo,
     snap: a.snap,
     selected: a.selected,
+    /** Every selected event, `selected` first. */
+    selection: a.selection,
+    /** The fewest bars that hold every event and landing. */
+    minLength: a.minLength(),
   });
   const [arrangementView, setArrangementView] = useState(() => arrangementOf(arranger));
   useEffect(() => arranger.subscribe(() => setArrangementView(arrangementOf(arranger))), [arranger]);
@@ -2036,6 +2043,11 @@ export function useInstrument() {
       writeChoice(SNAP_PREF, arranger.snap);
     },
     select: (id: string | null) => arranger.select(id),
+    selectMany: (ids: readonly string[]) => arranger.selectMany(ids),
+    toggleSelect: (id: string) => arranger.toggleSelect(id),
+    nudgeSelection: (dir: -1 | 1, by?: Snap) => arranger.nudgeSelection(dir, by),
+    removeSelection: () => arranger.removeSelection(),
+    setLength: (bars: number) => arranger.setLength(bars),
     move: (id: string, at: number) => arranger.move(id, at),
     nudge: (id: string, dir: -1 | 1, by?: Snap) => arranger.nudge(id, dir, by),
     remove: (id: string) => arranger.remove(id),
@@ -2143,6 +2155,8 @@ export function useInstrument() {
     // data
     library,
     error,
+    /** The audio thread has stopped answering while playing (no telemetry for 1.5 s); clears itself. */
+    audioStalled,
     track,
     cued,
     tracks,
