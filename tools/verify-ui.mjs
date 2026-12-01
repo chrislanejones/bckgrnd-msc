@@ -20,6 +20,7 @@ import { recordingChecks } from './verify-ui-recording.mjs';
 import { drawerChecks } from './verify-ui-drawer.mjs';
 import { arrangementChecks } from './verify-ui-arrangement.mjs';
 import { playbackChecks } from './verify-ui-playback.mjs';
+import { exportChecks } from './verify-ui-export.mjs';
 
 const baseUrl = process.argv[2] ?? 'http://127.0.0.1:8080';
 const executablePath =
@@ -1370,6 +1371,7 @@ try {
 
   // ---- Playing the working arrangement (Night 13): tools/verify-ui-playback.mjs.
   await playbackChecks({ open, check });
+  await exportChecks({ open, check });
 
   // ---- Tablet: the library is an overlay opened from the transport. -----------
   {

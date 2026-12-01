@@ -49,6 +49,7 @@ step('scenes', 'node', ['tools/check-scenes.mjs']);
 step('recording', 'node', ['tools/check-recording.mjs']);
 step('arrangement', 'node', ['tools/check-arrangement.mjs', '--mutants']);
 step('arrangement playback', 'node', ['tools/check-arrangement-player.mjs']);
+step('arrangement render', 'node', ['tools/check-arrangement-render.mjs']);
 step('editing', 'node', ['tools/check-editing.mjs']);
 step('typecheck', process.execPath, ['node_modules/typescript/bin/tsc', '--noEmit']);
 step('lint', process.execPath, ['node_modules/eslint/bin/eslint.js', '.']);
