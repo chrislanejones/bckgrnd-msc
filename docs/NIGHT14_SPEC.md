@@ -1,7 +1,7 @@
 # Night 14 — Arrangement audio export
 
 Written 11-30-2026, at the end of Night 13B. **Night 13 playback shipped first** (branch
-`night13/playback`, `docs/ARRANGEMENT_PLAYBACK.md`, ADR-030 draft). Following the brief's
+`night13/playback`, `docs/ARRANGEMENT_PLAYBACK.md`, ADR-030, accepted 12-01-2026). Following the brief's
 own rule ("if playback is unfinished, spend the session completing Night 13 and defer
 WAV export"), the export below is a plan, not code. Everything it needs from the engine
 is in place.

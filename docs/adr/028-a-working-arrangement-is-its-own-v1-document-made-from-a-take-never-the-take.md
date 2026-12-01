@@ -1,7 +1,7 @@
 # ADR-028: A working arrangement is its own v1 document, made from a take and never the take
 Date: 2026-11-28   Status: draft
 
-> Amendment proposed 11-30-2026. ADR-030 (draft) settles the missing-mix-id consequence: a missing `initial.mix` id plays as the live mix has it now, and an unknown one is ignored.
+> Amendment 11-30-2026. ADR-030 (accepted 12-01-2026) settles the missing-mix-id consequence: a missing `initial.mix` id plays as the live mix has it now, and an unknown one is ignored.
 
 ## Context
 Night 12 makes a performance editable. A take (ADR-026 v2) is a record of what the

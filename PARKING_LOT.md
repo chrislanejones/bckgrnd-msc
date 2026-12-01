@@ -651,7 +651,7 @@ not. Things to settle before or while building it:
   its v1 text with a pointer. A proposal only; Chris decides. (Dara, Chris)
 - ~~**Replay needs a rule for a missing `initial.mix` id.**~~ **Done** on `night13/playback`:
   a missing id plays as the mix has it now, unknown ids are ignored, and both are counted
-  in a note (`docs/ARRANGEMENT_PLAYBACK.md`, ADR-030 draft).
+  in a note (`docs/ARRANGEMENT_PLAYBACK.md`, ADR-030).
 - ~~**The timeline inspector doesn't show `initial` yet.**~~ **Done** on `night12/parking`:
   with nothing selected, the take view's inspector shows "At Record": tempo and swing, the
   scene, the fill, the repeat division and the loop. (Lacey)

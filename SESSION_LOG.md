@@ -710,3 +710,5 @@ finish playback, defer the WAV export. The export is planned in `docs/NIGHT14_SP
 | verify:desktop | **12 of 12** stages, **1,717** ok checks (was 1,709) |
 | Mutants on the new Rust tests | 2 of 2 caught (lead one onset late; no lease renewal) |
 | Wasm | **256,719 B** (was 251,517, **+5,202 B, +2.1%**) |
+
+**12-01-2026:** Chris accepted ADR-030. Pushed as PR #18 (base `night12/parking`).

@@ -1,5 +1,5 @@
 # ADR-030: Arrangement playback is one Rust cue player on the onset serial, fed by a compiler that only flattens
-Date: 2026-11-30   Status: draft
+Date: 2026-11-30   Status: accepted (12-01-2026)
 
 ## Context
 Night 13 plays the working arrangement (ADR-028). It has to land every scene, fill,
