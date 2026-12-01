@@ -594,6 +594,86 @@ export async function arrangementChecks({ open, check }) {
     check(`${w}px arrangement: no page errors`, errors.length === 0, errors.join('; '));
     await page.close();
   }
+
+  // ---- Night 13: arrangement playback at 1440 (docs/ARRANGEMENT_PLAYBACK.md) -------
+  {
+    const { page, errors } = await open(1440, 1000);
+    const k = kit(page);
+    const arr = page.locator('.arrangement');
+    let at = 'take';
+    try {
+      await k.play();
+      await k.record();
+      await k.pad(SPARSE).click();
+      await k.waitFor('scene');
+      await page.locator('.record-toggle').click();
+      await page.waitForFunction(() => window.__BCKGRND_RECORDING__.state() === 'stopped', null, RT);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await k.openTimeline();
+      await arr.getByRole('button', { name: 'Arrange this take', exact: true }).click();
+      await page.waitForSelector('.arrangement[data-source="working"]');
+
+      at = 'load';
+      // Six bars with one of every kind: a scene, a Fill into with its crash, a repeat
+      // and a Rise + Fill landing on bar 6.
+      await page.evaluate(() => {
+        const ed = window.__BCKGRND_ARRANGEMENT__();
+        const w = ed.working;
+        ed.load({ ...w, lengthBars: 6, events: [
+          { id: 'p1', kind: 'scene', at: 4, slot: 'sparse', crash: false },
+          { id: 'p2', kind: 'fill', at: 16, style: 'busy', length: 'bar', into: 'drop', crash: true },
+          { id: 'p3', kind: 'repeat', at: 36, division: 8, length: 8 },
+          { id: 'p4', kind: 'rise', at: 48, slot: 'build', bars: 2, withFill: true, crash: false },
+        ] }, []);
+      });
+      await page.waitForFunction(() => document.querySelectorAll('.arrangement-marker').length >= 4, null, RT);
+      check('playback: the play button sits first in the edit toolbar',
+        (await page.locator('.arrangement-tools > button').first().getAttribute('aria-label')) === 'Play the arrangement');
+
+      at = 'play';
+      const t0 = Date.now();
+      await arr.getByRole('button', { name: 'Play the arrangement', exact: true }).click();
+      await page.waitForSelector('.arrangement-playhead', RT);
+      const s1 = Number(await page.locator('.arrangement-playhead').getAttribute('data-step'));
+      await page.waitForTimeout(700);
+      const s2 = Number(await page.locator('.arrangement-playhead').getAttribute('data-step'));
+      check('playback: Play shows a playhead that moves with the engine', s2 > s1 && s2 < 96, `${s1} -> ${s2}`);
+      check('playback: the button becomes Stop while it plays',
+        (await arr.getByRole('button', { name: 'Stop the arrangement', exact: true }).count()) === 1);
+      await page.waitForFunction(() => document.body.innerText.includes('(arrangement)'), null, RT);
+      check('playback: a scene the arrangement lands shows on the status line', true);
+
+      at = 'end';
+      await page.waitForFunction(() => document.querySelector('.arrangement-status')?.textContent === 'Arrangement played to the end.', null, { timeout: 30_000 });
+      const took = (Date.now() - t0) / 1000;
+      const bpm = await page.evaluate(() => window.__BCKGRND_ARRANGEMENT__().working.initial?.bpm ?? window.__BCKGRND_ARRANGEMENT__().working.bpm);
+      const expect = (96 * 60) / bpm / 4;
+      check('playback: six bars play to the end, then the deck stops', Math.abs(took - expect) < 2.5
+        && (await page.locator('.app').getAttribute('data-playing')) !== 'yes'
+        && (await page.locator('.arrangement-playhead').count()) === 0, `${took.toFixed(1)} s for ${expect.toFixed(1)} s at ${bpm} BPM`);
+
+      at = 'stop';
+      await arr.getByRole('button', { name: 'Play the arrangement', exact: true }).click();
+      await page.waitForSelector('.arrangement-playhead', RT);
+      await page.waitForTimeout(600);
+      await arr.getByRole('button', { name: 'Stop the arrangement', exact: true }).click();
+      await page.waitForFunction(() => document.querySelector('.arrangement-status')?.textContent === 'Arrangement ended: stopped.', null, RT);
+      check('playback: Stop ends it and says so', (await page.locator('.app').getAttribute('data-playing')) !== 'yes');
+
+      at = 'refused';
+      await page.evaluate(() => {
+        const ed = window.__BCKGRND_ARRANGEMENT__();
+        ed.load({ ...ed.working, track: 'not-this-track' }, []);
+      });
+      await arr.getByRole('button', { name: 'Play the arrangement', exact: true }).click();
+      await page.waitForFunction(() => /This arrangement is for not-this-track/.test(document.querySelector('.arrangement-status')?.textContent ?? ''), null, RT);
+      check('playback: an arrangement for another track is refused in plain English', (await page.locator('.app').getAttribute('data-playing')) !== 'yes');
+    } catch (e) {
+      check('playback: the walk-through ran to the end', false, `at ${at}: ${String(e.message).split('\n').slice(0, process.env.VERIFY_VERBOSE ? 14 : 1).join(' | ')}`);
+    }
+    check('playback: no page errors', errors.length === 0, errors.join('; '));
+    await page.close();
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

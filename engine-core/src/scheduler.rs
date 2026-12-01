@@ -256,6 +256,11 @@ pub mod event {
     /// last onset, -1 if none since a seek or Play, `b` = [`crate::perform::repeat_ended`]).
     pub const REPEAT_STARTED: u8 = 61;
     pub const REPEAT_ENDED: u8 = 62;
+    /// Arrangement playback (`docs/ARRANGEMENT_PLAYBACK.md`): started (`a` = its length
+    /// in steps) and ended (`a` = 0 played to the end, else the reason; `b` = the last
+    /// arrangement step played).
+    pub const ARRANGEMENT_STARTED: u8 = 70;
+    pub const ARRANGEMENT_ENDED: u8 = 71;
 }
 
 /// The accent a scene, a Fill into's scene or a Rise's landing carries

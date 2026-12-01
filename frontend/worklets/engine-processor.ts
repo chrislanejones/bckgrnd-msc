@@ -154,7 +154,13 @@ type Inbound =
   | { type: 'gestureEnd'; token: number }
   | { type: 'gestureRenew'; token: number }
   | { type: 'releaseGestures' }
-  | { type: 'panic' };
+  | { type: 'panic' }
+  /**
+   * Play a compiled arrangement on `deck` from its step 0 (docs/ARRANGEMENT_PLAYBACK.md):
+   * load it, then play. The host has already sent the start's tempo, swing, loop, repeat
+   * division and mix. A transport command (`serial`).
+   */
+  | { type: 'arrangement'; deck: DeckId; cues: Float32Array; scenes: Float32Array; length: number };
 
 type DeckId = 'a' | 'b';
 
@@ -166,13 +172,14 @@ type DeckId = 'a' | 'b';
  * last frame (linear, of what actually leaves the worklet), `[14]` 1 if any sample
  * since the last frame went past full scale, `[15]` the `serial` of the last
  * transport command handled (Play, Stop, Panic, Cue, a mix; 0 before any), so the
- * host can drop a frame measured before its newest one. One array instead of an
+ * host can drop a frame measured before its newest one, `[16]` the live deck's
+ * arrangement step (docs/ARRANGEMENT_PLAYBACK.md), -1 when none is playing. One array instead of an
  * object because this crosses the thread ~30 times a second and the meters are read
  * every frame.
  *
  * Telemetry is transient: none of it is ever saved (contracts/README.md).
  */
-const TELEMETRY_LEN = 16;
+const TELEMETRY_LEN = 17;
 
 /** Stem indices, in the order of `Stem::ALL` in the engine. */
 const STEM_KICK = 0;
@@ -392,6 +399,17 @@ class EngineProcessor extends AudioWorkletProcessor {
         if (!engine) return;
         if (message.action === 'play') engine.play();
         else engine.stop();
+        return;
+      }
+
+      case 'arrangement': {
+        const engine = this.engines[message.deck];
+        const refused = !engine
+          ? 1
+          : engine.arrangement_load(message.cues, message.scenes, message.length >>> 0);
+        const played = refused === 0 && engine!.arrangement_play();
+        this.port.postMessage({ type: 'arrangementResult', deck: message.deck, refused: played ? 0 : refused || 1 });
+        this.drainEvents(message.deck, engine);
         return;
       }
 
@@ -1292,6 +1310,7 @@ class EngineProcessor extends AudioWorkletProcessor {
       this.telemetry[12] = this.peakL;
       this.telemetry[13] = this.peakR;
       this.telemetry[14] = this.peakL > 1 || this.peakR > 1 ? 1 : 0;
+      this.telemetry[16] = live ? live.arrangement_step() : -1;
       this.telemetry[15] = this.transportSerial;
       this.peakL = 0;
       this.peakR = 0;

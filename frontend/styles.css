@@ -1395,6 +1395,25 @@ body {
 .arrangement-grid {
   display: grid;
   padding-bottom: var(--space-1);
+  position: relative;
+}
+
+/* Arrangement playback (Night 13): where the engine is, across the ruler and lanes. */
+.arrangement-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--color-acid);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--color-acid) 55%, transparent);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.arrangement-action.arrangement-play[data-playing] {
+  border-color: color-mix(in srgb, var(--color-acid) 60%, var(--color-line));
+  color: var(--color-acid);
 }
 
 .arrangement-ruler,

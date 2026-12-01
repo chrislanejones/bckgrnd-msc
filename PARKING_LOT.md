@@ -646,12 +646,12 @@ not. Things to settle before or while building it:
 
 ## Found in Night 11B (11-27-2026)
 
-- **ADR-026 is 164 lines.** Dara proposes moving take v2 into its own ADR-028 ("Performance
+- **ADR-026 is 164 lines.** Dara proposes moving take v2 into its own ADR (now **029**: 028 is the arrangement, 030 arrangement playback) ("Performance
   take v2: onsets, repeat, export, initial state and view-only open") and leaving ADR-026 at
   its v1 text with a pointer. A proposal only; Chris decides. (Dara, Chris)
-- **Replay needs a rule for a missing `initial.mix` id.** Since 42a3bad a take opens with ids
-  missing or unknown. Harmless while opening is view only; Night 13 has to say what a missing
-  id starts from, or a replay quietly starts from defaults instead of what was heard. (Night 13)
+- ~~**Replay needs a rule for a missing `initial.mix` id.**~~ **Done** on `night13/playback`:
+  a missing id plays as the mix has it now, unknown ids are ignored, and both are counted
+  in a note (`docs/ARRANGEMENT_PLAYBACK.md`, ADR-030).
 - ~~**The timeline inspector doesn't show `initial` yet.**~~ **Done** on `night12/parking`:
   with nothing selected, the take view's inspector shows "At Record": tempo and swing, the
   scene, the fill, the repeat division and the loop. (Lacey)
@@ -714,3 +714,29 @@ not. Things to settle before or while building it:
 - **The stall alert can show during the stale-telemetry check.** That check drops frames
   for over a second on purpose; the alert comes and goes with them. Harmless, and the
   check doesn't read it. (Tara)
+
+## Found in Night 13B — arrangement playback (11-30-2026)
+
+- **WAV export of an arrangement is deferred to Night 14.** Playback came first, as the
+  brief asked. The plan, Chris's mockup and the memory cap are in `docs/NIGHT14_SPEC.md`.
+  (Night 14)
+- **A scene's pattern lanes don't play in an arrangement.** Cues carry the slot's mix and
+  crash only. Lanes are moved into the track when they land, so each scene cue would need
+  its own copy made at load time. Said in the compiler's notes. (Silas)
+- **An arrangement names slots, not mixes.** It plays this session's slots as they are
+  now, so the same file can sound different in another session or headless (ADR-030's
+  pre-mortem). A Night 15 headless render must say whose slots it used. (Dara, Night 15)
+- **The performer can still play over an arrangement.** Pads, fills and effects aren't
+  locked; a press takes the one request slot (latest wins), and an arrangement request
+  the engine then refuses (a fill already queued) is skipped without a word on screen.
+  Decide whether to lock, warn, or keep it. (Chris)
+- **Recording while an arrangement plays is untested.** The take would record the
+  arrangement's own requests (ids from `0xA0000000`). Unknown whether the take timeline
+  and `fromTake` read them well. (Tara)
+- **Starting from a bar other than 1, and following the playhead while editing.** Play
+  always starts at bar 1; the lanes don't scroll to the playhead. (Lacey)
+- **A mix during an arrangement** ends it (reason 6) in the engine tests, but no browser
+  check covers the host side. (Tara)
+- **`renderProject` holds the whole WAV in memory.** Fine at its 10-minute cap; the
+  arrangement export must stream instead (Night 14 spec). (Night 14)
+

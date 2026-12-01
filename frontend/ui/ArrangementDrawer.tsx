@@ -54,17 +54,21 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react';
-import { ChevronLeft, ChevronRight, CopyPlus, Download, FolderOpen, Minus, Plus, Redo2, Trash2, Undo2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CopyPlus, Download, FolderOpen, Minus, Play, Plus, Redo2, Square, Trash2, Undo2, X } from 'lucide-react';
 import { describeEvent, STEPS_PER_BAR, type InitialState, type PerformanceEvent, type PerformanceRecording } from '../lib/recording';
 import { SCENE_SLOTS } from '../lib/contract';
 import { FILL_LENGTHS, FILL_LENGTH_LABEL, FILL_STYLES, FILL_STYLE_LABEL } from '../lib/fills';
 import { Segmented } from './controls';
 import type { TakeSource } from './EventsDrawer';
+import { stepsToSeconds } from '../lib/arrangement-playback';
 import { MAX_BARS, SNAP_STEPS, snapAt, spanOf, type Arrangement, type ArrangementEvent, type Result as EditResult, type Snap, type UpdateProps } from '../lib/arrangement';
 import type { Instrument } from '../lib/instrument';
 
 /** `inst.arrangement` (Night 12, lib/arrangement): the working arrangement and its edits. */
 export type ArrangementApi = Instrument['arrangement'];
+
+/** m:ss, for the arrangement's length. */
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
 
 /** "from <take>": the take an arrangement was made from, or its track. */
 const sourceName = (a: Arrangement) => a.source?.track ?? a.track;
@@ -400,6 +404,14 @@ export function ArrangementDrawer({
 
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const pps = ZOOMS[zoom]!;
+  // Arrangement playback (docs/ARRANGEMENT_PLAYBACK.md): the playhead, and how it ended.
+  const playback = editor?.playback;
+  const playingBack = playback?.status === 'playing';
+  const playheadStep = editing && playingBack && playback.step >= 0 ? playback.step : null;
+  const endMessage = playback?.status === 'ended' || playback?.status === 'idle' ? playback.message : null;
+  useEffect(() => {
+    if (endMessage) setStatus({ text: endMessage, tone: playback?.endedBy === 0 ? 'done' : 'note' });
+  }, [endMessage, playback?.endedBy]);
   const barPx = pps * STEPS_PER_BAR;
   const every = labelEvery(barPx);
   const snap: Snap = editor?.snap ?? 'beat';
@@ -839,6 +851,20 @@ export function ArrangementDrawer({
           <div className="arrangement-tools" role="toolbar" aria-label="Arrangement tools" aria-orientation="horizontal">
           {editing ? (
             <>
+              <button type="button" className="arrangement-action arrangement-play tap" data-playing={playingBack || undefined}
+                aria-label={playingBack ? 'Stop the arrangement' : 'Play the arrangement'}
+                title={playingBack ? 'Stop' : `Play from bar 1 (${clock(editor.playback.seconds || (working ? stepsToSeconds(working.lengthBars * STEPS_PER_BAR, working.initial?.bpm ?? working.bpm) : 0))})`}
+                onClick={() => {
+                  if (playingBack) return editor.stopPlayback();
+                  void editor.play().then((r) => {
+                    if (!r.ok) setStatus({ text: r.reason, tone: 'refused' });
+                    else setStatus({ text: ['Playing from bar 1', ...editor.playback.notes].join(' · '), tone: 'note' });
+                  });
+                }}>
+                {playingBack ? <Square aria-hidden="true" size={11} strokeWidth={2.5} /> : <Play aria-hidden="true" size={12} strokeWidth={2.5} />}
+                {playingBack ? 'Stop' : 'Play'}
+              </button>
+              <span className="arrangement-sep" aria-hidden="true" />
               <button type="button" className="arrangement-action tap" title={`Insert a scene at ${takePosition(insertAt)}`}
                 onClick={() => act(editor.insert('scene', insertAt), { done: 'Scene inserted' })}>
                 <Plus aria-hidden="true" size={12} strokeWidth={2.5} /> Scene
@@ -977,6 +1003,10 @@ export function ArrangementDrawer({
                 ))}
               </div>
             </div>
+            {playheadStep !== null ? (
+              <div className="arrangement-playhead" aria-hidden="true" data-step={playheadStep}
+                style={{ left: `calc(var(--lane-label) + ${playheadStep * pps}px)` }} />
+            ) : null}
             {LANES.map((lane) => {
               const items = marks.filter((m) => m.lane === lane.id);
               const g = ghost ? marks.find((m) => m.key === ghost.key && m.lane === lane.id) : undefined;

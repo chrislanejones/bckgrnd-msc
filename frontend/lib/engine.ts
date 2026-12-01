@@ -31,6 +31,8 @@ export type Telemetry = {
   peak: [number, number];
   /** Some output sample since the last frame went past full scale. */
   clipped: boolean;
+  /** The live deck's arrangement step (docs/ARRANGEMENT_PLAYBACK.md), -1 when none is playing. */
+  arrangementStep: number;
 };
 
 /** The telemetry frame's index for the last transport command the worklet handled. */
@@ -211,7 +213,8 @@ type WorkletMessage =
   | { type: 'patternsCancelResult'; deck: Deck; requestId: number; cancelled: boolean }
   | { type: 'buildCancelResult'; deck: Deck; requestId: number; cancelled: boolean }
   | { type: 'buildBase'; deck: Deck; requestId: number; values: number[] }
-  | { type: 'gestureBeginResult'; deck: Deck; token: number; accepted: boolean };
+  | { type: 'gestureBeginResult'; deck: Deck; token: number; accepted: boolean }
+  | { type: 'arrangementResult'; deck: Deck; refused: number };
 
 type Listener = (telemetry: Telemetry) => void;
 type ErrorListener = (message: string) => void;
@@ -248,6 +251,8 @@ export class EngineHost {
   private buildCancelWaiters = new Map<number, Array<(cancelled: boolean) => void>>();
   /** `gestureBegin` callers waiting to hear whether the engine took it, by token. */
   private gestureWaiters = new Map<number, Array<(accepted: boolean) => void>>();
+  /** `playArrangement` callers, in the order their messages went (the port keeps it). */
+  private arrangementWaiters: Array<(refused: number) => void> = [];
 
   /**
    * The most recent fault from the audio thread, if any.
@@ -268,6 +273,7 @@ export class EngineHost {
     mixing: false,
     peak: [0, 0],
     clipped: false,
+    arrangementStep: -1,
   };
 
   private bootPromise: Promise<void> | null = null;
@@ -392,8 +398,13 @@ export class EngineHost {
         mixing: f[11] === 1,
         peak: [f[12] ?? 0, f[13] ?? 0],
         clipped: f[14] === 1,
+        arrangementStep: f[16] ?? -1,
       };
       for (const listener of this.listeners) listener(this.telemetry);
+      return;
+    }
+    if (message.type === 'arrangementResult') {
+      this.arrangementWaiters.shift()?.(message.refused);
       return;
     }
     if (message.type === 'mixEnd') {
@@ -677,6 +688,29 @@ export class EngineHost {
 
   stop(deck: Deck = 'a'): void {
     this.post({ type: 'transport', deck, action: 'stop', serial: this.transportCommand() });
+  }
+
+  /**
+   * Play a compiled arrangement on `deck` from its step 0 (docs/ARRANGEMENT_PLAYBACK.md).
+   * Send the start (tempo, swing, loop, repeat division, mix) first. Resolves 0 when it
+   * plays, otherwise the engine's refusal (`ARRANGEMENT_LOAD_REFUSAL`). Its events,
+   * `arrangement started` (70) and `ended` (71), and those of the requests it makes (ids
+   * from `ARRANGEMENT_ID_BASE`), arrive through `onSceneEvents`.
+   */
+  async playArrangement(deck: Deck, compiled: { cues: Float32Array; scenes: Float32Array; lengthSteps: number }): Promise<number> {
+    await this.boot();
+    await this.resume();
+    return new Promise((resolve) => {
+      this.arrangementWaiters.push(resolve);
+      this.post({
+        type: 'arrangement',
+        deck,
+        cues: compiled.cues,
+        scenes: compiled.scenes,
+        length: compiled.lengthSteps,
+        serial: this.transportCommand(),
+      });
+    });
   }
 
   /**
