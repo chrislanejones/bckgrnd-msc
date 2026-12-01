@@ -108,8 +108,12 @@ export dialog saves it.
 
 ## Phase D: the MCP
 
-Synced to this branch's build on `bckgrnd-msc-mcp` branch `night14/mcp-sync` (from PR #5,
-`be29a85`). Capabilities gain `arrangement_rendering` and `arrangement_editing`, which
+Synced from this branch's build (`860011d`, build `95da481a`) onto MCP PR #5's branch
+`night11/mcp-integration` (`be29a85` → `587f8d8`, a fast-forward: no new MCP PR). Bundle:
+engine, shared runtime and `contracts/arrangement.json` change; library, variations and
+the other contracts are byte-identical. MCP gates: typecheck, lint, vitest **87/87**,
+verify-parity **48/48** byte-identical (app, MCP and the Night 11 bundle), test:package
+pass. Capabilities gain `arrangement_rendering` and `arrangement_editing`, which
 stay **false** until the Night 15 tools exist; `engine_features` reports the vendored
 `arrangement_version` and whether the engine can render one. No tool was added.
 

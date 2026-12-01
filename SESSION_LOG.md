@@ -739,7 +739,7 @@ Integration order is unchanged and bottom-up: #12 (`night9/run`) → #13 → #14
 
 Branch `claude/cool-pascal-bl8imi`, started 12-01-2026 from PR #17
 (`ccr-19b2d875-gdlrlf`, `81ea715`). Spec: `docs/NIGHT14_SPEC.md`. ADR-031 (draft).
-MCP: `bckgrnd-msc-mcp` branch `night14/mcp-sync` from PR #5 (`be29a85`).
+MCP: PR #5's branch `night11/mcp-integration`, `be29a85` → `587f8d8` (synced from `860011d`).
 
 ## Work
 
@@ -774,4 +774,15 @@ MCP: `bckgrnd-msc-mcp` branch `night14/mcp-sync` from PR #5 (`be29a85`).
 | Installed native app, `verify:desktop`, browser/native render parity | No installed app or `NATIVE_CDP` in a cloud container |
 | Full `verify-ui` run | Its playback stage and the new export stage ran on their own |
 | npm publish, deploy, Netlify build | Not asked; not done |
-| PRs | None opened: the branch is pushed for review (see the PR plan in the final report) |
+| PRs | None opened. The app branch is #17 plus five commits; MCP PR #5 was fast-forwarded |
+
+## MCP (Phase D)
+
+| Gate | Result |
+|---|---|
+| sync-engine `--expect-commit 860011d` | Pass, after generating the variation catalog (a static-build output) |
+| typecheck, lint | Pass |
+| vitest | 87/87 (+3 arrangement runtime) |
+| verify-parity `--baseline .vendor-previous` | 48/48 byte-identical |
+| test:package | Pass |
+| Capabilities | `arrangement_rendering`, `arrangement_editing` false (no tools); `engine_features.arrangement_version` 1, `arrangement_offline_render` true |
