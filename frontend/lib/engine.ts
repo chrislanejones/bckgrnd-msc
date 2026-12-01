@@ -56,13 +56,9 @@ export const ARRANGEMENT_EVENT = { started: 71, cue: 72, wrapped: 73, ended: 74 
 /** What the worklet says about an arrangement Play: 0 playing, otherwise the reason. */
 export type ArrangementResult = { reason: number; part: string };
 
-/** A compiled arrangement as the worklet takes it (`compileArrangement`). */
-export type ArrangementWire = {
-  header: number[];
-  cues: number[];
-  vectors: number[];
-  lanes: Array<{ cue: number; data: Float32Array }>;
-};
+/** A compiled arrangement as the worklet takes it: defined beside its compiler. */
+export type { ArrangementWire } from './arrangement-player';
+import type { ArrangementWire } from './arrangement-player';
 
 /** When a queued scene applies (docs/NIGHT3_PROTOCOL.md, Timing). */
 export const SCENE_TIMING = { now: 0, beat: 1, bar: 2 } as const;

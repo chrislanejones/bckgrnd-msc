@@ -22,7 +22,6 @@ import { fixedDefault, SCENE_PARAMS, STEMS, type ParamId, type StemSettings } fr
 import { beatFillsLoad, FILL_STYLES, fillIndex, type FillStyle } from './fills';
 import { sceneValues, type SceneMix } from './scenes';
 import type { InitialState } from './recording';
-import type { ArrangementWire } from './engine';
 import type { Fill, StemId } from './types';
 
 /** The program's wire version (`arrangement::VERSION` in the engine). */
@@ -58,6 +57,18 @@ export type PlaybackContext = {
   /** Each stem's default (the track's own level), for an id `initial` lacks. */
   stemDefaults: Record<StemId, StemSettings>;
   endMode?: EndMode;
+};
+
+/**
+ * A compiled arrangement as the engine loads it (`Engine::arrangement_load`, then one
+ * `arrangement_lanes` per cue with lanes): what the worklet and the offline renderer
+ * both send. Here, not in engine.ts, so the compiler stays free of the browser host.
+ */
+export type ArrangementWire = {
+  header: number[];
+  cues: number[];
+  vectors: number[];
+  lanes: Array<{ cue: number; data: Float32Array }>;
 };
 
 /** One compiled cue, for the UI and the checks. */
