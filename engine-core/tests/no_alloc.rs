@@ -640,3 +640,58 @@ fn arrangement_playback_allocates_and_frees_nothing_on_the_audio_path() {
     assert!(!rig.e.is_playing());
     assert!(!rig.e.arrangement_active());
 }
+
+/// Night 14: the offline render. The same program in end mode TAIL (what the WAV export
+/// loads), played to its end once: the end of score inside `process()`, then two seconds
+/// of tail, with the end offset read on the way, allocate and free nothing.
+#[test]
+fn an_offline_arrangement_render_allocates_and_frees_nothing_through_its_tail() {
+    use bckgrnd_msc_engine::scene::arrangement::{cue, end_mode};
+    let mut rig = Rig::new();
+    let vectors: Vec<f32> = [
+        faders(&rig.e, 0.7),
+        faders(&rig.e, 0.4),
+        faders(&rig.e, 0.9),
+    ]
+    .concat();
+    let c = |at: u32, kind: u8, event: u32, vector: u32, arg: u32| {
+        [
+            at as f64,
+            kind as f64,
+            event as f64,
+            vector as f64,
+            0.0,
+            0.0,
+            arg as f64,
+            1.0,
+        ]
+    };
+    let cues: Vec<f64> = [
+        c(4, cue::SCENE, 0, 1, 0),
+        c(16, cue::FILL, 1, 0, 0),
+        c(32, cue::FILL_INTO, 2, 2, 0),
+        c(64, cue::RISE, 3, 1, 2),
+        c(80, cue::RISE_FILL, 3, 0, 0),
+        c(100, cue::REPEAT_ON, 4, 0, 8),
+        c(128, cue::REPEAT_OFF, 4, 0, 0),
+    ]
+    .concat();
+    let header = [1.0, 128.0, 180.0, 0.1, 0.0, 8.0, 0.0, end_mode::TAIL as f64];
+    assert_eq!(rig.e.arrangement_load(&header, &cues, &vectors), 0);
+    assert!(rig.e.arrangement_lanes(0, &drum_and_bass(0, 8, 0.9)));
+    assert!(rig.e.arrangement_lanes(2, &drum_and_bass(1, 52, 0.9)));
+    rig.e.reset_noise();
+    assert_eq!(
+        rig.call("arrangement_play", |e| e.arrangement_play(false)),
+        0
+    );
+    rig.until(event::ARRANGEMENT_ENDED);
+    let at = rig.call("arrangement_end_offset", |e| e.arrangement_end_offset());
+    assert!(at >= 0);
+    for _ in 0..(48_000 * 2 / 128) {
+        rig.block();
+    }
+    assert!(rig.allocs.is_empty(), "allocated: {:?}", rig.allocs);
+    assert!(!rig.e.is_playing());
+    assert!(!rig.e.arrangement_active());
+}

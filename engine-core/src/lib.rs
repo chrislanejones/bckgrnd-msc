@@ -1568,6 +1568,7 @@ impl Engine {
                     match self.arrangement_onset(step) {
                         Some(step) => step,
                         None => {
+                            self.player.ended_at = Some(i as u32);
                             let (l, r) = self.render_sample();
                             out_l[i] = l * self.output_gain;
                             out_r[i] = r * self.output_gain;
@@ -2458,6 +2459,8 @@ mod fill_tests;
 
 #[cfg(test)]
 mod arrangement_tests;
+#[cfg(test)]
+mod render_tests;
 #[cfg(test)]
 mod repeat_tests;
 
