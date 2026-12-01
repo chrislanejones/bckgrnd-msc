@@ -745,3 +745,25 @@ not. Things to settle before or while building it:
 - **The MCP isn't resynced.** Nothing it reads changed and renders without an arrangement
   are byte-identical; resync with the stack once #15 and #16 merge, before Night 15's
   arrangement tools.
+
+## Found in Night 14B arrangement export (12-01-2026)
+
+- **The step clock rounds every step up to a whole sample.** `Transport::tick` resets
+  `to_next = step_len - 1` without carrying the fraction, so a step of 5,714.29 samples
+  lasts 5,715: songs run about 0.01–0.03 % slow (21 ms over 64 bars). The export's file
+  length is exact (the engine's), its estimate nominal. Carrying the fraction fixes the
+  tempo but changes every render's bytes once. (engine)
+- **`reset_noise` is render-only.** It resets the thread's stream; called beside a live
+  engine on the same thread it would shift that engine's hats. Only the export worker and
+  Node renders call it. (engine)
+- **A real waveform after the render.** The mockup draws one; nothing is drawn because
+  nothing is rendered before Render. Peaks could come back with the result. (UI)
+- **The desktop sends the whole WAV to PHP.** `nativeAction('export', buffer)` holds the
+  file in memory twice; the 30-minute cap bounds it (~346 MB). A streamed write would
+  lift the cap. (desktop)
+- **verify-projects stops at the library-mismatch warning** (`source-warning` never
+  shows after importing a file with a changed hash), on untouched `81ea715` too, after
+  the export steps pass. Not investigated. (QA)
+- **PR #18 duplicates Night 13 playback.** Recommend closing it as superseded by #17.
+- **Rise + Fill still renders Classic, a bar** and bar 1 still starts at song step 0
+  (Night 13 items): the export plays what Play plays.

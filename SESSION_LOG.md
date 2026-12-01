@@ -734,3 +734,44 @@ carry the transport serial). No retry was added anywhere.
 Integration order is unchanged and bottom-up: #12 (`night9/run`) → #13 → #14 → #15 →
 #16 → this branch. MCP #5 (synced to `aad127b`, Night 11) follows #14; resync the MCP once
 #15 and #16 are in. No PR opened for this branch.
+
+# Night 14B session log
+
+Branch `claude/cool-pascal-bl8imi`, started 12-01-2026 from PR #17
+(`ccr-19b2d875-gdlrlf`, `81ea715`). Spec: `docs/NIGHT14_SPEC.md`. ADR-031 (draft).
+MCP: `bckgrnd-msc-mcp` branch `night14/mcp-sync` from PR #5 (`be29a85`).
+
+## Work
+
+| Part | Files |
+|---|---|
+| Integration review | #12–#16 are ancestors of #17; #18 is a second Night 13 player, not in #17 |
+| Engine | `arrangement_end_offset`, `reset_noise` (`arrangement.rs`, `dsp.rs`, `lib.rs`); `render_tests.rs` (6); no_alloc +1 |
+| Offline render | `frontend/lib/arrangement-renderer.ts`; `export-worker.ts`, `export.ts` stream chunks; `ArrangementWire` moved beside its compiler |
+| Export UI | `frontend/ui/ExportSource.tsx` in `ProjectMenu.tsx`; `projects.ts` `exportArrangement`; `instrument.ts` exposes `fillLibrary`; styles |
+| Shared runtime | `renderArrangement`, `estimateArrangement`, `compileForRender`, `renderContext`, `validateArrangement`, `openArrangementText` for the MCP |
+| Checks | `tools/check-arrangement-render.mjs` (39, in the suite), `tools/verify-ui-export.mjs` (19, in verify-ui) |
+| Docs | NIGHT14_SPEC, ADR-031, INDEX, this log, PARKING_LOT |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Build on #17, leave #18 out | #17 has #12–#16 and the playback the brief names; two players can't both ship |
+| The engine reports the end sample | A TypeScript end-frame prediction would be a second clock, and wrong by the step clock's rounding |
+| Tail = exactly 2 s, then a 20 ms fade | A stated, exact duration; the fade so no file ends on a click |
+| `reset_noise` at render start, not a seeded per-engine noise | Repeatable to the byte without changing every existing render's bytes |
+| Stream chunks out of the worker; cap 30 minutes | Constant worker memory; the main thread's Blob and the desktop's PHP hand-off still hold the whole file |
+| Current mix stays the default source | The one-click mix export, the desktop menu and their checks don't change |
+| No waveform | Nothing is rendered before Render; drawing one would be invented |
+| MCP flags tied to Night 15 tool names | They stay false until the tools exist: nothing unsupported is advertised |
+
+## Skipped or not claimed
+
+| Item | Why |
+|---|---|
+| Listening | Nobody listened to an export. Timing, length, determinism and tails are measured |
+| Installed native app, `verify:desktop`, browser/native render parity | No installed app or `NATIVE_CDP` in a cloud container |
+| Full `verify-ui` run | Its playback stage and the new export stage ran on their own |
+| npm publish, deploy, Netlify build | Not asked; not done |
+| PRs | None opened: the branch is pushed for review (see the PR plan in the final report) |
