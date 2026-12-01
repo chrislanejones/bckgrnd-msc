@@ -4,7 +4,8 @@ import type { Instrument } from './instrument';
 import { BrowserProjectStore, type ProjectRecord, type ProjectStore } from './project-store';
 import { asCurrentVersion, canonical, readSnapshot, snapshotOf, type Snapshot } from './snapshot';
 import { DEFAULT_RENDER } from './project-renderer';
-import { exportProject } from './export';
+import { exportArrangementWav, exportProject } from './export';
+import { DEFAULT_ARRANGEMENT_RENDER, formatDuration, type ArrangementRenderSettings } from './arrangement-renderer';
 import { isPending } from './scenes';
 import { isDesktop, NativeProjectStore, nativeAction } from './native-projects';
 
@@ -195,6 +196,36 @@ export function useProjects(inst: Instrument) {
     finally { exportJob.current = null; setExportProgress(null); finish(); exportFinished.current = null; }
   }
 
+  /**
+   * Night 14: render the working arrangement (the Arrangement drawer's) to a WAV, against
+   * this project's scenes, lanes and mix, in a fresh worker. The same job slot, progress,
+   * cancel and quit guard as the mix export.
+   */
+  async function exportArrangement(settings: ArrangementRenderSettings = DEFAULT_ARRANGEMENT_RENDER) {
+    if (blocked || exportJob.current || loading.current) return;
+    const i = latest.current;
+    const working = i.arrangement.working;
+    if (!working) { setNotice('No arrangement to export. Open or start one in the Arrangement drawer.'); return; }
+    const controller = new AbortController(); exportJob.current = controller; setExportProgress(0);
+    let finish!: () => void; exportFinished.current = new Promise<void>((resolve) => { finish = resolve; });
+    try {
+      // Everything the render reads, captured in this one synchronous turn.
+      const source = structuredClone(i.track!);
+      const arrangement = structuredClone(working);
+      const fillStyles = i.fillLibrary.styles ? structuredClone(i.fillLibrary.styles) : undefined;
+      const beatFills = i.fillLibrary.beats ? structuredClone(i.fillLibrary.beats) : undefined;
+      const s = await snapshot();
+      const { blob, result } = await exportArrangementWav({ snapshot: s, source, fillStyles, beatFills, arrangement }, settings, controller.signal, setExportProgress);
+      const name = `${s.project.name}-arrangement-r${s.revision}.wav`;
+      if (isDesktop()) {
+        const out = await nativeAction('export', await blob.arrayBuffer());
+        if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
+      } else download(blob, name, 'audio/wav');
+      setNotice(`Exported arrangement · ${result.lengthBars} bars · ${formatDuration(result.seconds)} · ${result.sampleRate / 1000} kHz · ${result.frames} frames${result.notes.length ? ` · ${result.notes[0]}` : ''}`);
+    } catch (e) { setNotice(controller.signal.aborted ? 'Export cancelled; project unchanged' : `Export failed: ${(e as Error).message}`); }
+    finally { exportJob.current = null; setExportProgress(null); finish(); exportFinished.current = null; }
+  }
+
   async function nativeOpen() {
     if (blocked) return;
     try { const result = await nativeAction('open'); if (!result.cancelled) await open(result.document); }
@@ -246,7 +277,10 @@ export function useProjects(inst: Instrument) {
     native: isDesktop(), nativeOpen,
     async reveal() { try { await nativeAction('reveal'); } catch (e) { setNotice((e as Error).message); } },
     async recoveryFolder() { try { await nativeAction('recovery-folder'); } catch (e) { setNotice((e as Error).message); } },
-    save, open, list, exportWav,
+    save, open, list, exportWav, exportArrangement,
+    /** The working arrangement, for the export panel's Arrangement source. */
+    arrangement: inst.arrangement.working,
+    arrangementConflicts: inst.arrangement.conflicts.length,
     cancelExport() { exportJob.current?.abort(); },
     async projectFile() { try { const s = await snapshot(); download(JSON.stringify(s, null, 2), `${s.project.name}-r${s.revision}.bckgrnd.json`, 'application/json'); } catch (e) { setNotice((e as Error).message); } },
     async remove(id: string) {

@@ -302,7 +302,7 @@ export function App() {
         bar={bar}
         bpm={inst.bpm}
         edited={inst.edited}
-        projects={<ProjectMenu projects={projects} />}
+        projects={<ProjectMenu projects={projects} trackId={inst.project?.trackId ?? null} />}
         mixing={inst.mixing}
         liveDeck={inst.liveDeck}
         onTogglePlay={() => void inst.togglePlay()}
