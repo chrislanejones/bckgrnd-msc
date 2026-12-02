@@ -20,6 +20,16 @@ export default tseslint.config(
       'screenshots/',
       'test-results/',
       'playwright-report/',
+      // The mobile shell: Composer packages, NativePHP's generated native projects,
+      // and the copies scripts/sync-shared.mjs makes of files linted at the root.
+      'mobile/vendor/',
+      'mobile/nativephp/',
+      'mobile/storage/',
+      'mobile/bootstrap/',
+      'mobile/public/build/',
+      'mobile/public/wasm/',
+      'mobile/public/shared/',
+      'mobile/public/probe.js',
     ],
   },
   js.configs.recommended,
@@ -55,6 +65,15 @@ export default tseslint.config(
     // The browser checks drive Playwright: page.evaluate() callbacks run in the page.
     files: ['tools/**/*.mjs'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
+    files: ['mobile/tools/**/*.mjs'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
+    // The diagnostics screen's script runs in the phone's WebView.
+    files: ['mobile/public/**/*.js'],
+    languageOptions: { globals: { ...globals.browser } },
   },
   {
     files: ['frontend/worklets/**/*.js'],

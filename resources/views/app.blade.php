@@ -8,7 +8,10 @@
     <title>bckgrnd-msc</title>
     <meta name="description" content="An EDM instrumental split into stems. Cut any part — the rest keeps playing.">
     <meta name="theme-color" content="#090a0c">
-    @if(config('nativephp-internal.running'))
+    {{-- The desktop file bridge (/api/native/projects) needs nativephp/desktop. NativePHP
+         Mobile sets nativephp-internal.running too, and has no such bridge, so a phone
+         gets no token and the UI keeps its browser-style import and download. --}}
+    @if(config('nativephp-internal.running') && class_exists(\Native\Desktop\Dialog::class))
     <meta name="bckgrnd-native-token" content="{{ hash_hmac('sha256', 'bckgrnd-projects', (string) config('nativephp-internal.secret')) }}">
     @endif
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
