@@ -25,7 +25,7 @@ One React UI, one Rust/WASM engine and one PHP music library, in every shell.
 |---|---|---|
 | Web | Static build on Netlify, no PHP at runtime | Live |
 | Desktop | NativePHP Desktop 2.4 (Linux) | Night 6 release candidate |
-| Android | NativePHP Mobile 4.9, embedded PHP 8.4 (`mobile/`) | Mobile Night 1: shell and diagnostics done; device test pending. See [docs/mobile/](docs/mobile/README.md) |
+| Android | NativePHP Mobile 4.9, embedded PHP 8.4 (`mobile/`) | Mobile Night 1: debug APK builds (PHP 8.4.28, arm64); Pixel 5 test pending. See [docs/mobile/](docs/mobile/README.md) |
 | iOS | NativePHP Mobile (`mobile/`) | Not built yet; secure-context question open ([why](docs/mobile/README.md#ios)) |
 | MCP companion | Renders saved projects with the same engine | Saved-project rendering |
 

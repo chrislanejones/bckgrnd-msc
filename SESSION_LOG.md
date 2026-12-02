@@ -712,3 +712,41 @@ finish playback, defer the WAV export. The export is planned in `docs/NIGHT14_SP
 | Wasm | **256,719 B** (was 251,517, **+5,202 B, +2.1%**) |
 
 **12-01-2026:** Chris accepted ADR-030. Pushed as PR #18 (base `night12/parking`).
+
+# Mobile Night 1 — make it run (12-02-2026)
+
+Branch `claude/tender-hamilton-9pbizm` (cloud session; the plan named
+`mobile/night1`), from main at `1c726ad`. Regular roadmap paused for two mobile
+nights. Plan and device checklist: [docs/mobile/NIGHT1.md](docs/mobile/NIGHT1.md).
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| `mobile/` is its own Laravel 12 app, fed by `scripts/sync-shared.mjs` (ADR-031, draft) | NativePHP Mobile bundles only the app it runs in; desktop and mobile packages both want `config/nativephp.php`, a provider and `native:*` commands |
+| `mobile/nativephp.lock` pins the phone's PHP to 8.4 | NativePHP otherwise follows the host PHP, and on 8.3 it shipped 8.3.37 |
+| `.wasm` served by a Laravel route | Not on the Android WebView's static list; the engine 404'd |
+| Desktop token needs `Native\Desktop\Dialog` | NativePHP Mobile sets `nativephp-internal.running` too |
+| `/diagnostics` is the Night 1 start page | Measurements on the device before trusting the app there |
+| `nativephp/mobile-ui` installed and registered, unused | The plan's documented workflow; Night 2 may use native chrome |
+| Portrait and landscape allowed on phones | Night 2 decides which the workspace keeps |
+| README split into README, docs/GUIDE.md, docs/DEVELOPMENT.md | Chris asked for a neater, better-divided README; sections moved unchanged |
+
+## Gates
+
+| Gate | Result |
+|---|---|
+| Mobile PHPUnit (PHP 8.4.11) | **OK, 30 tests**: 11 mobile, 19 root API tests against the mobile kernel |
+| Root PHPUnit (PHP 8.4.11) | 319 of 320; `ProjectFilesTest::test_failed_write_keeps_previous_bytes` fails only because the container runs as root |
+| Root PHPUnit before/after the Blade change (PHP 8.3) | Identical: the same 3 environment failures, nothing new |
+| `mobile/tools/verify-webview.mjs` (Pixel 5, Android routing) | **31/31**: all eight stems, 0 ms clock drift, 0 late telemetry frames, wasm via PHP as `application/wasm`, no request off 127.0.0.1 |
+| typecheck, lint | Pass; lint has the same 5 warnings as before (`mobile/vendor` now ignored) |
+| Android debug APK | **Built**: `native:run android` (Gradle `assembleDebug`, 4 m 10 s), 110 MB, `com.chrislanejones.bckgrndmsc`, target SDK 36, arm64-v8a, embedded PHP **8.4.28**. Bundle checked: engine wasm, worklet, app, library, shared PHP, contracts, diagnostics; no `APP_KEY` in the shipped `.env`. Install step failed as expected (no device) |
+| Device (Pixel 5) | Not run: no phone attached to the cloud session. Chris's steps |
+
+## Environment notes
+
+The cloud container had PHP 8.3 and no Android SDK. A personal environment
+`bckgrnd-msc` adds `dl.google.com`, `bin.nativephp.com` and `jitpack.io`. PHP 8.4.11 was
+built from Ubuntu's source tarball into `/opt/php84`; SDK platform 36, build-tools 36,
+NDK 27.0.12077973 and CMake 3.22.1 into `/opt/android-sdk`. None of that is in the repo.

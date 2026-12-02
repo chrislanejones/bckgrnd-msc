@@ -124,18 +124,30 @@ loads, before considering any other audio engine.
 
 ## 5. Acceptance checklist
 
-- [ ] NativePHP Mobile shell created
+Ticked only where proven; the rest need the Pixel 5.
+
+- [x] NativePHP Mobile shell created
 - [ ] Android application launches
-- [ ] React application loads
-- [ ] Rust/WASM engine initializes
-- [ ] All eight stems play
+- [ ] React application loads (in the emulated WebView: yes)
+- [ ] Rust/WASM engine initializes (in the emulated WebView: yes)
+- [ ] All eight stems play (in the emulated WebView: yes, measured)
 - [ ] Scene controls work
-- [ ] Packaged app works in airplane mode
-- [ ] Debug APK produced
-- [ ] Desktop and web builds remain unaffected
+- [ ] Packaged app works in airplane mode (emulated: no request leaves 127.0.0.1)
+- [x] Debug APK produced (cloud session, 12-02-2026: 110 MB, arm64-v8a, PHP 8.4.28)
+- [x] Desktop and web builds remain unaffected (root PHPUnit unchanged, typecheck, lint)
 
 ## What was verified before the device (12-02-2026, cloud session)
 
-See the session log entry "Mobile Night 1". In short: the shell, the shared API tests
-against the mobile kernel, and `tools/verify-webview.mjs` (Pixel 5 profile, Android
-routing emulated) pass; the root suites are unchanged.
+See the session log entry "Mobile Night 1". In short: the mobile tests and the shared
+API tests pass against the mobile kernel on PHP 8.4; `tools/verify-webview.mjs` (Pixel 5
+profile, Android routing emulated) passes 31/31; the root suites are unchanged; and
+`native:run android` built a 110 MB arm64 debug APK with PHP 8.4.28. Nothing has run on
+a real phone yet.
+
+### Installing that APK without building it yourself
+
+The APK from the cloud session can be sideloaded: copy `app-debug.apk` to the phone,
+open it, and allow "Install unknown apps" for the app you opened it from when asked.
+It's signed with a throwaway debug key, so a later build from your machine needs
+`adb uninstall com.chrislanejones.bckgrndmsc` first (Android refuses an update signed
+by a different key).
