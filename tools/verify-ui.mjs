@@ -19,6 +19,7 @@ import { repeatChecks } from './verify-ui-repeat.mjs';
 import { recordingChecks } from './verify-ui-recording.mjs';
 import { drawerChecks } from './verify-ui-drawer.mjs';
 import { arrangementChecks } from './verify-ui-arrangement.mjs';
+import { exportChecks } from './verify-ui-export.mjs';
 
 const baseUrl = process.argv[2] ?? 'http://127.0.0.1:8080';
 const executablePath =
@@ -1366,6 +1367,9 @@ try {
 
   // ---- The take as a timeline (Night 11B): tools/verify-ui-arrangement.mjs.
   await arrangementChecks({ open, check });
+
+  // ---- Exporting the arrangement (Night 14): tools/verify-ui-export.mjs.
+  await exportChecks({ open, check });
 
   // ---- Tablet: the library is an overlay opened from the transport. -----------
   {
