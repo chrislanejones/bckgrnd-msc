@@ -279,6 +279,29 @@ try {
   }
   if (shots) await page.screenshot({ path: resolve(shots, 'arrange.png') });
 
+  // Night 14 on the phone: the working arrangement rendered offline in the export worker,
+  // from the Projects page, out through the same chunked upload and share sheet.
+  await tab('Projects').tap();
+  await page.getByRole('radio', { name: 'Arrangement' }).tap();
+  const meta = await page.getByTestId('export-meta').textContent();
+  const wavsBefore = new Set(outbox().filter((f) => f.endsWith('.wav')));
+  await page.getByRole('button', { name: 'Render arrangement' }).tap();
+  await sheet.getByRole('button', { name: 'Share' }).and(page.locator(':enabled')).waitFor({ timeout: 180_000 });
+  await sheet.getByRole('button', { name: 'Share' }).tap();
+  await sheet.getByText('Opened the share sheet.').waitFor({ timeout: 5000 });
+  const arrWav = outbox().find((f) => f.endsWith('.wav') && !wavsBefore.has(f));
+  const arrBytes = arrWav ? readFileSync(join(storage, 'app', 'outbox', arrWav)) : Buffer.alloc(0);
+  const frames = arrBytes.length >= 44 ? arrBytes.readUInt32LE(40) / 4 : 0;
+  const bpm = Number(/(\d+(?:\.\d+)?) BPM/.exec(meta ?? '')?.[1]);
+  const bars = Number(/(\d+) bars/.exec(meta ?? '')?.[1]);
+  const nominal = (bars * 16 * 15 / bpm + 2) * 48000;
+  check('export: the arrangement renders on the phone, reaching the outbox and the share sheet',
+    /-arrangement-r\d+\.wav$/.test(arrWav ?? '') && arrBytes.subarray(0, 4).toString('latin1') === 'RIFF' && arrBytes.readUInt32LE(24) === 48000
+      && arrBytes.length === 44 + frames * 4 && Math.abs(frames - nominal) <= bars * 16,
+    `${arrWav} · ${meta} · ${frames} frames vs ${Math.round(nominal)} · ${(arrBytes.length / 1048576).toFixed(1)} MB`);
+  await page.goBack();
+  if (shots) await page.screenshot({ path: resolve(shots, 'export-arrangement.png') });
+
   // Landscape: eight vertical faders across, tabs down the left.
   await page.setViewportSize({ width: 851, height: 393 });
   await tab('Mix').tap();
