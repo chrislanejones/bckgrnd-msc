@@ -25,7 +25,7 @@ One React UI, one Rust/WASM engine and one PHP music library, in every shell.
 |---|---|---|
 | Web | Static build on Netlify, no PHP at runtime | Live |
 | Desktop | NativePHP Desktop 2.4 (Linux) | Night 6 release candidate |
-| Android | NativePHP Mobile 4.9, embedded PHP 8.4 (`mobile/`) | Mobile Night 1: debug APK builds (PHP 8.4.28, arm64); Pixel 5 test pending. See [docs/mobile/](docs/mobile/README.md) |
+| Android | NativePHP Mobile 4.9, embedded PHP 8.4 (`mobile/`) | Mobile Night 2: four phone workspaces, native file open/save/share; debug APK builds. Checked in an emulated Pixel 5 browser only; the phone test is pending. See [docs/mobile/](docs/mobile/README.md) |
 | iOS | NativePHP Mobile (`mobile/`) | Not built yet; secure-context question open ([why](docs/mobile/README.md#ios)) |
 | MCP companion | Renders saved projects with the same engine | Saved-project rendering |
 
@@ -38,9 +38,11 @@ and the [release checklist](docs/RELEASE_CHECKLIST.md). Production build `885e51
 was verified in fresh and previously cached sessions. Windows, macOS and real
 phones are untested. Pushed source is not deployment evidence.
 
-The regular roadmap is paused for two mobile nights: Mobile Night 1 (make it run on an
-Android phone) and Mobile Night 2 (make it usable there). Night 1's build steps and
-device checklist are in [docs/mobile/NIGHT1.md](docs/mobile/NIGHT1.md).
+Two mobile nights ran on a branch: Mobile Night 1 (make it run on an Android phone)
+and Mobile Night 2 (make it usable there). Building it:
+[docs/mobile/MOBILE_BUILD.md](docs/mobile/MOBILE_BUILD.md); what Night 2 added and what
+is still unverified: [docs/mobile/MOBILE_NIGHT2_SPEC.md](docs/mobile/MOBILE_NIGHT2_SPEC.md).
+The regular roadmap resumes after the Pixel 5 test.
 
 ## Quick start
 

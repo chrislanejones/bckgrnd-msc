@@ -743,6 +743,9 @@ not. Things to settle before or while building it:
 
 ## Found on Mobile Night 1 (12-02-2026)
 
+Mobile items now live in [docs/mobile/MOBILE_PARKING_LOT.md](docs/mobile/MOBILE_PARKING_LOT.md);
+the open ones below are carried there.
+
 The "Planned: NativePHP mobile app" section above is partly answered: the Android
 WebView serves the app from `http://127.0.0.1`, a secure context, so `AudioWorklet`
 exists there; the old app id and `floor-desktop/` were already gone. Device audio,

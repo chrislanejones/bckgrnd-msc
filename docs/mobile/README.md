@@ -3,7 +3,11 @@
 bckgrnd-msc on Android (and later iOS), from the same React UI, Rust/WASM engine and
 PHP music library as the web and desktop builds. Decision record:
 [ADR-031](../adr/031-the-mobile-shell-is-its-own-laravel-app-fed-by-a-sync-step.md).
-Night 1 build steps and the device test: [NIGHT1.md](NIGHT1.md).
+Building and installing: [MOBILE_BUILD.md](MOBILE_BUILD.md). The phone workspace and
+native files (Night 2): [MOBILE_NIGHT2_SPEC.md](MOBILE_NIGHT2_SPEC.md) and
+[ADR-032](../adr/032-the-phone-app-fills-the-webviews-file-gaps-and-keeps-projects-in-php-storage.md).
+Open items: [MOBILE_PARKING_LOT.md](MOBILE_PARKING_LOT.md). Night 1's first build and
+the device test: [NIGHT1.md](NIGHT1.md).
 
 ## Layout
 
@@ -11,12 +15,16 @@ Night 1 build steps and the device test: [NIGHT1.md](NIGHT1.md).
 bckgrnd-msc/
   app/ contracts/ frontend/ engine-core/ public/   shared sources (unchanged)
   mobile/                                           NativePHP Mobile 4.9 shell
-    composer.json         Laravel 12, nativephp/mobile, nativephp/mobile-ui; platform PHP 8.4.1
+    composer.json         Laravel 12, nativephp/mobile, mobile-ui, mobile-share, a document
+                          picker plugin (both pinned); platform PHP 8.4.1
     config/nativephp.php  app id, version, orientation, appearance
-    routes/               the shared API, the page, /diagnostics, the .wasm route
-    app/Http/Controllers/ WasmAssetController, DiagnosticsController (mobile-only)
-    resources/views/      diagnostics.blade.php (app.blade.php is synced)
+    routes/               the shared API, the page, /diagnostics, the .wasm route,
+                          /api/mobile/projects and /api/mobile/files
+    app/Http/Controllers/ WasmAssetController, DiagnosticsController, MobileProjectController,
+                          MobileFileController (mobile-only)
+    resources/views/      diagnostics.blade.php, platform-head.blade.php (app.blade.php is synced)
     public/diagnostics.js the diagnostics screen's WebView half
+    public/mobile-shell.js    the WebView's file chooser and download stand-ins (ADR-032)
     scripts/sync-shared.mjs   copies shared code and built assets in (gitignored)
     tools/verify-webview.mjs  Pixel 5 browser check with Android request routing
     tests/                mobile tests; mobile/phpunit.xml also runs the root API tests
@@ -46,6 +54,16 @@ Storage (`storage/`) lives in a `persisted_data` folder that survives app update
 presets saved through the shared `PresetController` persist on the phone. The browser
 project store (localStorage) persists in the WebView's profile.
 
+## What the phone app adds
+
+- The page includes `platform-head` (the shared page's `@includeIf`): a
+  `bckgrnd-shell=mobile` mark, `viewport-fit=cover` and `mobile-shell.js`. The React app
+  sees the mark and, on a phone-sized screen, shows the four workspaces (Mix, Pattern,
+  Arrange, Projects) and saves projects through `/api/mobile/projects`.
+- `mobile-shell.js` turns a file input's click into the system document picker and an
+  `<a download>` into an upload plus a Save to device / Share sheet. Details in
+  [MOBILE_NIGHT2_SPEC.md](MOBILE_NIGHT2_SPEC.md).
+
 ## Desktop-only pieces left out
 
 - `/api/native/projects/{action}` and `NativeProjectController`: the desktop file bridge
@@ -55,7 +73,7 @@ project store (localStorage) persists in the WebView's profile.
   `Native\Desktop\Dialog` to exist. Without that guard the phone UI would switch to the
   desktop project store and call the missing bridge.
 
-Mobile Night 2 decides what replaces them (native share sheet, file picker, WAV export).
+On the phone, the picker, the Save dialog and the share sheet replace them (Night 2).
 
 ## Checks
 
@@ -71,9 +89,10 @@ POST body shim, or PHP 8.4 (it runs the local PHP CLI). That's the device checkl
 ## Still untested on a real device
 
 Device audio output, interruptions (calls, other apps), screen locking and
-backgrounding, safe areas, two-finger gestures and touch screen readers. The open
-questions behind them are in [PARKING_LOT.md](../../PARKING_LOT.md) ("Planned: NativePHP
-mobile app"); Night 1's device test covers the audio ones.
+backgrounding, safe areas, two-finger gestures, the plugins' native pickers and share
+sheet, and touch screen readers. The list is in
+[MOBILE_PARKING_LOT.md](MOBILE_PARKING_LOT.md); Night 1's device test covers the audio
+ones.
 
 ## iOS
 
