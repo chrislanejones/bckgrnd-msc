@@ -56,7 +56,7 @@ const pickedDir = join(scratch, 'cache', 'picked-documents');
 mkdirSync(pickedDir, { recursive: true });
 
 // The Android routing, server-side (see the router for why not in Playwright).
-const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', 'public', 'tools/webview-router.php'], {
+const php = spawn('php', ['-d', 'variables_order=EGPCS', '-S', `127.0.0.1:${port}`, '-t', 'public', 'tools/webview-router.php'], {
   cwd: mobile, stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, LARAVEL_STORAGE_PATH: storage },
 });
 let phpLog = '';
