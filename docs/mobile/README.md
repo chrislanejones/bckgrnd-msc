@@ -6,7 +6,8 @@ PHP music library as the web and desktop builds. Decision record:
 Building and installing: [MOBILE_BUILD.md](MOBILE_BUILD.md). The phone workspace and
 native files (Night 2): [MOBILE_NIGHT2_SPEC.md](MOBILE_NIGHT2_SPEC.md) and
 [ADR-032](../adr/032-the-phone-app-fills-the-webviews-file-gaps-and-keeps-projects-in-php-storage.md).
-Open items: [MOBILE_PARKING_LOT.md](MOBILE_PARKING_LOT.md). Night 1's first build and
+The arrangement WAV export on the phone (Night 3):
+[MOBILE_NIGHT3_SPEC.md](MOBILE_NIGHT3_SPEC.md) and ADR-033. Open items: [MOBILE_PARKING_LOT.md](MOBILE_PARKING_LOT.md). Night 1's first build and
 the device test: [NIGHT1.md](NIGHT1.md).
 
 ## Layout

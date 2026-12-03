@@ -11,7 +11,7 @@ architecture is in [README.md](README.md); what's still open in
 
 | Need | Version | Notes |
 |---|---|---|
-| PHP CLI | **8.4** | Must match the phone's PHP (`mobile/nativephp.lock`); see below |
+| PHP CLI | **8.4**, with **GD** | Must match the phone's PHP (`mobile/nativephp.lock`); see below. `native:run` resizes `public/icon.png` into the launcher icons with GD (`imagecreatefrompng`) and stops without it |
 | rsync | any | NativePHP copies the app bundle with it |
 | Composer, Node 22, pnpm 10 | as root project | |
 | Rust + `wasm-pack` + `wasm-opt` | as root project | `pnpm run build:engine` |
@@ -28,6 +28,21 @@ sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.
 `native:run` with `mobile/nativephp.lock` and, on a mismatch, re-installs the host's
 version and rewrites the lock. On PHP 8.3 that silently ships 8.3. Use PHP 8.4, and if
 `git diff mobile/nativephp.lock` shows a change after a build, put it back.
+
+**Build the web assets with PHP 8.4 too.** `pnpm run build:static` re-exports
+`public/library` with whatever `php` is on `PATH`. PHP 8.3 rounds one Basement value
+differently (0.25 against 8.4's 0.24), and the mobile and root API tests then fail with
+"public/library/basement.json is stale". Put 8.4 first on `PATH`, or `git checkout
+public/library` after a build with another PHP.
+
+**The first build needs `native:install android`.** On a fresh checkout
+`native:run android` stops with "No Android project found at [nativephp/android]";
+`composer android:install` (or `php artisan native:install android --no-interaction`)
+writes it first.
+
+**Composer refuses scripts as root** where plugins are disabled (some CI and cloud
+containers): `composer test` then aborts before running anything. Run its two steps
+yourself, `node scripts/sync-shared.mjs` then `php vendor/bin/phpunit`.
 
 **The plugins come from git.** `mobile/composer.lock` pins `nativephp/mobile-share`
 1.1.1 and `smronju/nativephp-document-picker` 1.1.2 (ADR-032). Where GitHub's zip

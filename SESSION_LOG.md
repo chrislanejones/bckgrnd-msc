@@ -795,3 +795,60 @@ device. The root browser checks need `PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chrom
 
 The Pixel 5 run (`/diagnostics` first, then the workspaces and files). Then the regular
 roadmap resumes.
+
+# Mobile Night 3: the arrangement export, on the phone (12-03-2026)
+
+Branch `claude/clever-franklin-9sjuqd` from main `43ff4ae`. Spec and results:
+[docs/mobile/MOBILE_NIGHT3_SPEC.md](docs/mobile/MOBILE_NIGHT3_SPEC.md). No phone was
+attached: everything below ran in the cloud container.
+
+The brief was a NativePHP Mobile proof of concept ("Mobile Night 1"). Mobile Nights 1 and
+2 are already on main (PR #20, #21), so the session didn't repeat them. What wasn't on the
+phone was PR #19's Night 14 WAV export, and #19 can't merge: its Night 13 (`arrangement.rs`)
+conflicts with the merged one (PR #18, `arrange.rs`) in 14 files. Chris chose to port
+Night 14 onto main's player.
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Port Night 14 onto `arrange.rs`; don't merge #19 | #18's player is merged and its ADR-030 accepted; #19 would replace it |
+| `ended_at` set where `arrangement_ends_here` fires in `process()` | The render cuts on the engine's own end sample, as #19 did; main has no end modes, and its end is already #19's TAIL |
+| The start folded into the project before `applyProject` (`startProject`), then `set_loop`, `set_repeat_division` | Live Play sends the same values (`instrument.ts` `play`); the master level stays the project's, as live |
+| Scenes render without their lanes | That is what main's live playback plays (ADR-030); the export plays what Play plays |
+| ExportGroup inside the shared `ProjectPanel` | The phone's Projects page is that panel, so the phone gets it with no mobile code |
+| ADR-033, not 031 | 031 and 032 are the mobile shell's on main |
+| A `MOBILE_NIGHT3_SPEC.md`, not a second Night 1 spec | `NIGHT1.md` and `MOBILE_NIGHT2_SPEC.md` exist; tonight is the third mobile session |
+
+## Gates
+
+| Gate | Result |
+|---|---|
+| `cargo test --release` (engine-core) | **OK**: 334 lib tests (5 new `render_tests`) and every integration suite, `no_alloc` included |
+| `tools/check-arrangement-render.mjs` (built wasm, Warehouse) | **35/35**: render context = live context (cues, scenes, start); every cue on its step; 731,520 frames at 48 kHz against 731,429 nominal; header and size exact; start tempo honoured; same bytes twice and after a mix export; tail on/off identical before the fade; ≤ 64 Ki-frame chunks; cancel; four refusals |
+| `verify:web` | **11/11 ok** (contract, scenes, recording, arrangement, editing, arrangement render, typecheck, lint, dist audit, static library/audio, static projects/export) |
+| `verify:desktop` | contract, scenes, recording, arrangement, editing, arrangement render, typecheck, lint, editor, audio, projects: **ok**. ui: first run **failed one check**, "390x844: project dialog buttons are at least 44px" (the new export segments were 32 px); fixed (`3e4e90e`), then `verify-ui.mjs` alone **1,115/1,115**, the 19 export checks among them. phpunit: the root-uid case |
+| Mobile PHPUnit (PHP 8.4.11) | **OK, 36 tests, 579 assertions** |
+| Root PHPUnit (PHP 8.4.11) | 320 of 321: the root-uid `ProjectFilesTest` case, as Nights 1 and 2 |
+| `mobile/tools/verify-webview.mjs` | **52/52** (one new): a 16-bar arrangement at 126 BPM rendered from the phone's Projects page, 1,559,040 frames against 1,558,857 nominal, 5.9 MB, out through the chunked upload and the share sheet; wasm through PHP as on Android; nothing off 127.0.0.1 |
+| Android debug APK | **Built** from `3e4e90e` (first build 5 m 43 s with Gradle at one worker after Maven Central's 429; rebuilt after the touch-target fix through `native:run`, 3 s with the cache), 110,787,352 bytes, SHA-256 `8700a9a45fbcf7c5c4d24b7eff051d563d0f3c3c296dab067fa95be9a29de796`, `com.chrislanejones.bckgrndmsc`, target SDK 36, arm64-v8a, PHP **8.4.28**, `nativephp.lock` unchanged. Bundle 15.5 MB: engine wasm byte-identical to `public/wasm` (`7e2d6780…f931fa`), the export worker with the arrangement renderer, `app.js` with Render arrangement, `mobile-shell.js`; no `APP_KEY` in the shipped `.env`; start page `/diagnostics`. Permissions NativePHP's own |
+| Device (Pixel 5) | **Not run.** Nothing was heard, touched or timed on a phone |
+| iOS | Not built (no Mac) |
+
+## Environment notes
+
+This container started with PHP 8.3, no Android SDK and no wasm-pack. A background agent
+built PHP 8.4.11 into `/opt/php84` (GD added afterwards: `native:run` needs it for the
+launcher icon) and installed SDK 36, build-tools 36, NDK 27.0.12077973 and CMake 3.22.1
+into `/opt/android-sdk`, plus wasm-pack and binaryen. JDK 21 was already there. Composer
+fell back to git clones (GitHub's zip API refused it). Composer won't run scripts as root
+here, so `composer test` was run as its two steps. `native:run` first failed for want of
+`native:install android`, then GD, then Maven Central's 429; Gradle with one worker built
+on the first try. A `build:static` under PHP 8.3 rewrote `public/library/basement.json`
+(one rounding) and failed the API tests until it was put back; MOBILE_BUILD.md now says so.
+
+## Next
+
+The Pixel 5: install the APK (or build it with `composer android:run`), run
+`/diagnostics`, then render an arrangement on the phone and time it. Then close PR #19
+and PR #17 as superseded, and the regular roadmap resumes with Night 15.

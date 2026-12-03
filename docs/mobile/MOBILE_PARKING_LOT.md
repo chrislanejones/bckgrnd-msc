@@ -7,7 +7,8 @@ from it is carried here so the mobile work has one list.
 ## Not verified yet (needs the Pixel 5, or an iPhone)
 
 Everything below passed in Chromium with a Pixel 5 profile and Android's request
-routing emulated (`mobile/tools/verify-webview.mjs`, 51 checks), and nowhere else.
+routing emulated (`mobile/tools/verify-webview.mjs`, 52 checks since Mobile Night 3), and
+nowhere else.
 
 - Physical Android playback: eight stems, scene transitions, Rise, Fill, Beat Repeat,
   arrangement playback, by ear and on the diagnostics screen.
@@ -21,8 +22,24 @@ routing emulated (`mobile/tools/verify-webview.mjs`, 51 checks), and nowhere els
   the page says why. Unverified on a real lifecycle.
 - WAV export time and memory on the phone. Desktop Chromium: 18.8 MB JS heap while
   playing on Mix, 60 fps. The diagnostics screen now reports both on the device.
+- Arrangement export on the phone (Mobile Night 3): render time, memory and heat for a
+  long arrangement. A 16-bar render took seconds on desktop Chromium; the Pixel 5's
+  worker is slower, and the finished WAV is held as Blob parts then uploaded whole
+  (30-minute cap, about 346 MB at 48 kHz).
 - Offline (airplane mode) with the plugins in the build.
 - Everything on iOS (see below).
+
+## Found on Mobile Night 3 (12-03-2026)
+
+- **The phone holds a whole arrangement WAV twice.** The export worker streams 64 Ki-frame
+  chunks, but the page keeps them as Blob parts, then `mobile-shell.js` reads the Blob to
+  upload it in 4 MB chunks. A 30-minute export is ~346 MB at 48 kHz, which a Pixel 5
+  WebView may not survive. Streaming the worker's chunks straight to the outbox upload
+  would hold one chunk at a time. Measure on the device first. (mobile, export)
+- **No progress on the phone's share sheet while uploading.** The render shows progress;
+  the upload that follows it doesn't. (mobile UI)
+- **The cloud container's PHP 8.4 lacked GD**, which `native:run` needs for the launcher
+  icon. Now in MOBILE_BUILD.md's setup table. (toolchain)
 
 ## Found on Mobile Night 2 (12-03-2026)
 

@@ -787,3 +787,29 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   The script had never launched in the cloud container before tonight: it now honours
   `PLAYWRIGHT_CHROMIUM` like verify-ui, -editor and -audio. First suspect: `blocked`
   (the Humanize preview earlier in the script) after the reload.
+
+## Found porting Night 14 onto main (Mobile Night 3, 12-03-2026)
+
+- **PR #19 and PR #17 are superseded.** Their Night 13 (`arrangement.rs`) lost to the
+  merged PR #18 (`arrange.rs`); Night 14's export is now on `claude/clever-franklin-9sjuqd`
+  against main's player (ADR-033). Recommend closing both once that merges. PR #19's
+  Night 10–12 work already reached main through #12–#16. (process)
+- **The step clock rounds every step up to a whole sample** (carried from PR #19's
+  Night 14B notes). `Transport::tick` doesn't carry the fraction, so songs run about
+  0.01–0.03 % slow: the 8-bar check renders 731,520 frames against 731,429 nominal at
+  48 kHz. The export's length is exact (the engine's); its estimate is nominal. Carrying
+  the fraction fixes the tempo but changes every render's bytes once. (engine)
+- **`reset_noise` is render-only.** It resets the thread's stream; beside a live engine on
+  the same thread it would shift that engine's hats. Only the export worker and Node
+  renders call it. (engine)
+- **The end event carries the last step's serial.** `arrangement ended` is raised on the
+  end onset before the serial counts it, so its serial is step `length - 1`'s, not
+  `length`'s. The render cuts on the end sample, so the WAV is right. A reader that maps
+  serials to steps should know. (engine, docs)
+- **Not ported from PR #19:** a live-against-offline event comparison (main's player has no
+  stop end mode to run "live" in Node; the check compares compiled cues, scenes and start
+  instead) and `engine-core/examples/render_hashes.rs`. (QA)
+- **A real waveform after the render.** Nothing is drawn because nothing is rendered
+  before Render; peaks could come back with the result. (UI)
+- **The desktop sends the whole WAV to PHP.** `nativeAction('export', buffer)` holds the
+  file in memory twice; the 30-minute cap bounds it (~346 MB). (desktop)
