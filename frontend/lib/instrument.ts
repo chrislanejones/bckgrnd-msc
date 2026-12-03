@@ -2343,6 +2343,8 @@ export function useInstrument() {
       rotate: resolveFillAt('rotate', liveStyles, liveBeats, playLength, fillCursor).style,
     },
     hasFill: Boolean(track?.fills?.length),
+    /** The library's fill styles and beat fills for the loaded track, as the engine has them (an arrangement render loads the same). */
+    fillLibrary: { styles: liveStyles, beats: liveBeats },
     /** Fill at, the phrase length and Finish with Fill: app preferences. */
     fillAt,
     phraseBars,
