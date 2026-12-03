@@ -7126,11 +7126,14 @@ html[data-control-drag="yes"] * {
   .export-progress > span { transition: none; }
 }
 
-/* The phone's Projects page: the export choices are touch targets too. */
-.app[data-shell="mobile"] .project-page .export-source .segment,
-.app[data-shell="mobile"] .project-page .export-rate .segment,
-.app[data-shell="mobile"] .project-page label.export-tail {
-  min-height: 44px;
+/* Below 900 px every Projects button is a full touch target (--control-md), the
+   export choices included: in the browser's dialog and on the phone's Projects page. */
+@media (max-width: 899.98px) {
+  .project-dialog .export-source .segment,
+  .project-dialog .export-rate .segment,
+  .project-dialog label.export-tail {
+    min-height: var(--control-md);
+  }
 }
 .app[data-shell="mobile"] .project-page .export-source.segmented,
 .app[data-shell="mobile"] .project-page .export-rate.segmented {
