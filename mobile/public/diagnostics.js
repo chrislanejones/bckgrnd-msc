@@ -230,6 +230,16 @@ async function audio() {
     const wallStart = performance.now();
     const audioStart = ctx.currentTime;
     let jumped = false;
+    // Rendering alongside the audio: every animation frame's interval while it plays.
+    const frameGaps = [];
+    let lastDraw = 0;
+    let drawing = true;
+    const onFrame = (t) => {
+      if (lastDraw) frameGaps.push(t - lastDraw);
+      lastDraw = t;
+      if (drawing) requestAnimationFrame(onFrame);
+    };
+    requestAnimationFrame(onFrame);
     while (performance.now() - wallStart < PLAY_MS) {
       if (!jumped && performance.now() - wallStart >= INTRO_MS) {
         node.port.postMessage({ type: 'audition', bar: FULL_BAR });
@@ -244,6 +254,7 @@ async function audio() {
       }
       await new Promise((r) => setTimeout(r, 20));
     }
+    drawing = false;
     const wallElapsed = performance.now() - wallStart;
     const audioElapsed = (ctx.currentTime - audioStart) * 1000;
     node.port.postMessage({ type: 'transport', deck: 'a', action: 'stop' });
@@ -283,6 +294,23 @@ async function audio() {
       result.playoutStats = { fallbackFramesEvents: s.fallbackFramesEvents, fallbackDuration: s.fallbackDuration, totalDuration: s.totalDuration, averageLatency: s.averageLatency };
       audioFact('playout stats', JSON.stringify(result.playoutStats));
     }
+    // Memory and drawing. performance.memory is Chromium's (Android WebView has it);
+    // the frame figures say whether the page kept drawing while the audio ran.
+    const byFrame = [...frameGaps].sort((x, y) => x - y);
+    const pct = (q) => (byFrame.length ? +byFrame[Math.min(byFrame.length - 1, Math.floor(byFrame.length * q))].toFixed(1) : null);
+    result.render = {
+      frames: byFrame.length,
+      fps: byFrame.length ? +(1000 / pct(0.5)).toFixed(0) : null,
+      p95FrameMs: pct(0.95),
+      maxFrameMs: byFrame.length ? +byFrame[byFrame.length - 1].toFixed(1) : null,
+      over50ms: byFrame.filter((g) => g > 50).length,
+      jsHeapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null,
+      jsHeapLimitMB: performance.memory ? +(performance.memory.jsHeapSizeLimit / 1048576).toFixed(0) : null,
+    };
+    audioFact('drawing while playing', `${result.render.fps ?? '?'} fps median, p95 ${result.render.p95FrameMs} ms, max ${result.render.maxFrameMs} ms, ${result.render.over50ms} frames over 50 ms`);
+    audioFact('JS heap (MB)', result.render.jsHeapMB === null ? 'not reported' : `${result.render.jsHeapMB} of ${result.render.jsHeapLimitMB}`);
+    audioCheck('page keeps drawing (no frame over 100 ms)', byFrame.length > 0 && result.render.maxFrameMs <= 100,
+      `max frame ${result.render.maxFrameMs} ms`, { warnOnly: true });
     audioCheck('master meter agrees with output', Math.abs(masterPeak - Math.max(peakL, peakR)) < 0.1, `telemetry ${masterPeak.toFixed(3)}`);
     audioCheck('no engine errors', errors.length === 0, errors.join('; ') || undefined);
   } catch (error) {

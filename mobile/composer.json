@@ -16,7 +16,9 @@
         "laravel/framework": "^12.0",
         "laravel/tinker": "^2.10",
         "nativephp/mobile": "^4.9",
-        "nativephp/mobile-ui": "^0.11"
+        "nativephp/mobile-share": "1.1.1",
+        "nativephp/mobile-ui": "^0.11",
+        "smronju/nativephp-document-picker": "1.1.2"
     },
     "require-dev": {
         "fakerphp/faker": "^1.24",

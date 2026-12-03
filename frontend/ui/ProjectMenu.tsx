@@ -6,10 +6,6 @@ import { StatusIndicator } from './controls';
 
 export function ProjectMenu({ projects: p }: { projects: ReturnType<typeof useProjects> }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const file = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState('');
-  // What is being typed, spaces included. The project keeps the trimmed name.
-  const [nameDraft, setNameDraft] = useState<string | null>(null);
   // The desktop File menu opens projects with this dialog shut. The warning still has to be seen.
   useEffect(() => { if (p.sourceWarning && !dialog.current?.open) dialog.current?.showModal(); }, [p.sourceWarning]);
   return <>
@@ -19,6 +15,28 @@ export function ProjectMenu({ projects: p }: { projects: ReturnType<typeof usePr
     </button>
     <dialog ref={dialog} className="project-dialog" aria-label="Projects">
       <div className="project-dialog-head"><h2>Projects</h2><button onClick={() => dialog.current?.close()} aria-label="Close projects">Close</button></div>
+      <ProjectPanel projects={p} />
+    </dialog>
+  </>;
+}
+
+/** The transport's projects button where Projects is a page of its own (the phone app). */
+export function ProjectStatusButton({ projects: p, onOpen, current }: { projects: ReturnType<typeof useProjects>; onOpen: () => void; current: boolean }) {
+  return (
+    <button type="button" className="save-status" onClick={onOpen} aria-current={current ? 'page' : undefined} aria-label={`Projects · ${p.status}`} title={p.status}>
+      <FolderOpen className="save-status-icon size-4" aria-hidden />
+      <StatusIndicator state={p.indicator.state} label={p.indicator.label} />
+    </button>
+  );
+}
+
+/** What the Projects dialog holds: name, save, files, export and the saved list. */
+export function ProjectPanel({ projects: p }: { projects: ReturnType<typeof useProjects> }) {
+  const file = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState('');
+  // What is being typed, spaces included. The project keeps the trimmed name.
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  return <>
       <label>Project name<input aria-label="Project name" value={nameDraft ?? p.name} onChange={(e) => { setNameDraft(e.target.value); p.rename(e.target.value); }} onBlur={() => setNameDraft(null)} /></label>
       <p role="status" data-testid="project-status" className="project-status">{p.notice || p.status}</p>
       {p.blocked && <p>{p.blocked}</p>}
@@ -74,7 +92,6 @@ export function ProjectMenu({ projects: p }: { projects: ReturnType<typeof usePr
           <button onClick={() => { if (window.confirm(`Delete saved copies of ${s.project.name}?`)) void p.remove(s.id); }}>Delete</button>
         </li>;
       })}</ul>
-    </dialog>
   </>;
 }
 

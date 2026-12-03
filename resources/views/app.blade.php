@@ -5,6 +5,8 @@
     @php($nonce = base64_encode(random_bytes(18)))
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-{{ $nonce }}' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    {{-- A shell's own head tags: the mobile app has a platform-head view; web and desktop don't. --}}
+    @includeIf('platform-head')
     <title>bckgrnd-msc</title>
     <meta name="description" content="An EDM instrumental split into stems. Cut any part — the rest keeps playing.">
     <meta name="theme-color" content="#090a0c">

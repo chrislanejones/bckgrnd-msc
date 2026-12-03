@@ -21,6 +21,23 @@ export class NativeProjectStore implements ProjectStore {
   async recover(snapshot: Snapshot) { await nativeAction('recover', { snapshot }); }
   async remove(id: string) { await nativeAction('remove', { id }); }
 }
+
+/** The NativePHP Mobile shell marks its page (mobile/resources/views/platform-head.blade.php). */
+export const isMobileShell = () => import.meta.env.VITE_STATIC !== '1' && document.querySelector<HTMLMetaElement>('meta[name="bckgrnd-shell"]')?.content === 'mobile';
+async function mobileAction<T = unknown>(action: string, body: unknown = {}): Promise<T> {
+  const response = await fetch(`/api/mobile/projects/${action}`, { method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.message ?? `Project storage failed (${response.status}).`);
+  return result as T;
+}
+/** The phone app's store: the desktop's project files (ProjectFiles), in the app's own storage. */
+export class MobileProjectStore implements ProjectStore {
+  list() { return mobileAction<ProjectRecord[]>('list'); }
+  async write(snapshot: Snapshot, expectedRevision: number) { await mobileAction('write', { snapshot, expectedRevision }); }
+  async recover(snapshot: Snapshot) { await mobileAction('recover', { snapshot }); }
+  async remove(id: string) { await mobileAction('remove', { id }); }
+}
 declare global {
   interface Window {
     BckgrndDesktop?: { onClose(fn: () => void): () => void; confirmClose(): void; onMenu(fn: (action: string) => void): () => void };

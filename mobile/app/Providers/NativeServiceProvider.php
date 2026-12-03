@@ -35,6 +35,10 @@ class NativeServiceProvider extends ServiceProvider
     {
         return [
             \Native\Mobile\UI\NativeUIServiceProvider::class,
+            \Native\Mobile\Providers\ShareServiceProvider::class,
+            \Smronju\NativephpDocumentPicker\DocumentPickerServiceProvider::class,
+        
+        
         
         ];
     }

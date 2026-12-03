@@ -9,14 +9,24 @@
 //    So /wasm/*.wasm reaches PHP here exactly as it does on the phone.
 //  - Anything not on 127.0.0.1 is aborted and recorded: on a phone in airplane mode
 //    it would fail, so the app must not need it.
+//  - The native file picker, share sheet and Save dialog (Mobile Night 2) are stubbed
+//    at their routes: the stub answers like the plugin and raises the same
+//    `native-event` the Android bridge would, with a real file in a
+//    cache/picked-documents/ directory. Everything behind them (the page's stand-ins
+//    in public/mobile-shell.js, the uploads, the PHP checks) runs for real.
 // What is not: the real WebView build, Android audio output, PHP 8.4 (this runs the
-// local PHP CLI), the POST body shim. Those are the device checklist's job.
+// local PHP CLI), the POST body shim, the plugins' own Kotlin. Those are the device
+// checklist's job.
+//
+// The PHP server gets its own storage directory (LARAVEL_STORAGE_PATH, as NativePHP
+// sets it on the phone), so saved projects and exports never land in mobile/storage.
 //
 // Usage, from mobile/ after `composer sync`:
 //   node tools/verify-webview.mjs [--screenshots <dir>]
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { chromium, devices } from 'playwright';
 
 const mobile = resolve(import.meta.dirname, '..');
@@ -37,8 +47,18 @@ if (!existsSync(resolve(publicDir, 'build-manifest.json'))) {
   process.exit(1);
 }
 
+// A throwaway storage directory, laid out as Laravel expects, and a stand-in for the
+// Android cache the document picker copies a chosen file into.
+const scratch = mkdtempSync(join(tmpdir(), 'bckgrnd-webview-'));
+const storage = join(scratch, 'storage');
+for (const dir of ['app', 'framework/views', 'framework/cache', 'logs']) mkdirSync(join(storage, dir), { recursive: true });
+const pickedDir = join(scratch, 'cache', 'picked-documents');
+mkdirSync(pickedDir, { recursive: true });
+
 // The Android routing, server-side (see the router for why not in Playwright).
-const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', 'public', 'tools/webview-router.php'], { cwd: mobile, stdio: ['ignore', 'ignore', 'pipe'] });
+const php = spawn('php', ['-S', `127.0.0.1:${port}`, '-t', 'public', 'tools/webview-router.php'], {
+  cwd: mobile, stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, LARAVEL_STORAGE_PATH: storage },
+});
 let phpLog = '';
 php.stderr.on('data', (d) => { phpLog += d; });
 const stop = () => { try { php.kill(); } catch { /* gone */ } };
@@ -74,7 +94,11 @@ context.on('response', (response) => {
 const pageErrors = [];
 const page = await context.newPage();
 page.on('pageerror', (e) => pageErrors.push(String(e)));
-page.on('console', (m) => { if (m.type() === 'error') pageErrors.push(m.text()); });
+// A failed request is checked by its URL below (one refusal is deliberate), not by the
+// console line Chromium logs for it, which carries no URL.
+page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) pageErrors.push(m.text()); });
+const failedRequests = [];
+page.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('/api/mobile/files/picked?path=%2F')) failedRequests.push(`${r.status()} ${r.url().slice(origin.length)}`); });
 
 try {
   // 1. The diagnostics screen, audio test included.
@@ -105,9 +129,172 @@ try {
   if (shots) await page.screenshot({ path: resolve(shots, 'app-playing.png') });
   await page.getByRole('button', { name: 'Stop the track' }).first().click();
 
+  // 3. The phone app's workspaces (Mobile Night 2), portrait.
+  await page.reload();
+  await page.getByRole('button', { name: 'Play the track' }).first().waitFor({ timeout: 30_000 });
+  const tabs = await page.getByRole('navigation', { name: 'Workspaces' }).getByRole('button').allTextContents();
+  check('workspaces: Mix, Pattern, Arrange, Projects', tabs.join(',') === 'Mix,Pattern,Arrange,Projects', tabs.join(','));
+  const tab = (name) => page.getByRole('navigation', { name: 'Workspaces' }).getByRole('button', { name, exact: true });
+  const layout = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.stem-row')];
+    const dock = document.querySelector('.phone-dock').getBoundingClientRect();
+    const last = rows.at(-1)?.getBoundingClientRect();
+    return { rows: rows.length, overflowX: document.documentElement.scrollWidth - innerWidth, lastRowBottom: last?.bottom, dockTop: dock.top };
+  });
+  check('mix: eight stem rows on one screen, no sideways scroll', layout.rows === 8 && layout.overflowX <= 0 && layout.lastRowBottom <= layout.dockTop,
+    `${layout.rows} rows, last ends ${Math.round(layout.lastRowBottom)} px, tabs at ${Math.round(layout.dockTop)} px, overflow ${layout.overflowX} px`);
+
+  // Touch mixer: a level, a cut.
+  const kick = page.getByRole('slider', { name: 'Kick volume' });
+  await kick.fill('0.5');
+  check('mix: level slider sets the stem', (await kick.getAttribute('aria-valuetext')) === '50%', await kick.getAttribute('aria-valuetext'));
+  await page.getByRole('button', { name: 'Cut Clap' }).tap();
+  check('mix: Cut toggles by touch', (await page.getByRole('button', { name: 'Bring in Clap' }).getAttribute('aria-pressed')) === 'true');
+  await page.getByRole('button', { name: 'Bring in Clap' }).tap();
+
+  // Rendering and memory while it plays on the Mix workspace.
+  await page.getByRole('button', { name: 'Play the track' }).first().tap();
+  const perf = await page.evaluate(() => new Promise((done) => {
+    const gaps = []; let last = 0; const end = performance.now() + 3000;
+    const tick = (t) => { if (last) gaps.push(t - last); last = t; if (t < end) requestAnimationFrame(tick); else finish(); };
+    const finish = () => {
+      gaps.sort((a, b) => a - b);
+      done({ fps: Math.round(1000 / gaps[Math.floor(gaps.length / 2)]), p95: +gaps[Math.floor(gaps.length * 0.95)].toFixed(1), max: +gaps.at(-1).toFixed(1),
+        heapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1048576).toFixed(1) : null });
+    };
+    requestAnimationFrame(tick);
+  }));
+  check('mix: drawing keeps up while playing (desktop CPU, not the phone)', perf.max < 100, `${perf.fps} fps median, p95 ${perf.p95} ms, max ${perf.max} ms, JS heap ${perf.heapMB} MB`);
+
+  // Going to the background stops the deck and says so.
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.getByRole('button', { name: 'Play the track' }).first().waitFor({ timeout: 5000 });
+  await page.evaluate(() => {
+    delete document.visibilityState;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const bgNote = await page.locator('[data-background="yes"]').textContent().catch(() => null);
+  check('lifecycle: background stops playback and says why', !!bgNote, bgNote ?? undefined);
+  await page.locator('[data-background="yes"] button').tap().catch(() => {});
+
+  // Pattern: a drum step by touch, then Android's back returns to Mix.
+  await tab('Pattern').tap();
+  const step = page.getByRole('button', { name: /^Kick, step 2/ }).first();
+  const before = await step.getAttribute('aria-label');
+  await step.tap();
+  const after = await step.getAttribute('aria-label').catch(() => page.getByRole('button', { name: /^Kick, step 2/ }).first().getAttribute('aria-label'));
+  check('pattern: a step toggles by touch', before !== after, `${before} → ${after}`);
+  if (shots) await page.screenshot({ path: resolve(shots, 'pattern.png') });
+  await page.goBack();
+  check('back: returns from Pattern to Mix', (await tab('Mix').getAttribute('aria-pressed')) === 'true');
+
+  // Projects: save into the app's storage, reload, reopen.
+  await tab('Projects').tap();
+  await page.getByLabel('Project name').fill('Night two');
+  await page.getByRole('button', { name: 'Save project' }).tap();
+  await page.getByTestId('project-status').filter({ hasText: /Saved Night two/ }).waitFor({ timeout: 10_000 });
+  const savedFiles = readdirSync(join(storage, 'app', 'projects'), { recursive: true }).map(String);
+  check('projects: Save writes the app\'s storage (PHP)', savedFiles.some((f) => f.endsWith('.json')), savedFiles.join(', '));
+  if (shots) await page.screenshot({ path: resolve(shots, 'projects.png') });
+  await page.reload();
+  await page.getByRole('button', { name: 'Play the track' }).first().waitFor({ timeout: 30_000 });
+  await tab('Projects').tap();
+  const row = page.locator('.project-page li', { hasText: 'Night two' });
+  await row.getByRole('button', { name: 'Open' }).tap();
+  await page.getByTestId('project-status').filter({ hasText: /Opened Night two/ }).waitFor({ timeout: 10_000 });
+  check('projects: reopen after a reload', true, (await page.getByTestId('project-status').textContent()) ?? undefined);
+
+  // The native stand-ins. The picker, share sheet and Save dialog are system UI; their
+  // routes are stubbed to answer as the plugins do and raise the same native event.
+  const raise = (event, payload) => page.evaluate(([e, p]) => setTimeout(() => document.dispatchEvent(new CustomEvent('native-event', { detail: { event: e, payload: p } })), 50), [event, payload]);
+  let pickNext = null;
+  await page.route('**/api/mobile/files/pick', async (route) => {
+    await route.fulfill({ json: { ok: true } });
+    await raise('Smronju\\NativephpDocumentPicker\\Events\\DocumentPicked', pickNext ? { path: pickNext, name: pickNext.split('/').pop() } : {});
+  });
+  await page.route('**/api/mobile/files/outbox/*/save', async (route) => {
+    await route.fulfill({ json: { ok: true } });
+    await raise('Smronju\\NativephpDocumentPicker\\Events\\DocumentSaved', { name: 'Downloads/exported' });
+  });
+  await page.route('**/api/mobile/files/outbox/*/share', (route) => route.fulfill({ json: { ok: true } }));
+  const outbox = () => readdirSync(join(storage, 'app', 'outbox'), { recursive: true }).map(String).filter((f) => f.includes('/') && !f.endsWith('upload.part'));
+  const sheet = page.locator('dialog.mshell-sheet');
+
+  // Project file out: the sheet, Save to device, the file in the outbox.
+  await page.getByRole('button', { name: 'Download project file' }).tap();
+  await sheet.getByRole('button', { name: 'Save to device' }).and(page.locator(':enabled')).waitFor({ timeout: 10_000 });
+  await sheet.getByRole('button', { name: 'Save to device' }).tap();
+  await sheet.getByText('Saved as Downloads/exported.').waitFor({ timeout: 5000 });
+  const jsonOut = outbox().find((f) => f.endsWith('.bckgrnd.json'));
+  const exported = jsonOut ? JSON.parse(readFileSync(join(storage, 'app', 'outbox', jsonOut), 'utf8')) : null;
+  check('files: project file reaches the outbox and Save to device', exported?.project?.name === 'Night two', jsonOut);
+  await page.goBack();
+  check('back: closes the Save sheet first', (await sheet.count()) === 0 && (await tab('Projects').getAttribute('aria-pressed')) === 'true');
+
+  // Project file in: the picker hands over a copy; the page validates and opens it.
+  exported.project.name = 'Imported on the phone';
+  pickNext = join(pickedDir, 'imported.bckgrnd.json');
+  writeFileSync(pickNext, JSON.stringify(exported));
+  await page.getByRole('button', { name: 'Import project file' }).tap();
+  await page.getByTestId('project-status').filter({ hasText: /Opened Imported on the phone/ }).waitFor({ timeout: 10_000 });
+  check('files: project import through the picker', !existsSync(pickNext), 'opened, and the picked copy removed');
+
+  // A picked file outside the picker's copy directory is refused.
+  const refused = await page.evaluate(async (p) => (await fetch(`/api/mobile/files/picked?path=${encodeURIComponent(p)}`)).status, resolve(mobile, 'composer.json'));
+  check('files: picked-file route refuses other paths', refused === 404, `status ${refused}`);
+
+  // WAV out: render, upload in chunks, share.
+  await page.getByRole('button', { name: 'Export WAV' }).tap();
+  await sheet.getByRole('button', { name: 'Share' }).and(page.locator(':enabled')).waitFor({ timeout: 180_000 });
+  await sheet.getByRole('button', { name: 'Share' }).tap();
+  await sheet.getByText('Opened the share sheet.').waitFor({ timeout: 5000 });
+  const wav = outbox().find((f) => f.endsWith('.wav'));
+  const head = wav ? readFileSync(join(storage, 'app', 'outbox', wav)).subarray(0, 12).toString('latin1') : '';
+  const wavBytes = wav ? readFileSync(join(storage, 'app', 'outbox', wav)).length : 0;
+  check('files: WAV export reaches the outbox and the share sheet', head.startsWith('RIFF') && head.endsWith('WAVE') && wavBytes > 4 * 1024 * 1024,
+    `${wav} · ${(wavBytes / 1048576).toFixed(1)} MB (${Math.ceil(wavBytes / (4 * 1048576))} chunks)`);
+  await page.goBack();
+
+  // Arrangement JSON out and back in, from the Arrange workspace.
+  await tab('Arrange').tap();
+  await page.getByRole('button', { name: 'Start an empty arrangement' }).tap();
+  await page.getByRole('button', { name: /^Save$/ }).first().tap();
+  await sheet.getByRole('button', { name: 'Save to device' }).and(page.locator(':enabled')).waitFor({ timeout: 10_000 });
+  const arrOut = outbox().filter((f) => f.endsWith('.json') && !f.endsWith('.bckgrnd.json')).at(-1);
+  const arrangement = arrOut ? readFileSync(join(storage, 'app', 'outbox', arrOut), 'utf8') : '';
+  let arrangementDoc = null;
+  try { arrangementDoc = JSON.parse(arrangement); } catch { /* checked below */ }
+  check('files: arrangement JSON reaches the outbox', arrangementDoc?.version === 1 && arrangementDoc?.track === 'warehouse', arrOut);
+  await page.goBack();
+  if (arrangement) {
+    pickNext = join(pickedDir, 'arrangement.json');
+    writeFileSync(pickNext, arrangement);
+    await page.getByRole('button', { name: 'Open' }).filter({ hasText: 'Open' }).last().tap();
+    await page.waitForFunction(() => /Opened arrangement\.json/.test(document.querySelector('.arrangement-status')?.textContent ?? ''), null, { timeout: 10_000 }).catch(() => {});
+    const status = await page.locator('.arrangement-status').textContent();
+    check('files: arrangement import through the picker', /Opened arrangement\.json/.test(status ?? ''), status ?? undefined);
+  }
+  if (shots) await page.screenshot({ path: resolve(shots, 'arrange.png') });
+
+  // Landscape: eight vertical faders across, tabs down the left.
+  await page.setViewportSize({ width: 851, height: 393 });
+  await tab('Mix').tap();
+  await page.waitForTimeout(300);
+  const wide = await page.evaluate(() => {
+    const strips = [...document.querySelectorAll('.channel')].map((c) => c.getBoundingClientRect());
+    const rail = document.querySelector('.phone-dock').getBoundingClientRect();
+    return { strips: strips.length, oneRow: new Set(strips.map((r) => Math.round(r.top))).size === 1, right: Math.max(...strips.map((r) => r.right)), rail: Math.round(rail.width), overflowX: document.documentElement.scrollWidth - innerWidth };
+  });
+  check('landscape: eight vertical faders in one row, tabs on the left', wide.strips === 8 && wide.oneRow && wide.right <= 851 && wide.rail < 120 && wide.overflowX <= 0, JSON.stringify(wide));
+  if (shots) await page.screenshot({ path: resolve(shots, 'landscape-mix.png') });
+
   check('wasm requests went through PHP, as on Android', served.wasmViaPhp.length > 0 && served.wasmViaPhp.every((w) => w.includes(' 200 application/wasm')), served.wasmViaPhp.join(', '));
   check('no request left 127.0.0.1 (airplane mode)', external.length === 0, external.slice(0, 5).join(', ') || `${served.asset} asset + ${served.php} PHP requests, all local`);
   check('no page errors', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | ') || undefined);
+  check('no failed requests', failedRequests.length === 0, failedRequests.slice(0, 5).join(', ') || undefined);
 } catch (error) {
   check('run completed', false, String(error).split('\n')[0]);
   if (phpLog) console.log(phpLog.split('\n').filter((l) => / [45]\d\d /.test(l)).slice(-10).join('\n'));

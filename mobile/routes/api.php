@@ -37,3 +37,14 @@ Route::get('/health', function (): \Illuminate\Http\JsonResponse {
         'shell' => 'mobile',
     ]);
 });
+
+// Mobile only. The phone's project store and its files in and out; see the two
+// controllers. /api/native/projects stays the desktop's.
+Route::post('/mobile/projects/{action}', [\App\Http\Controllers\MobileProjectController::class, 'handle'])
+    ->where('action', 'list|write|recover|remove');
+Route::post('/mobile/files/pick', [\App\Http\Controllers\MobileFileController::class, 'pick']);
+Route::get('/mobile/files/picked', [\App\Http\Controllers\MobileFileController::class, 'picked']);
+Route::post('/mobile/files/outbox/{id}', [\App\Http\Controllers\MobileFileController::class, 'chunk']);
+Route::post('/mobile/files/outbox/{id}/finish', [\App\Http\Controllers\MobileFileController::class, 'finish']);
+Route::post('/mobile/files/outbox/{id}/share', [\App\Http\Controllers\MobileFileController::class, 'share']);
+Route::post('/mobile/files/outbox/{id}/save', [\App\Http\Controllers\MobileFileController::class, 'save']);

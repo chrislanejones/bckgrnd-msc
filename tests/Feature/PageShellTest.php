@@ -29,4 +29,10 @@ final class PageShellTest extends TestCase
 
         $this->get('/')->assertOk()->assertDontSee('bckgrnd-native-token', false);
     }
+
+    public function test_web_and_desktop_are_never_marked_as_the_phone_app(): void
+    {
+        // The mobile shell adds a platform-head view; the root has none, so nothing changes here.
+        $this->get('/')->assertOk()->assertDontSee('bckgrnd-shell', false)->assertDontSee('mobile-shell.js', false);
+    }
 }
