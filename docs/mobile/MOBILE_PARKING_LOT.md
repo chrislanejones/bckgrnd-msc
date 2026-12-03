@@ -50,9 +50,9 @@ routing emulated (`mobile/tools/verify-webview.mjs`, 51 checks), and nowhere els
 - **The stand-ins patch three browser APIs** (`HTMLInputElement.click`,
   `HTMLAnchorElement.click`, `URL.createObjectURL`). If NativePHP ships a file chooser
   or a download handler, retire the matching half (ADR-032's pre-mortem).
-- **Root `verify-projects.mjs` ignores `PLAYWRIGHT_CHROMIUM`** (it launches Playwright's
-  default headless shell), unlike verify-ui, -editor and -audio. In a container with
-  only the system Chromium it can't start.
+- **Root `verify-projects.mjs` ignored `PLAYWRIGHT_CHROMIUM`;** fixed tonight. It then
+  stopped at a check that also fails on the pre-Night-2 build: root
+  [PARKING_LOT.md](../../PARKING_LOT.md), "Found on Mobile Night 2".
 - **Under `native:jump`, `nativephp_call` exists and relays to the phone,** so PHP can't
   tell "on a device" from "on the dev machine" by that function. The file routes call the
   bridge unconditionally; off a device with no Jump session the call fails.

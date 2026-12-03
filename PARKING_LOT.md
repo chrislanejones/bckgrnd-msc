@@ -775,3 +775,15 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **`ProjectFilesTest::test_failed_write_keeps_previous_bytes` fails as root.** It makes
   a file unwritable with permissions, which uid 0 ignores. Passes as a normal user;
   CI containers that run as root will see it.
+
+## Found on Mobile Night 2 (12-03-2026)
+
+- **`verify-projects.mjs` stops at its library-changed import (line 272).** The check
+  imports a project file whose source hash was changed and waits for the "track has
+  changed in the library" warning. Nothing happens: no warning, no error, and the
+  status still reads "Opened Recovery café", so `open()` returned early or never ran.
+  Everything before it passes (save, Save As, reopen, recovery, rows newest first). The
+  pre-Night-2 build (`2bc3aa1`) stops at the same line, so it predates the phone work.
+  The script had never launched in the cloud container before tonight: it now honours
+  `PLAYWRIGHT_CHROMIUM` like verify-ui, -editor and -audio. First suspect: `blocked`
+  (the Humanize preview earlier in the script) after the reload.
