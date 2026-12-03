@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -9,7 +9,12 @@ const bundle = await build({ entryPoints: ['frontend/lib/snapshot.ts'], bundle: 
 const { readSnapshot } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 const library = JSON.parse(readFileSync('public/library/index.json', 'utf8'));
 const source = async (id) => JSON.parse(readFileSync(`public/library/${id}.json`, 'utf8')).track;
-const browser = await chromium.launch({ headless: true });
+// Set PLAYWRIGHT_CHROMIUM to a Chromium binary if Playwright's own is not installed.
+const executablePath =
+  process.env.PLAYWRIGHT_CHROMIUM && existsSync(process.env.PLAYWRIGHT_CHROMIUM)
+    ? process.env.PLAYWRIGHT_CHROMIUM
+    : undefined;
+const browser = await chromium.launch({ headless: true, executablePath });
 const context = await browser.newContext({ acceptDownloads: true });
 const page = await context.newPage();
 page.on('dialog', (d) => void d.accept());

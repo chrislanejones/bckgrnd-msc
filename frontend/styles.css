@@ -6756,3 +6756,259 @@ html[data-control-drag="yes"] * {
     display: inline;
   }
 }
+
+/* ------------------------------------------------------------------------ */
+/* The phone app (Mobile Night 2)                                           */
+/* ------------------------------------------------------------------------ */
+
+/* Only the NativePHP Mobile shell on a phone-sized screen sets data-shell="mobile"
+   (app.tsx). Four workspaces (Mix, Pattern, Arrange, Projects) under one compact
+   transport, with the tabs at the bottom in portrait and down the left in landscape.
+   Android hands the system-bar insets to the page as --inset-* (NativePHP's
+   MainActivity); iOS as env(safe-area-inset-*). Whichever is larger wins. */
+
+.app[data-view="arrange"] [data-views]:not([data-views~="arrange"]),
+.app[data-view="projects"] [data-views]:not([data-views~="projects"]) {
+  display: none;
+}
+
+@media (max-width: 899.98px) {
+  .app[data-shell="mobile"] {
+    --safe-top: max(env(safe-area-inset-top, 0px), var(--inset-top, 0px));
+    --safe-right: max(env(safe-area-inset-right, 0px), var(--inset-right, 0px));
+    --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--inset-bottom, 0px));
+    --safe-left: max(env(safe-area-inset-left, 0px), var(--inset-left, 0px));
+    --transport-h: calc(3.5rem + var(--safe-top));
+    --dock-h: calc(var(--control-md) + 1rem + var(--safe-bottom));
+    --rail-w: 0px;
+    min-height: 100dvh;
+    padding-top: var(--transport-h);
+  }
+
+  .app[data-shell="mobile"][data-orientation="landscape"] {
+    --transport-h: calc(3rem + var(--safe-top));
+    --dock-h: 0px;
+    --rail-w: calc(5.5rem + var(--safe-left));
+  }
+
+  /* Compact transport: library, play, track and bar, record and save, inspector. */
+  .app[data-shell="mobile"] .transport {
+    position: fixed;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: var(--transport-h);
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    grid-template-rows: 1fr 1fr;
+    grid-template-areas:
+      "lib play now status knobs"
+      "lib play pos status knobs";
+    row-gap: 0;
+    align-items: center;
+    padding: var(--safe-top) calc(0.75rem + var(--safe-right)) 0 calc(0.75rem + var(--safe-left));
+    border-bottom: 1px solid var(--color-line);
+    background: color-mix(in srgb, var(--color-bg) 96%, transparent);
+  }
+
+  .app[data-shell="mobile"] .transport > * { align-self: center; }
+  .app[data-shell="mobile"] .transport-brand > .icon-button { grid-row: 1 / 3; }
+  .app[data-shell="mobile"] .play { grid-row: 1 / 3; }
+  .app[data-shell="mobile"] .transport .wordmark,
+  .app[data-shell="mobile"] .part-chips,
+  .app[data-shell="mobile"] .master-meter,
+  .app[data-shell="mobile"] .now-sub,
+  .app[data-shell="mobile"] .events-toggle {
+    display: none;
+  }
+
+  .app[data-shell="mobile"] .now-playing { grid-area: now; align-self: end; min-width: 0; }
+  .app[data-shell="mobile"] .now-title { font-size: 0.9375rem; line-height: 1.2; }
+  .app[data-shell="mobile"] .song-position { grid-area: pos; align-self: start; min-width: 0; }
+  .app[data-shell="mobile"] .bar-readout { display: block; font-size: 0.75rem; line-height: 1.3; color: var(--color-muted); }
+  .app[data-shell="mobile"] .transport-status { grid-area: status; grid-row: 1 / 3; display: flex; align-items: center; gap: 0.375rem; }
+  .app[data-shell="mobile"] .transport .save-status { grid-area: auto; }
+  .app[data-shell="mobile"] .inspector-toggle { grid-row: 1 / 3; }
+  .app[data-shell="mobile"] .save-status[aria-current="page"] { border-color: var(--color-acid); }
+
+  .app[data-shell="mobile"][data-orientation="landscape"] .transport {
+    grid-template-columns: var(--rail-w) auto auto minmax(0, 1fr) auto auto auto;
+    grid-template-rows: 1fr;
+    grid-template-areas: "lib play now pos status knobs knobs";
+    column-gap: 0.75rem;
+    padding-left: 0;
+  }
+  .app[data-shell="mobile"][data-orientation="landscape"] .transport-brand > .icon-button { grid-row: auto; justify-self: center; }
+  .app[data-shell="mobile"][data-orientation="landscape"] .transport > * { grid-row: 1; }
+  .app[data-shell="mobile"][data-orientation="landscape"] .now-playing { align-self: center; }
+  .app[data-shell="mobile"][data-orientation="landscape"] .song-position { align-self: center; }
+
+  /* The workspace fills what the bars leave; nothing scrolls under them. */
+  .app[data-shell="mobile"] .workspace,
+  .app[data-shell="mobile"][data-inspector="closed"] .workspace {
+    padding: var(--space-2) calc(var(--space-3) + var(--safe-right)) calc(var(--dock-h) + var(--space-2)) calc(var(--space-3) + max(var(--safe-left), var(--rail-w)));
+  }
+  .app[data-shell="mobile"][data-orientation="landscape"] .workspace {
+    padding-left: calc(var(--rail-w) + var(--space-2));
+    padding-bottom: calc(var(--safe-bottom) + var(--space-2));
+  }
+  .app[data-shell="mobile"] .perform-area { gap: var(--space-2); }
+  .app[data-shell="mobile"] .panel { padding: var(--space-3); }
+  .app[data-shell="mobile"][data-view="arrange"] .workspace,
+  .app[data-shell="mobile"][data-view="projects"] .workspace {
+    display: none;
+  }
+
+  /* Sheets start under the compact bar and stop above the tabs. */
+  .app[data-shell="mobile"] .inspector,
+  .app[data-shell="mobile"] .library-panel,
+  .app[data-shell="mobile"] .scrim {
+    top: var(--transport-h);
+    bottom: var(--dock-h);
+  }
+  .app[data-shell="mobile"][data-orientation="landscape"] .inspector,
+  .app[data-shell="mobile"][data-orientation="landscape"] .scrim {
+    left: var(--rail-w);
+  }
+  .app[data-shell="mobile"][data-orientation="landscape"] .library-panel {
+    left: var(--rail-w);
+  }
+
+  /* Tabs: a bottom bar in portrait, a rail down the left in landscape. Panic stays
+     apart at the end of either. */
+  .app[data-shell="mobile"] .phone-dock {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-2);
+    padding: var(--space-2) calc(var(--space-3) + var(--safe-right)) calc(var(--space-2) + var(--safe-bottom)) calc(var(--space-3) + var(--safe-left));
+  }
+  .app[data-shell="mobile"] .view-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.375rem; }
+  .app[data-shell="mobile"] .view-tab { font-size: 0.75rem; padding-inline: 0.25rem; }
+  .app[data-shell="mobile"] .phone-dock .dock-panic { padding-inline: 0.6rem; }
+
+  .app[data-shell="mobile"][data-orientation="landscape"] .phone-dock {
+    top: var(--transport-h);
+    right: auto;
+    width: var(--rail-w);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-items: stretch;
+    padding: var(--space-2) var(--space-2) calc(var(--space-2) + var(--safe-bottom)) calc(var(--space-2) + var(--safe-left));
+    border-top: 0;
+    border-right: 1px solid var(--color-line);
+  }
+  .app[data-shell="mobile"][data-orientation="landscape"] .view-tabs {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: minmax(var(--control-md), 1fr);
+    align-content: start;
+  }
+  .app[data-shell="mobile"][data-orientation="landscape"] .phone-dock .dock-panic { justify-content: center; }
+
+  /* ---- Mix ---- */
+
+  /* The guide and the footer explain the desktop's strips; a row says it all. */
+  .app[data-shell="mobile"] .stems-guide,
+  .app[data-shell="mobile"] .stems-footer,
+  .app[data-shell="mobile"] .stems-panel > .panel-head {
+    display: none;
+  }
+  .app[data-shell="mobile"] .stems-toolbar { margin-bottom: var(--space-2); }
+
+  .stem-rows {
+    display: grid;
+    gap: 0.25rem;
+  }
+
+  .stem-row {
+    display: grid;
+    grid-template-columns: 5.25rem minmax(0, 1fr) var(--control-md) 3.25rem;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-md);
+  }
+
+  .stem-row-name {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+    min-height: var(--control-md);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    text-align: left;
+  }
+  .stem-row-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stem-row.is-selected .stem-row-name { color: var(--color-acid); }
+
+  .stem-row-level {
+    display: grid;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+  .stem-row-level .meter { height: 0.2rem; }
+
+  .stem-row-slider {
+    width: 100%;
+    height: 1.75rem;
+    accent-color: var(--color-acid);
+    touch-action: none;
+  }
+
+  .stem-row .stem-badge { min-height: var(--control-md); padding-inline: 0; justify-content: center; }
+  .stem-row.is-cut .stem-row-name,
+  .stem-row.is-cut .stem-row-level { opacity: 0.45; }
+
+  /* Landscape: the vertical strips, without the words a strip has room for on a desk. */
+  .app[data-shell="mobile"][data-orientation="landscape"] .channel-role,
+  .app[data-shell="mobile"][data-orientation="landscape"] .channel-status,
+  .app[data-shell="mobile"][data-orientation="landscape"] .channel-key,
+  .app[data-shell="mobile"][data-orientation="landscape"] .channel-reset {
+    display: none;
+  }
+  .app[data-shell="mobile"][data-orientation="landscape"] .stems-toolbar { display: none; }
+  .app[data-shell="mobile"][data-orientation="landscape"] {
+    /* Eight faders across, as tall as the screen leaves under the bar. */
+    --fader-travel: max(6rem, calc(100dvh - var(--transport-h) - 15rem));
+  }
+  .app[data-shell="mobile"][data-orientation="landscape"] .mixer-bank { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .app[data-shell="mobile"][data-orientation="landscape"] .channel { padding-block: var(--space-2); }
+  .app[data-shell="mobile"][data-orientation="landscape"] .channel-actions { margin-top: var(--space-1); }
+  .app[data-shell="mobile"][data-orientation="landscape"] .channel-actions .stem-badge { min-height: 2.5rem; }
+
+  /* Scenes and pads stay compact: a 2×2 scene grid is a thumb's reach. */
+  .app[data-shell="mobile"] .performance { gap: var(--space-2); }
+
+  /* ---- Pattern, Arrange and Projects pages ---- */
+
+  .app[data-shell="mobile"][data-view="edit"] .drawer {
+    margin: var(--space-2) calc(var(--space-3) + var(--safe-right)) calc(var(--dock-h) + var(--space-2)) calc(var(--space-3) + max(var(--safe-left), var(--rail-w)));
+  }
+  /* Pattern shows only the editor; the workspace keeps the inspector sheet. */
+  .app[data-shell="mobile"][data-view="edit"] .workspace,
+  .app[data-shell="mobile"][data-view="edit"][data-inspector="closed"] .workspace { padding: 0; }
+  .app[data-shell="mobile"][data-view="edit"] .perform-area { display: none; }
+
+  .app[data-shell="mobile"][data-view="arrange"] .events-drawer,
+  .app[data-shell="mobile"][data-view="arrange"] .arrangement {
+    position: static;
+    width: auto;
+    max-height: none;
+    height: auto !important;
+    margin: var(--space-2) calc(var(--space-3) + var(--safe-right)) var(--space-2) calc(var(--space-3) + max(var(--safe-left), var(--rail-w)));
+    box-shadow: none;
+  }
+  .app[data-shell="mobile"][data-view="arrange"] .arrangement { margin-bottom: calc(var(--dock-h) + var(--space-2)); }
+  .app[data-shell="mobile"][data-view="arrange"] .events-close,
+  .app[data-shell="mobile"][data-view="arrange"] .arrangement-close,
+  .app[data-shell="mobile"][data-view="arrange"] .arrangement-resize {
+    display: none;
+  }
+
+  .app[data-shell="mobile"] .project-page {
+    max-width: none;
+    max-height: none;
+    margin: var(--space-2) calc(var(--space-3) + var(--safe-right)) calc(var(--dock-h) + var(--space-2)) calc(var(--space-3) + max(var(--safe-left), var(--rail-w)));
+    overflow: visible;
+  }
+  .app[data-shell="mobile"] .project-page .project-group-row button { flex: 1 1 9rem; }
+
+  .app[data-shell="mobile"] .audio-error { bottom: calc(var(--dock-h) + var(--space-2)); }
+}

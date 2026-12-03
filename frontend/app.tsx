@@ -33,12 +33,63 @@ import { RecordToggle } from './ui/RecordToggle';
 import { EventsDrawer, EventsToggle, useEventsOpen } from './ui/EventsDrawer';
 import { ArrangementDrawer, TimelineToggle, useArrangementOpen } from './ui/ArrangementDrawer';
 
-type View = 'perform' | 'mix' | 'edit';
+/** Web and desktop phones: Perform, Mix, Edit. The phone app: Mix, Pattern (edit), Arrange, Projects. */
+type View = 'perform' | 'mix' | 'edit' | 'arrange' | 'projects';
 
 /** Below this the library is an overlay opened from the transport. */
 const LIBRARY_DOCKED = '(min-width: 1180px)';
 /** Below this the app shows one view at a time. */
 const PHONE = '(max-width: 899.98px)';
+const PORTRAIT = '(orientation: portrait)';
+
+/** The phone app's workspaces, in tab order. */
+const WORKSPACES = [
+  ['mix', 'Mix'],
+  ['edit', 'Pattern'],
+  ['arrange', 'Arrange'],
+  ['projects', 'Projects'],
+] as const;
+
+/**
+ * Android's back button walks the WebView's history (NativePHP: goBack, else close the
+ * app). So while a workspace other than Mix, or a sheet, is showing, one history entry
+ * stands above the page: back closes the sheet, then returns to Mix, then leaves.
+ * `layered` is whether anything is showing; `onBack` undoes the top layer and returns
+ * whether something is still layered afterwards.
+ */
+function useBackLayer(enabled: boolean, layered: boolean, onBack: () => boolean) {
+  const pushed = useRef(false);
+  const expected = useRef(0);
+  const back = useRef(onBack);
+  back.current = onBack;
+  useEffect(() => {
+    if (!enabled) return;
+    if (layered && !pushed.current) {
+      history.pushState({ bckgrnd: 'layer' }, '');
+      pushed.current = true;
+    } else if (!layered && pushed.current) {
+      pushed.current = false;
+      expected.current += 1;
+      history.back();
+    }
+  }, [enabled, layered]);
+  useEffect(() => {
+    if (!enabled) return;
+    const onPop = (event: PopStateEvent) => {
+      if (expected.current > 0) { expected.current -= 1; return; }
+      // Back from a sheet the mobile shell drew over our layer: our layer is still there.
+      if ((event.state as { bckgrnd?: string } | null)?.bckgrnd === 'layer') return;
+      if (!pushed.current) return;
+      pushed.current = false;
+      if (back.current()) {
+        history.pushState({ bckgrnd: 'layer' }, '');
+        pushed.current = true;
+      }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [enabled]);
+}
 
 function useMedia(query: string): boolean {
   const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
@@ -57,7 +108,9 @@ const LOOP_OPTIONS = (param('performance.loopBars').options ?? [])
   .map((o) => ({ value: o.value, label: o.label, aria: `Loop ${o.label} bar${o.value === 1 ? '' : 's'}` }));
 
 import { useProjects } from './lib/projects';
-import { ProjectMenu } from './ui/ProjectMenu';
+import { ProjectMenu, ProjectPanel, ProjectStatusButton } from './ui/ProjectMenu';
+import { isMobileShell } from './lib/native-projects';
+import { StemRow } from './ui/StemRow';
 import { resolvedArrangement } from './lib/patterns';
 
 export function App() {
@@ -67,7 +120,11 @@ export function App() {
 
   const libraryDocked = useMedia(LIBRARY_DOCKED);
   const phone = useMedia(PHONE);
-  const [view, setView] = useState<View>('perform');
+  const portrait = useMedia(PORTRAIT);
+  // The phone app (NativePHP Mobile) on a phone-sized screen gets the four workspaces.
+  const [mobileShell] = useState(isMobileShell);
+  const workspaces = mobileShell && phone;
+  const [view, setView] = useState<View>(() => (mobileShell ? 'mix' : 'perform'));
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   // On a phone the inspector is a sheet from the right, closed until asked for.
@@ -158,6 +215,11 @@ export function App() {
 
   function changeView(next: View) {
     setView(next);
+    // A tab is a place, not a layer: whatever sheet was open over the old one closes.
+    if (workspaces) {
+      setLibraryOpen(false);
+      setKnobsOpen(false);
+    }
     // Edit is about one stem, so it opens on that stem; Mix opens on the master.
     if (next === 'edit') setInspectorTab('stem');
     if (next === 'mix') setInspectorTab('master');
@@ -251,6 +313,51 @@ export function App() {
     if (!phone) setKnobsOpen(false);
   }, [phone]);
 
+  useBackLayer(workspaces, view !== 'mix' || libraryOpen || knobsOpen, () => {
+    if (libraryOpen || knobsOpen) {
+      setLibraryOpen(false);
+      setKnobsOpen(false);
+      return view !== 'mix';
+    }
+    setView('mix');
+    return false;
+  });
+  const arrangeView = workspaces && view === 'arrange';
+
+  // The phone app keeps no audio running behind the home screen: nothing would keep
+  // it alive (no foreground service yet), and a held effect would be left holding.
+  // Going to the background stops the deck, which also releases held effects and
+  // cancels a pending fill; coming back says why it is quiet.
+  const [backgroundStop, setBackgroundStop] = useState(false);
+  const live = useRef(inst);
+  live.current = inst;
+  useEffect(() => {
+    if (!mobileShell) return;
+    const onHide = () => {
+      if (document.visibilityState !== 'hidden' || !live.current.playing) return;
+      live.current.nudge(0);
+      void live.current.togglePlay();
+      setBackgroundStop(true);
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onHide);
+    };
+  }, [mobileShell]);
+  useEffect(() => {
+    if (inst.playing) setBackgroundStop(false);
+  }, [inst.playing]);
+  // A rotation swaps the mixer between rows and strips: no hold survives it.
+  const rotated = useRef(portrait);
+  useEffect(() => {
+    if (!workspaces || rotated.current === portrait) return;
+    rotated.current = portrait;
+    live.current.nudge(0);
+    live.current.releaseAllEffects();
+  }, [workspaces, portrait]);
+
   if (error && (!library || !track || !vols)) {
     return (
       <main className="grid min-h-dvh place-items-center bg-bg p-6 text-fg">
@@ -284,11 +391,19 @@ export function App() {
     <div
       className="app"
       data-view={view}
+      data-shell={workspaces ? 'mobile' : undefined}
+      data-orientation={workspaces ? (portrait ? 'portrait' : 'landscape') : undefined}
       data-playing={inst.playing ? 'yes' : 'no'}
       data-library={libraryDocked ? 'docked' : libraryOpen ? 'open' : 'closed'}
       data-inspector={(phone ? knobsOpen : inspectorOpen) ? 'open' : 'closed'}
     >
       {error && <div className="audio-error" role="alert"><span>{error}</span><button onClick={() => void inst.togglePlay()}>Resume Audio</button></div>}
+      {backgroundStop && !error ? (
+        <div className="audio-error" role="status" data-background="yes">
+          <span>Stopped when the app went to the background.</span>
+          <button onClick={() => setBackgroundStop(false)}>OK</button>
+        </div>
+      ) : null}
       {inst.audioStalled && !error && (
         <div className="audio-error" role="alert" data-stalled="yes">
           <span>Audio has stalled: the audio thread stopped answering. It may come back by itself; if not, Stop, then Play.</span>
@@ -300,7 +415,13 @@ export function App() {
         bar={bar}
         bpm={inst.bpm}
         edited={inst.edited}
-        projects={<ProjectMenu projects={projects} />}
+        projects={
+          workspaces ? (
+            <ProjectStatusButton projects={projects} current={view === 'projects'} onOpen={() => changeView('projects')} />
+          ) : (
+            <ProjectMenu projects={projects} />
+          )
+        }
         mixing={inst.mixing}
         liveDeck={inst.liveDeck}
         onTogglePlay={() => void inst.togglePlay()}
@@ -429,6 +550,30 @@ export function App() {
                 {drawerOpen ? 'Close patterns' : 'Edit patterns'}
               </button>
             </div>
+            {workspaces && portrait ? (
+              <div className="stem-rows" role="group" aria-label="Mixer">
+                {library.stems.map((meta, index) => {
+                  const state = stateOf(meta.id);
+                  return (
+                    <StemRow
+                      key={meta.id}
+                      meta={meta}
+                      index={index}
+                      state={state}
+                      stateLabel={stemStateLabel(state, soloedBy)}
+                      volume={vols[meta.id]}
+                      muted={inst.muted[meta.id]}
+                      soloed={inst.solo[meta.id]}
+                      selected={selected === meta.id && inspectorTab === 'stem'}
+                      onVolume={inst.setStemVolume}
+                      onCut={inst.toggleMute}
+                      onSolo={inst.toggleSolo}
+                      onSelect={selectStem}
+                    />
+                  );
+                })}
+              </div>
+            ) : (
             <div className="stems mixer-bank" role="group" aria-label="Mixer" aria-describedby="stems-guide">
               {library.stems.map((meta, index) => {
                 const state = stateOf(meta.id);
@@ -452,6 +597,7 @@ export function App() {
                 );
               })}
             </div>
+            )}
             <div className="stems-footer">
               <p>Select a name for details. <span className="stems-shortcuts">Keys <kbd>1–8</kbd> toggle sounds.</span></p>
             </div>
@@ -551,7 +697,7 @@ export function App() {
             </InstrumentPanel>
           ) : null}
 
-          <InstrumentPanel title="Deck" views={['perform']} className="deck-panel">
+          <InstrumentPanel title="Deck" views={workspaces ? ['mix'] : ['perform']} className="deck-panel">
             <div className="deck-row">
               <JogWheel spinning={inst.playing} />
               {/* One five-column grid, three rows: the deck's own gestures; Hold FX, the
@@ -634,7 +780,7 @@ export function App() {
           </InstrumentPanel>
           </div>
 
-          <InstrumentPanel title="Mix to the next track" views={['perform']} className="next-panel">
+          <InstrumentPanel title="Mix to the next track" views={workspaces ? ['mix'] : ['perform']} className="next-panel">
             <div className="next-row">
               <label className="next-select">
                 <span className="control-label">Next</span>
@@ -711,7 +857,7 @@ export function App() {
 
       <EventsDrawer
         id={eventsId}
-        open={eventsOpen}
+        open={eventsOpen || arrangeView}
         source={inst.recording}
         onClose={closeEvents}
         returnFocus={eventsToggle}
@@ -726,7 +872,7 @@ export function App() {
       />
       <ArrangementDrawer
         id={arrangementId}
-        open={arrangementOpen}
+        open={arrangementOpen || arrangeView}
         editor={inst.arrangement}
         sceneName={sceneName}
         source={inst.recording}
@@ -734,15 +880,23 @@ export function App() {
         returnFocus={arrangementReturn}
       />
 
+      {workspaces && view === 'projects' ? (
+        <section className="project-dialog project-page" aria-labelledby="projects-page-title">
+          <h2 id="projects-page-title">Projects</h2>
+          <ProjectPanel projects={projects} />
+        </section>
+      ) : null}
+
       {phone ? (
         <div className="phone-dock">
-          <nav className="view-tabs" aria-label="Views">
-            {(
-              [
-                ['perform', 'Perform'],
-                ['mix', 'Mix'],
-                ['edit', 'Edit'],
-              ] as const
+          <nav className="view-tabs" aria-label={workspaces ? 'Workspaces' : 'Views'}>
+            {(workspaces
+              ? WORKSPACES
+              : ([
+                  ['perform', 'Perform'],
+                  ['mix', 'Mix'],
+                  ['edit', 'Edit'],
+                ] as const)
             ).map(([id, label]) => (
               <button
                 key={id}

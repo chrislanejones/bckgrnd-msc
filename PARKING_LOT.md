@@ -740,3 +740,50 @@ not. Things to settle before or while building it:
 - **`renderProject` holds the whole WAV in memory.** Fine at its 10-minute cap; the
   arrangement export must stream instead (Night 14 spec). (Night 14)
 
+
+## Found on Mobile Night 1 (12-02-2026)
+
+Mobile items now live in [docs/mobile/MOBILE_PARKING_LOT.md](docs/mobile/MOBILE_PARKING_LOT.md);
+the open ones below are carried there.
+
+The "Planned: NativePHP mobile app" section above is partly answered: the Android
+WebView serves the app from `http://127.0.0.1`, a secure context, so `AudioWorklet`
+exists there; the old app id and `floor-desktop/` were already gone. Device audio,
+interruptions, locking and touch remain open until the Pixel 5 run.
+
+- ~~**`.wasm` 404s in the Android shell.**~~ Fixed in `mobile/` (`WasmAssetController`).
+  NativePHP Mobile 4.9 serves only `.js .css .png .jpg .jpeg .gif .svg .woff .woff2 .ttf
+  .eot .ico .json .map` from `public/`; everything else goes to PHP. Worth reporting
+  upstream: `.wasm` (and `.mjs`) belong on that list.
+- ~~**The phone would get the desktop file-bridge token.**~~ Fixed in
+  `resources/views/app.blade.php`: NativePHP Mobile also sets `nativephp-internal.running`.
+- **NativePHP picks the phone's PHP from the host PHP.** Without `mobile/nativephp.lock`
+  it installs the host's version; with it, `native:run` on a different host PHP offers
+  to (and non-interactively does) re-install the host's version and rewrite the lock.
+  Build with PHP 8.4, and watch `git diff mobile/nativephp.lock`.
+- **iOS loads from `php://127.0.0.1`,** a `WKURLSchemeHandler` scheme. Whether WebKit
+  counts it as a secure context (and so exposes `AudioWorklet`) is unverified. First
+  iOS check: `isSecureContext` on `/diagnostics`.
+- **The bar counter overlaps its neighbour at 393 px** (Pixel 5 width): "02/16" sits
+  over the round control beside the song-part buttons. Mobile Night 2 layout.
+- **NativePHP's iOS icon wants 1024 px;** `public/icon.png` is 512 px.
+- **NativePHP needs `rsync` on the build machine** (it copies the app bundle with it).
+- **Two root PHPUnit tests fail on PHP 8.3** (`TrackApiTest`: the static export
+  matches the API, the beat fills). The library in `public/library` was exported under
+  PHP 8.4, whose `round()` differs at a few velocities (0.25 against 0.24). Both pass on
+  8.4. Another reason the build environment says PHP ≥ 8.4.1.
+- **`ProjectFilesTest::test_failed_write_keeps_previous_bytes` fails as root.** It makes
+  a file unwritable with permissions, which uid 0 ignores. Passes as a normal user;
+  CI containers that run as root will see it.
+
+## Found on Mobile Night 2 (12-03-2026)
+
+- **`verify-projects.mjs` stops at its library-changed import (line 272).** The check
+  imports a project file whose source hash was changed and waits for the "track has
+  changed in the library" warning. Nothing happens: no warning, no error, and the
+  status still reads "Opened Recovery café", so `open()` returned early or never ran.
+  Everything before it passes (save, Save As, reopen, recovery, rows newest first). The
+  pre-Night-2 build (`2bc3aa1`) stops at the same line, so it predates the phone work.
+  The script had never launched in the cloud container before tonight: it now honours
+  `PLAYWRIGHT_CHROMIUM` like verify-ui, -editor and -audio. First suspect: `blocked`
+  (the Humanize preview earlier in the script) after the reload.

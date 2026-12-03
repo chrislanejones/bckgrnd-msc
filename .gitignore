@@ -16,6 +16,8 @@
 # repo root, so floor-desktop/.env stayed tracked and carried an APP_KEY into
 # the first commit.
 .env*
+# The mobile shell's template holds no secrets (and must not; NativePHP bundles .env).
+!/mobile/.env.example
 /storage/*.key
 /storage/presets/*.json
 

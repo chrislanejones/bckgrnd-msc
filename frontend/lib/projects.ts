@@ -6,7 +6,7 @@ import { asCurrentVersion, canonical, readSnapshot, snapshotOf, type Snapshot } 
 import { DEFAULT_RENDER } from './project-renderer';
 import { exportProject } from './export';
 import { isPending } from './scenes';
-import { isDesktop, NativeProjectStore, nativeAction } from './native-projects';
+import { isDesktop, isMobileShell, MobileProjectStore, NativeProjectStore, nativeAction } from './native-projects';
 
 export function download(data: BlobPart, name: string, type: string) {
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -17,7 +17,7 @@ export function download(data: BlobPart, name: string, type: string) {
 const RECOVERY_DELAY_MS = 400;
 
 export function useProjects(inst: Instrument) {
-  const store = useRef<ProjectStore>(isDesktop() ? new NativeProjectStore() : new BrowserProjectStore());
+  const store = useRef<ProjectStore>(isDesktop() ? new NativeProjectStore() : isMobileShell() ? new MobileProjectStore() : new BrowserProjectStore());
   // `pristine` is a track nobody has touched: nothing to save, recover or warn about.
   const state = useRef({ id: crypto.randomUUID() as string, trackId: '', source: null as unknown, name: '', revision: 1, saved: 0, pristine: true, content: '' });
   const isDirty = () => !state.current.pristine && state.current.saved !== state.current.revision;

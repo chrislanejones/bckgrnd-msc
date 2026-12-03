@@ -1,0 +1,36 @@
+/vendor
+/node_modules
+.env
+.env.backup
+.env.production
+/.phpunit.cache
+/.phpunit.result.cache
+*.log
+
+# NativePHP's generated native projects and build output (native:install / native:run).
+/nativephp
+
+# Copied in from the repository root by scripts/sync-shared.mjs. Edit the originals.
+/shared.json
+/app/Support
+/app/Http/Controllers/TrackController.php
+/app/Http/Controllers/VariationController.php
+/app/Http/Controllers/PresetController.php
+/config/bckgrnd.php
+/contracts
+/resources/views/app.blade.php
+/public/build
+/public/wasm
+/public/library
+/public/shared
+/public/build-manifest.json
+/public/favicon.svg
+/public/icon.png
+/public/probe.html
+/public/probe.js
+
+# storage/ ignores its own contents through the skeleton's nested .gitignore files.
+/bootstrap/cache/*.php
+
+# NativePHP CLI wrapper, written by native:install.
+/native

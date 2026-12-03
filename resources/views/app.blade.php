@@ -5,10 +5,15 @@
     @php($nonce = base64_encode(random_bytes(18)))
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'nonce-{{ $nonce }}' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    {{-- A shell's own head tags: the mobile app has a platform-head view; web and desktop don't. --}}
+    @includeIf('platform-head')
     <title>bckgrnd-msc</title>
     <meta name="description" content="An EDM instrumental split into stems. Cut any part — the rest keeps playing.">
     <meta name="theme-color" content="#090a0c">
-    @if(config('nativephp-internal.running'))
+    {{-- The desktop file bridge (/api/native/projects) needs nativephp/desktop. NativePHP
+         Mobile sets nativephp-internal.running too, and has no such bridge, so a phone
+         gets no token and the UI keeps its browser-style import and download. --}}
+    @if(config('nativephp-internal.running') && class_exists(\Native\Desktop\Dialog::class))
     <meta name="bckgrnd-native-token" content="{{ hash_hmac('sha256', 'bckgrnd-projects', (string) config('nativephp-internal.secret')) }}">
     @endif
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
