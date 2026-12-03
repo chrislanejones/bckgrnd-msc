@@ -80,7 +80,8 @@ adb uninstall com.chrislanejones.bckgrndmsc
 ```
 
 **Without a phone** (CI, a cloud session), name a device that isn't there: the APK
-builds, then the install step fails, which is expected.
+builds, then the install step fails, which is expected. `adb` must still be on
+`PATH` (`$ANDROID_HOME/platform-tools`): NativePHP checks for it before building.
 
 ```bash
 php artisan native:run android build-only-no-device --no-tty -v

@@ -750,3 +750,48 @@ The cloud container had PHP 8.3 and no Android SDK. A personal environment
 `bckgrnd-msc` adds `dl.google.com`, `bin.nativephp.com` and `jitpack.io`. PHP 8.4.11 was
 built from Ubuntu's source tarball into `/opt/php84`; SDK platform 36, build-tools 36,
 NDK 27.0.12077973 and CMake 3.22.1 into `/opt/android-sdk`. None of that is in the repo.
+
+# Mobile Night 2 — mobile workspace and native files (12-03-2026)
+
+Branch `claude/tender-hamilton-9pbizm`, continuing Night 1. Plan and results:
+[docs/mobile/MOBILE_NIGHT2_SPEC.md](docs/mobile/MOBILE_NIGHT2_SPEC.md); open items:
+[docs/mobile/MOBILE_PARKING_LOT.md](docs/mobile/MOBILE_PARKING_LOT.md). No phone was
+attached: everything below ran in the cloud container.
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Phone workspaces (Mix, Pattern, Arrange, Projects) are `frontend/app.tsx` with `data-shell="mobile"` | The plan: no second React app. Gated on the shell's page mark and a phone-sized screen, so web and desktop phones keep Perform, Mix and Edit |
+| `mobile-shell.js` stands in for the WebView's missing file chooser and download handler (ADR-032, draft) | NativePHP 4.9's Android WebView implements neither; every Import and Export was dead on the phone. The page's readers and validators run unchanged |
+| `nativephp/mobile-share` 1.1.1 and `smronju/nativephp-document-picker` 1.1.2, pinned exactly | NativePHP has no official picker; the third-party one's Kotlin and Swift were read first (no permissions, copies into the app cache) |
+| Projects saved through PHP's `ProjectFiles` in `storage/app/projects` | Same store as desktop; IndexedDB in the WebView is evictable and invisible to PHP |
+| Exports upload in 4 MB chunks to `storage/app/outbox` | The WebView's request-body bridge caps a request at 16 MB; a WAV is larger |
+| The deck stops when the app goes to the background, and says so | NativePHP never pauses the WebView; with no foreground service Android could kill it mid-song. Background audio stays deferred |
+| Rotation releases held effects and the tempo bend | A finger mid-gesture during a layout swap could otherwise leave one held |
+| Diagnostics record frame rate, slow frames and JS heap | So the Pixel 5 run gives the device's numbers, not the desktop's |
+| `verify-projects.mjs` honours `PLAYWRIGHT_CHROMIUM` | It never launched in the cloud container; its siblings already did this |
+
+## Gates
+
+| Gate | Result |
+|---|---|
+| `mobile/tools/verify-webview.mjs` (Pixel 5 profile, Android routing, native UI stubbed) | **51/51**: four workspaces, eight stem rows without overflow, touch slider and Cut, drum step by tap, save/reload/reopen, project file out and in, WAV out (5.6 MB, two chunks) and shared, arrangement JSON out and in, back through sheet and workspace, background stop, landscape with eight faders, nothing off 127.0.0.1. 60 fps while playing, p95 frame 16.8 ms, JS heap 18.8 MB (desktop CPU) |
+| Mobile PHPUnit (PHP 8.4.11) | **OK, 36 tests, 501 assertions** (7 new: page mark, project store, chunked outbox, picked-copy confinement, picker type, safe names) |
+| Root PHPUnit (PHP 8.4.11) | 320 of 321: the root-uid `ProjectFilesTest` case, as Night 1 |
+| `verify:desktop` | contract, scenes, recording, arrangement, editing, typecheck, lint, ui, editor, audio: **ok**. phpunit: the root-uid case. projects: stops at line 272 (a library-changed import is ignored); the pre-Night-2 build (`2bc3aa1`) stops at the same line. Root PARKING_LOT.md |
+| Android debug APK | **Built**: `native:run android build-only-no-device` (Gradle `assembleDebug` 1 m 27 s), 124 MB (124,252,103 bytes), SHA-256 `0b261fbb571bf8709f4dd76c977357553fb326d0161e15302da2447529a9fb4a`, `com.chrislanejones.bckgrndmsc`, target SDK 36, arm64-v8a, PHP **8.4.28**, `nativephp.lock` unchanged. Plugins compiled in (`DocumentPicker.Pick`, `DocumentPicker.Save`, `Share.File` in the dex); permissions are NativePHP's own (internet, network state, vibrate, flashlight), none from the plugins; bundle 14.5 MB carries `mobile-shell.js` (byte-identical), the controllers and `platform-head`; no `APP_KEY` in the shipped `.env`; start page still `/diagnostics`. Install failed as expected (no device) |
+| Device (Pixel 5) | **Not run.** Night 1's checklist plus the picker, Save dialog, share sheet, touch on glass, back, backgrounding and insets |
+| iOS | Not built (no Mac). Reviewed only; no compatibility claimed |
+
+## Environment notes
+
+Same personal environment and toolchain as Night 1 (`/opt/php84`, `/opt/android-sdk`).
+GitHub's zip downloads return 403 here, so the plugins were installed with
+`composer install --prefer-source`. `native:run` needs `adb` on `PATH` even without a
+device. The root browser checks need `PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium`.
+
+## Next
+
+The Pixel 5 run (`/diagnostics` first, then the workspaces and files). Then the regular
+roadmap resumes.

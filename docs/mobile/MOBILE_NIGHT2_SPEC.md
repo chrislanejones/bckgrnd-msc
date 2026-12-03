@@ -98,9 +98,9 @@ harmless without a back button. Requirements in [MOBILE_BUILD.md](MOBILE_BUILD.m
 | Offline | Emulated: no request leaves 127.0.0.1 |
 | Audio interruption recovery | Emulated: background stops the deck and says so |
 | Back, landscape | Emulated: back closes the sheet, then Pattern → Mix; eight faders in one row with the rail |
-| Mobile PHPUnit | See SESSION_LOG.md, "Mobile Night 2" |
-| Desktop and browser regressions | See SESSION_LOG.md, "Mobile Night 2" |
-| Debug APK | See SESSION_LOG.md, "Mobile Night 2" |
+| Mobile PHPUnit (PHP 8.4.11) | OK, 36 tests, 501 assertions |
+| Desktop and browser regressions | `verify:desktop`: contract, scenes, recording, arrangement, editing, typecheck, lint, ui, editor, audio ok. PHPUnit 320 of 321 (the root-uid case). Projects stops at a check that fails the same way on the pre-Night-2 build (root PARKING_LOT.md) |
+| Debug APK | Built: 124 MB, PHP 8.4.28, both plugins compiled in, no permissions from them. Details in SESSION_LOG.md, "Mobile Night 2" |
 
 ## Not verified, and blockers
 
