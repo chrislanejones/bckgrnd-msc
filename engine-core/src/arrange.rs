@@ -238,6 +238,11 @@ pub(crate) struct Player {
     pub repeat: Option<(u32, u32)>,
     /// The last arrangement step played, -1 before the first.
     pub step: i64,
+    /// Where, in the `process()` call that reached it, the last arrangement played to
+    /// its end ended: the index of the end onset's sample, the first sample after the
+    /// music. None from Play until then, and when it ended any other way. An offline
+    /// render reads it to cut the music at exactly that sample (Night 14).
+    pub ended_at: Option<u32>,
 }
 
 impl Player {
@@ -251,6 +256,7 @@ impl Player {
             on: 0,
             repeat: None,
             step: -1,
+            ended_at: None,
         }
     }
 }
@@ -331,12 +337,31 @@ impl Engine {
         p.on = 0;
         p.repeat = None;
         p.step = -1;
+        p.ended_at = None;
         let len = p.len;
         self.scheduler
             .events
             .push(event::ARRANGEMENT_STARTED, 0, len as f64, 0.0);
         self.arrangement_lead(0);
         true
+    }
+
+    /// The sample, in the `process()` call during which the arrangement playing reached
+    /// its end, of the end onset: the first sample after the music. -1 until it has,
+    /// when it ended any other way, and again from the next Play. An offline render
+    /// (Night 14, `docs/NIGHT14_SPEC.md`) counts the frames it rendered before that call
+    /// and adds this, so the music's length in samples is the engine's own, never a
+    /// second clock's estimate.
+    pub fn arrangement_end_offset(&self) -> i32 {
+        self.arrangement.ended_at.map_or(-1, |i| i as i32)
+    }
+
+    /// Put the thread's noise stream (hats, claps, the riser) back to where a fresh
+    /// thread starts it, so an offline render that calls this first is byte-for-byte
+    /// repeatable on a thread that rendered before (Night 14). The stream is shared by
+    /// every engine on the thread: never call it while another engine plays live.
+    pub fn reset_noise(&mut self) {
+        crate::dsp::reset_noise();
     }
 
     /// Whether an arrangement is playing.

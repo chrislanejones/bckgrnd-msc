@@ -11,15 +11,25 @@ const MAX_INC: f32 = 0.49;
 /// Gain floor, matching Web Audio's convention of ramping to a near-zero rather than true zero.
 const EPS: f32 = 0.0001;
 
+/// The noise stream's seed: where a fresh thread (a fresh worker) starts.
+const NOISE_SEED: u32 = 0x02f6_e2b1;
+
+std::thread_local! {
+    static NOISE: std::cell::Cell<u32> = const { std::cell::Cell::new(NOISE_SEED) };
+}
+
+/// Put this thread's noise stream back to its seed, as a fresh thread starts it. An
+/// offline render calls it first so that it is byte-for-byte repeatable however many
+/// renders ran on the thread before it (Night 14). Never called on the live path.
+pub fn reset_noise() {
+    NOISE.with(|s| s.set(NOISE_SEED));
+}
+
 /// Shared free-running white-noise source for the percussion voices. A single
 /// stream is cheaper than per-voice RNG state and perceptually identical for hats,
 /// claps and kick clicks.
 pub fn noise() -> f32 {
-    use std::cell::Cell;
-    thread_local! {
-        static STATE: Cell<u32> = const { Cell::new(0x02f6_e2b1) };
-    }
-    STATE.with(|s| {
+    NOISE.with(|s| {
         let mut x = s.get();
         x ^= x << 13;
         x ^= x >> 17;
