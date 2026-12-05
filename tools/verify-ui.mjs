@@ -831,11 +831,15 @@ try {
         await pad(3).click();
         await page.waitForFunction((src) => new RegExp(src).test(document.querySelectorAll('.scene-slot')[3]?.querySelector('.scene-line')?.textContent?.trim() ?? ''), /^Rising · 1 of 2$/.source, RT);
         await page.getByRole('slider', { name: 'Cutoff' }).fill('800');
+        // The store takes the turn on its next update: read it once it has. Under load the
+        // read straight after fill() saw the old 0.500 (Mobile Night 4), so the check
+        // compared against a stale value. It now also asserts the value is the user's.
+        await page.waitForFunction(() => Math.abs(window.__BCKGRND_PROJECT__().params['fx.filter'] - 0.8) < 1e-4, null, RT).catch(() => {});
         const mine = await filterNow();
         await page.waitForFunction(() => ['active', 'modified'].includes(document.querySelectorAll('.scene-slot')[3]?.getAttribute('data-state')), null, RT);
         await page.waitForTimeout(300);
         check('rise: a knob turned during the rise stays where the user put it',
-          Math.abs((await filterNow()) - mine) < 1e-4, `${mine.toFixed(3)} vs ${(await filterNow()).toFixed(3)}`);
+          Math.abs(mine - 0.8) < 1e-4 && Math.abs((await filterNow()) - mine) < 1e-4, `${mine.toFixed(3)} vs ${(await filterNow()).toFixed(3)}`);
         check('rise: and the scene reads Active · Modified', (await lineOf(3)) === 'Active · Modified', await lineOf(3));
 
         // Back to Next bar: the bar picker goes away and pads switch on one bar again.
