@@ -53,3 +53,29 @@ file chooser or download handling to its WebView, the native and the patched pat
 both fired, and imports ran twice or downloads opened two sheets. Early warning sign:
 a NativePHP release note mentioning `onShowFileChooser` or downloads; when one lands,
 retire the matching half of `mobile-shell.js`.
+
+## Amendment (Mobile Night 4, 12-05-2026): the page can't call the bridge itself
+The re-read before adoption missed one thing. `DocumentPicker.Save` takes any
+`source_path` that exists (Android) and joins `suggested_name` onto its staging path
+unchecked (iOS). NativePHP exposes every bridge function to the WebView at
+`POST /_native/api/call`, and its controller refuses only `AsyncTask.*` and `Ota.*`. So a
+script in the page could offer `.env` or the database in a Save dialog: user-gated, but an
+exfiltration path. `nativephp/mobile-share` confines its own paths. The picker doesn't.
+
+- **Decision:** `mobile/app/Http/Middleware/GuardNativeBridge.php`, a global middleware,
+  refuses every web-view bridge call (403 `NOT_FROM_THE_PAGE`) unless the method is in
+  its `ALLOWED` list, which is empty. The app's native calls are all made by PHP, in
+  process (`nativephp_call`), after `MobileFileController` has confined the path to the
+  outbox, and they never pass through HTTP. The router decides whether a request reaches
+  NativePHP's call controller, so no spelling of the URL gets round the check. Android's
+  other JavaScript interfaces are a no-op `openDrawer` and the POST-body shim into this
+  kernel.
+- **Kept:** both plugins at their pinned versions. A patched fork would be native code to
+  own; the gate closes the path the fix would close, for every plugin at once.
+- **Tested:** `mobile/tests/Feature/NativeBridgeGuardTest.php`. The WebView check (55/55)
+  shows the stand-ins never use `/_native/api/call`.
+- **Consequence:** a future feature that wants a bridge call from JavaScript must name it
+  in `ALLOWED`, which is the point at which its paths get reviewed.
+- **Still open:** report upstream (smronju/nativephp-document-picker): confine
+  `source_path` to the app cache and `storage/app`, as mobile-share does, and strip
+  separators from `suggested_name` on iOS.
