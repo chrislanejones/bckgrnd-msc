@@ -852,3 +852,62 @@ on the first try. A `build:static` under PHP 8.3 rewrote `public/library/basemen
 The Pixel 5: install the APK (or build it with `composer android:run`), run
 `/diagnostics`, then render an arrangement on the phone and time it. Then close PR #19
 and PR #17 as superseded, and the regular roadmap resumes with Night 15.
+
+# Mobile Night 4: hardware acceptance and integration (12-05-2026)
+
+Branch `claude/funny-heisenberg-pa7ojs`, from Mobile Night 3's `7273d8b`. Spec and
+results: [docs/mobile/MOBILE_NIGHT4_SPEC.md](docs/mobile/MOBILE_NIGHT4_SPEC.md). **No phone
+was attached** (the cloud session had no computer connected): nothing was heard,
+touched or timed on a device, and Phase C is a checklist,
+[docs/mobile/PIXEL5_ACCEPTANCE.md](docs/mobile/PIXEL5_ACCEPTANCE.md).
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Mobile Night 3's branch is the base; nothing merged from PR #17 or #19 | Checked file by file: their only changes main lacks are their own Night 13 player and its UI, which lost to #18 |
+| The page can't call native bridge functions (`GuardNativeBridge`, allowlist empty) | `DocumentPicker.Save` takes any existing path. The app calls the bridge only from PHP, in process, after confining paths. Plugins stay pinned (ADR-032 amendment) |
+| The phone's arrange tools are two rows; Snap is a native picker | One scrolling row put Snap, Undo and Redo off a 393 px screen; three free-wrapped rows covered the lanes |
+| The web phone bar's count moves to the top row; chips show initials below 380 px | Both drew under the out-of-flow events toggle. The phone app's transport is untouched |
+| The app opens on `/`; diagnostics from Projects | The brief; `/diagnostics` stays available as a start URL for test builds |
+| The root-UID test skips with its reason rather than failing | Its premise can't hold for root; the assertions are unchanged and pass as `nobody` |
+| The rise knob check waits for the store, and asserts the user's value | It raced under load; the new assert also catches a rise overriding the knob |
+| MCP: verified, not resynced | The brief: tools wait for the integration to merge. The resync is the first step of Night 15 |
+
+## Gates
+
+| Gate | Result |
+|---|---|
+| `cargo test --release` (engine-core) | **OK**: 334 lib tests (1 ignored) and all 12 integration suites, `no_alloc` included |
+| Mobile PHPUnit (PHP 8.4.28) | **OK, 40 tests, 538 assertions** (4 new: `NativeBridgeGuardTest`) |
+| Root PHPUnit (PHP 8.4.28) | **320 passed, 1 skipped** (the root-UID case, now with its reason; as `nobody` it passes, 2 assertions) |
+| `mobile/tools/verify-webview.mjs` | **55/55** (3 new: App diagnostics link; two-row tools at 393 px, Snap beside Play, none off the edge; the Snap picker sets the snap). The stand-ins never use `/_native/api/call` |
+| `verify:web` | **11/11 ok** (contract, scenes, recording, arrangement, editing, arrangement render 35/35, typecheck, lint, dist audit, static library/audio, static projects/export) |
+| `verify:desktop` | contract, scenes, recording, arrangement, editing, arrangement render, typecheck, lint, editor, audio, **projects (the Night 2 line-272 stop didn't reproduce)**: ok. phpunit: the root-UID case (fixed after). ui: **2 failures** on the first run, the rise race and 320 px chips under the events toggle (the second found by tonight's new overflow check); both fixed. `verify-ui.mjs` alone after the fixes: **1,156/1,156** |
+| MCP parity (`bckgrnd-msc-mcp` `5c2aded`, `scripts/verify-parity.mjs`) | **48/48 WAVs byte-identical**: every library track at 44.1 and 48 kHz plus the saved-project fixtures, app `7273d8b` engine against the MCP's `860011d` bundle. Contracts byte-identical. Engine arrangement API differs (PR #19's player in the MCP): resync before Night 15 |
+| Android debug APK | **Built** from `35e5ca7`: 110,573,852 bytes, SHA-256 `6b0a808c633186c6bbc3bcf7472b0c53c55c29cb464f76a0c7fddd741e236ae7`, `com.chrislanejones.bckgrndmsc`, target SDK 36, arm64-v8a, PHP 8.4.28, `nativephp.lock` unchanged. Engine wasm in the bundle `5764e4de…69d9cf`, byte-identical to `public/wasm`. Start URL `/`, no `APP_KEY` in the shipped `.env`, the bridge guard in the bundle. Signed with this container's debug key (cert SHA-256 `2f73b695…dbce2204`): a phone with a laptop-built install must uninstall first, which deletes its projects. First build 6 m 24 s; rebuilds 6–11 s |
+| Device (Pixel 5) | **Not run.** No device reachable |
+| iOS | Not built (no Mac). A 1024 px icon source is ready |
+
+**The APK's size swings with Gradle, not the app.** An incremental repackage left
+13.9 MB of holes (124,377,667 bytes: Night 2's "124 MB"); a full repackage is 110.6 MB
+with 0.1 MB of slack. The payload is the same: 82.7 MB debug dex, 13.8 MB app bundle
+(about 20 MB raw of it dev packages), 11.5 MB native libraries.
+
+## Environment notes
+
+The container started with PHP 8.3 and no Android SDK, wasm-pack or wasm-opt. php.net,
+the ondrej PPA and GitHub release downloads were blocked, so a background agent built
+PHP 8.4.28 from the `php:8.4-cli` Docker image's source tarball (checksum checked),
+`cargo install`ed wasm-opt 133, wasm-pack 0.15.1 and wasm-bindgen-cli 0.2.129 (the
+Cargo.lock version), and installed SDK 36, build-tools 36.0.0, NDK 27.0.12077973 and
+CMake 3.22.1 from dl.google.com. MOBILE_BUILD.md has the recipe. Composer cloned from
+git (about 10 minutes for `mobile/`).
+
+## Next
+
+1. Review and merge this branch's PR; close #17 and #19 as superseded.
+2. The Pixel 5 run: [PIXEL5_ACCEPTANCE.md](docs/mobile/PIXEL5_ACCEPTANCE.md), on a
+   computer with the phone attached (build there, or install this APK after backing up).
+3. File the upstream issue on smronju/nativephp-document-picker.
+4. Night 15: resync the MCP from the merge commit, then the arrangement tools.
