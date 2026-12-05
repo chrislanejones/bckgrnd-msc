@@ -193,6 +193,11 @@ try {
 
   // Projects: save into the app's storage, reload, reopen.
   await tab('Projects').tap();
+  // Mobile Night 4: the app opens on the instrument; the device checks are one tap away.
+  const diagLink = page.getByRole('link', { name: 'App diagnostics' });
+  check('projects: "App diagnostics" links to /diagnostics from the foot of the page',
+    (await diagLink.count()) === 1 && (await diagLink.getAttribute('href')) === '/diagnostics' && (await diagLink.boundingBox())?.height >= 44,
+    `${await diagLink.count()} link(s)`);
   await page.getByLabel('Project name').fill('Night two');
   await page.getByRole('button', { name: 'Save project' }).tap();
   await page.getByTestId('project-status').filter({ hasText: /Saved Night two/ }).waitFor({ timeout: 10_000 });
@@ -261,6 +266,25 @@ try {
   // Arrangement JSON out and back in, from the Arrange workspace.
   await tab('Arrange').tap();
   await page.getByRole('button', { name: 'Start an empty arrangement' }).tap();
+  // Mobile Night 4: two rows at the Pixel 5's 393px, Snap (one picker) in the first,
+  // nothing scrolled off the edge. Mobile Night 2 measured Snap at 461px of a 349px row.
+  const toolbar = await page.evaluate(() => {
+    const row = document.querySelector('.arrangement-tools');
+    const r = row.getBoundingClientRect();
+    const shown = [...row.querySelectorAll('button, select')].filter((e) => e.getClientRects().length);
+    const off = shown.filter((e) => { const b = e.getBoundingClientRect(); return b.left < r.left - 0.5 || b.right > r.right + 0.5; }).map((e) => e.getAttribute('aria-label') ?? e.textContent.trim());
+    const rows = new Set(shown.map((e) => Math.round(e.getBoundingClientRect().top))).size;
+    const snap = row.querySelector('.arrangement-snap-compact select');
+    const play = row.querySelector('.arrangement-play');
+    return { rows, off, scrolls: row.scrollWidth > row.clientWidth + 0.5, snapRow: snap && play ? Math.round(snap.getBoundingClientRect().top) === Math.round(play.getBoundingClientRect().top) : false };
+  });
+  check('arrange: the tools are two rows at 393px, Snap beside Play, none scrolled off',
+    toolbar.rows === 2 && toolbar.off.length === 0 && !toolbar.scrolls && toolbar.snapRow, JSON.stringify(toolbar));
+  await page.getByRole('combobox', { name: 'Snap' }).selectOption('sixteenth');
+  // A controlled select: React puts the old value back unless the editor took the new one.
+  await page.waitForTimeout(100);
+  const snapNow = await page.getByRole('combobox', { name: 'Snap' }).inputValue();
+  check('arrange: the Snap picker sets the snap', snapNow === 'sixteenth', snapNow);
   await page.getByRole('button', { name: /^Save$/ }).first().tap();
   await sheet.getByRole('button', { name: 'Save to device' }).and(page.locator(':enabled')).waitFor({ timeout: 10_000 });
   const arrOut = outbox().filter((f) => f.endsWith('.json') && !f.endsWith('.bckgrnd.json')).at(-1);

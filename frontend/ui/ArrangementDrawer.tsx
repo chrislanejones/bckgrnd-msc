@@ -874,27 +874,6 @@ export function ArrangementDrawer({
                 <Plus aria-hidden="true" size={12} strokeWidth={2.5} /> Fill
               </button>
               <span className="arrangement-sep" aria-hidden="true" />
-              <button type="button" className="arrangement-icon tap" aria-label="Duplicate" title="Duplicate (Ctrl or ⌘ D)"
-                aria-disabled={!sel || undefined}
-                onClick={() => (sel ? act(editor.duplicate(sel.id), { done: 'Duplicated' }) : setStatus({ text: 'Select an event to duplicate', tone: 'refused' }))}>
-                <CopyPlus aria-hidden="true" size={14} strokeWidth={2.25} />
-              </button>
-              <button type="button" className="arrangement-icon tap" aria-label={many ? `Delete ${selection.size} events` : 'Delete'}
-                aria-disabled={!sel || undefined}
-                title={many ? `Delete the ${selection.size} selected events (Delete or Backspace)` : 'Delete (Delete or Backspace)'}
-                onClick={() => (sel ? doRemove(sel.id) : setStatus({ text: 'Select an event to delete', tone: 'refused' }))}>
-                <Trash2 aria-hidden="true" size={14} strokeWidth={2.25} />
-              </button>
-              <span className="arrangement-sep" aria-hidden="true" />
-              <button type="button" className="arrangement-icon tap" aria-label="Undo" title="Undo (Ctrl or ⌘ Z)"
-                aria-disabled={!editor.canUndo || undefined} onClick={() => act(editor.undo(), { none: 'Nothing to undo' })}>
-                <Undo2 aria-hidden="true" size={14} strokeWidth={2.25} />
-              </button>
-              <button type="button" className="arrangement-icon tap" aria-label="Redo" title="Redo (Ctrl or ⌘ Shift Z, Ctrl Y)"
-                aria-disabled={!editor.canRedo || undefined} onClick={() => act(editor.redo(), { none: 'Nothing to redo' })}>
-                <Redo2 aria-hidden="true" size={14} strokeWidth={2.25} />
-              </button>
-              <span className="arrangement-sep" aria-hidden="true" />
               <div className="segmented arrangement-snap" role="radiogroup" aria-label="Snap">
                 <span className="arrangement-snap-label" aria-hidden="true">Snap</span>
                 {SNAP_OPTIONS.map((o) => (
@@ -920,15 +899,48 @@ export function ArrangementDrawer({
                   </button>
                 ))}
               </div>
+              {/* The phone's Snap: one native picker in the first row, so it is never
+                  scrolled off the edge (MOBILE_NIGHT4_SPEC.md). CSS shows one of the two. */}
+              <label className="arrangement-snap-compact">
+                <span className="arrangement-snap-label" aria-hidden="true">Snap</span>
+                <select className="tap" aria-label="Snap" value={snap} onChange={(event) => editor.setSnap(event.currentTarget.value as Snap)}>
+                  {SNAP_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+              </label>
+              {/* The phone breaks the tools into two rows here: compose above, edit below. */}
+              <span className="arrangement-row-break" aria-hidden="true" />
+              <span className="arrangement-sep arrangement-sep-group" aria-hidden="true" />
+              <button type="button" className="arrangement-icon tap" aria-label="Duplicate" title="Duplicate (Ctrl or ⌘ D)"
+                aria-disabled={!sel || undefined}
+                onClick={() => (sel ? act(editor.duplicate(sel.id), { done: 'Duplicated' }) : setStatus({ text: 'Select an event to duplicate', tone: 'refused' }))}>
+                <CopyPlus aria-hidden="true" size={14} strokeWidth={2.25} />
+              </button>
+              <button type="button" className="arrangement-icon tap" aria-label={many ? `Delete ${selection.size} events` : 'Delete'}
+                aria-disabled={!sel || undefined}
+                title={many ? `Delete the ${selection.size} selected events (Delete or Backspace)` : 'Delete (Delete or Backspace)'}
+                onClick={() => (sel ? doRemove(sel.id) : setStatus({ text: 'Select an event to delete', tone: 'refused' }))}>
+                <Trash2 aria-hidden="true" size={14} strokeWidth={2.25} />
+              </button>
               <span className="arrangement-sep" aria-hidden="true" />
-              <button type="button" className="arrangement-action tap" title="Save the arrangement as a file"
+              <button type="button" className="arrangement-icon tap" aria-label="Undo" title="Undo (Ctrl or ⌘ Z)"
+                aria-disabled={!editor.canUndo || undefined} onClick={() => act(editor.undo(), { none: 'Nothing to undo' })}>
+                <Undo2 aria-hidden="true" size={14} strokeWidth={2.25} />
+              </button>
+              <button type="button" className="arrangement-icon tap" aria-label="Redo" title="Redo (Ctrl or ⌘ Shift Z, Ctrl Y)"
+                aria-disabled={!editor.canRedo || undefined} onClick={() => act(editor.redo(), { none: 'Nothing to redo' })}>
+                <Redo2 aria-hidden="true" size={14} strokeWidth={2.25} />
+              </button>
+              <span className="arrangement-sep" aria-hidden="true" />
+              <button type="button" className="arrangement-action tap" aria-label="Save" title="Save the arrangement as a file"
                 onClick={() => act(editor.save(), { done: 'Saved' })}>
-                <Download aria-hidden="true" size={12} strokeWidth={2.5} /> Save
+                <Download aria-hidden="true" size={12} strokeWidth={2.5} /> <span className="arrangement-action-text">Save</span>
               </button>
             </>
           ) : null}
-          <button type="button" className="arrangement-action tap" title="Open an arrangement file, or a take (v2)" onClick={() => fileInput.current?.click()}>
-            <FolderOpen aria-hidden="true" size={12} strokeWidth={2.5} /> Open
+          <button type="button" className="arrangement-action tap" aria-label="Open" title="Open an arrangement file, or a take (v2)" onClick={() => fileInput.current?.click()}>
+            <FolderOpen aria-hidden="true" size={12} strokeWidth={2.5} /> <span className="arrangement-action-text">Open</span>
           </button>
           <input
             ref={fileInput}

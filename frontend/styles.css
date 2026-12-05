@@ -426,6 +426,10 @@ body {
   border-radius: 0 999px 999px 0;
 }
 
+.part-chip-initial {
+  display: none;
+}
+
 .part-chip.is-on {
   border-color: var(--color-acid);
   background: var(--color-acid);
@@ -1056,8 +1060,17 @@ body {
   min-width: 0;
 }
 
-/* The phone: the tools are one row that scrolls sideways (wrapped, three 44px rows
-   covered the lanes), the status line under them. */
+/* The phone's Snap picker and the row break exist only below 900px (Mobile Night 4). */
+.arrangement-snap-compact,
+.arrangement-row-break {
+  display: none;
+}
+
+/* The phone: two rows, the status line under them (Mobile Night 4). Compose above
+   (Play, Scene, Fill, Snap), edit below (Duplicate, Delete, Undo, Redo, Save, Open).
+   One sideways-scrolling row put Snap, Undo and Redo past the edge at 393px; a free
+   wrap made three rows that covered the lanes. Snap becomes one native picker, Save
+   and Open their icons, and the keyboard-shortcut help goes (no keyboard). */
 @media (max-width: 899.98px) {
   .arrangement-toolbar {
     flex-direction: column;
@@ -1066,10 +1079,57 @@ body {
   }
 
   .arrangement-tools {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    overscroll-behavior-x: contain;
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
+  /* 360px phones fit both rows with the separators drawn tight. */
+  .arrangement-tools .arrangement-sep {
+    margin-inline: 2px;
+  }
+
+  .arrangement-row-break {
+    display: block;
+    flex-basis: 100%;
+    height: 0;
+  }
+
+  /* Scoped so they outrank the base rules for these, which come later in the file. */
+  .arrangement-tools .arrangement-sep-group,
+  .arrangement-tools .arrangement-snap.segmented {
+    display: none;
+  }
+
+  .arrangement-snap-compact {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0;
+  }
+
+  .arrangement-snap-compact select {
+    min-height: 1.5rem;
+    padding: 0 1.6rem 0 0.7rem;
+    border: 1px solid var(--color-line);
+    border-radius: 999px;
+    background:
+      linear-gradient(45deg, transparent 50%, var(--color-muted) 50%) right 0.85rem center / 0.3rem 0.3rem no-repeat,
+      linear-gradient(-45deg, transparent 50%, var(--color-muted) 50%) right 0.6rem center / 0.3rem 0.3rem no-repeat,
+      var(--color-surface);
+    color: var(--color-fg);
+    font: inherit;
+    font-size: var(--text-label);
+    font-weight: 700;
+    appearance: none;
+  }
+
+  .arrangement-snap-compact select:focus-visible {
+    border-color: var(--color-acid);
+  }
+
+  .arrangement-tools .arrangement-action-text,
+  .arrangement-tools .arrangement-help-toggle {
+    display: none;
   }
 
   .arrangement-toolbar .arrangement-status {
@@ -1243,6 +1303,7 @@ body {
   .arrangement-action,
   .arrangement-icon,
   .arrangement-snap .segment,
+  .arrangement-snap-compact select,
   .arrangement-view .segment {
     min-width: var(--control-md);
     min-height: var(--control-md);
@@ -2040,6 +2101,27 @@ body {
   .master-meter { grid-area: meter; justify-self: end; }
   .inspector-toggle { grid-area: knobs; }
 
+  /* The web build's phone bar (Mobile Night 4). The part chips fill the position row
+     and the events toggle sits after them, so the bar count (01/16) had a zero-width
+     share of that row and drew over the toggle (measured at 393 and 412px). It moves
+     to the top row's free right end, beside the wordmark, as the phone app gives it
+     its own place under the track name. The phone app's grid is its own (data-shell). */
+  .app:not([data-shell="mobile"]) .transport {
+    grid-template-areas:
+      "word word word bar bar"
+      "lib play now save knobs"
+      "pos pos pos meter meter";
+  }
+  .app:not([data-shell="mobile"]) .song-position { display: contents; }
+  .app:not([data-shell="mobile"]) .part-chips { grid-area: pos; align-self: center; }
+  .app:not([data-shell="mobile"]) .bar-readout {
+    grid-area: bar;
+    justify-self: end;
+    align-self: center;
+    font-size: 0.875rem;
+    line-height: 1.1;
+  }
+
   /* The status keeps its color but loses its word, so the track name fits a phone. */
   .save-status {
     grid-area: save;
@@ -2067,6 +2149,30 @@ body {
      button already say where the song is and whether it's running. */
   .bar-readout {
     display: none;
+  }
+
+  /* The web build's phone bar has room for it in the top row (Mobile Night 4). */
+  .app:not([data-shell="mobile"]) .bar-readout {
+    display: block;
+  }
+
+  /* Four named chips need 158px; the row has 125 before the events toggle (measured at
+     320px), so they drew under it. Initials fit; the names stay for screen readers. */
+  .part-chip {
+    position: relative;
+    min-width: 1.5rem;
+    text-align: center;
+  }
+  .part-chip-initial {
+    display: inline;
+  }
+  .part-chip-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -7009,6 +7115,23 @@ html[data-control-drag="yes"] * {
     overflow: visible;
   }
   .app[data-shell="mobile"] .project-page .project-group-row button { flex: 1 1 9rem; }
+
+  /* The device checks, one tap from Projects now the app opens on the instrument. */
+  .app[data-shell="mobile"] .project-page-foot {
+    margin: var(--space-3) 0 0;
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--color-line);
+  }
+  .app[data-shell="mobile"] .project-page-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--control-md);
+    font-size: var(--text-label);
+    font-weight: 700;
+    color: var(--color-muted);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
 
   .app[data-shell="mobile"] .audio-error { bottom: calc(var(--dock-h) + var(--space-2)); }
 }
