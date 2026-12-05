@@ -884,6 +884,11 @@ export function App() {
         <section className="project-dialog project-page" aria-labelledby="projects-page-title">
           <h2 id="projects-page-title">Projects</h2>
           <ProjectPanel projects={projects} />
+          {/* The phone app opens on the instrument; the device checks stay one tap away
+              (MOBILE_NIGHT4_SPEC.md). A full page load: /diagnostics is its own page. */}
+          <p className="project-page-foot">
+            <a className="project-page-link tap" href="/diagnostics">App diagnostics</a>
+          </p>
         </section>
       ) : null}
 

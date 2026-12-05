@@ -159,7 +159,7 @@ export async function drawerChecks({ open, check }) {
 
   // ---- Every width: the toggle in reach, the drawer inside the window, nothing moved;
   // and Fill length joined to Fill style on one header row. ---------------------------
-  const widths = [[1440, 900], [1280, 800], [1180, 800], [900, 800], [375, 667, { hasTouch: true, isMobile: true }],
+  const widths = [[1440, 900], [1280, 800], [1180, 800], [900, 800], [412, 915, { hasTouch: true, isMobile: true }], [393, 851, { hasTouch: true, isMobile: true }], [375, 667, { hasTouch: true, isMobile: true }],
     [320, 640, { hasTouch: true, isMobile: true }]];
   for (const [w, h, extra] of widths) {
     const touch = Boolean(extra?.hasTouch);
@@ -175,7 +175,9 @@ export async function drawerChecks({ open, check }) {
       // of the part chips and the meter, and the bar no taller than its 7.75rem.
       const clear = await page.evaluate(() => {
         const t = document.querySelector('.events-toggle').getBoundingClientRect();
-        const hits = ['.song-position', '.master-meter', '.now-playing', '.save-status', '.inspector-toggle', '.record-toggle']
+        // The chips and the bar count by name too (Mobile Night 4): the count once had a
+        // zero-width box and drew its text over the toggle, which a box test can't see.
+        const hits = ['.song-position', '.part-chips', '.bar-readout', '.master-meter', '.now-playing', '.save-status', '.inspector-toggle', '.record-toggle']
           .filter((sel) => {
             const el = document.querySelector(sel);
             if (!el || !el.getClientRects().length) return false;
@@ -185,6 +187,10 @@ export async function drawerChecks({ open, check }) {
         return hits;
       });
       check(`${w}px events: the toggle overlaps nothing in the bar`, clear.length === 0, clear.join(', '));
+      const spilled = await page.evaluate(() => [...document.querySelectorAll('.transport .bar-readout, .transport .part-chips')]
+        .filter((e) => e.getClientRects().length && e.scrollWidth > e.clientWidth + 0.5)
+        .map((e) => `${e.className} ${e.scrollWidth}px in ${e.clientWidth}px`));
+      check(`${w}px events: the bar count and the part chips fit their boxes`, spilled.length === 0, spilled.join(', '));
       await page.locator('.events-toggle').click();
       await page.waitForSelector('.events-drawer:not([hidden])');
       const opened = await measure(page);

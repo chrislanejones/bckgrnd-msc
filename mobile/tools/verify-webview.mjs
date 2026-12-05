@@ -193,6 +193,11 @@ try {
 
   // Projects: save into the app's storage, reload, reopen.
   await tab('Projects').tap();
+  // Mobile Night 4: the app opens on the instrument; the device checks are one tap away.
+  const diagLink = page.getByRole('link', { name: 'App diagnostics' });
+  check('projects: "App diagnostics" links to /diagnostics from the foot of the page',
+    (await diagLink.count()) === 1 && (await diagLink.getAttribute('href')) === '/diagnostics' && (await diagLink.boundingBox())?.height >= 44,
+    `${await diagLink.count()} link(s)`);
   await page.getByLabel('Project name').fill('Night two');
   await page.getByRole('button', { name: 'Save project' }).tap();
   await page.getByTestId('project-status').filter({ hasText: /Saved Night two/ }).waitFor({ timeout: 10_000 });
@@ -261,6 +266,25 @@ try {
   // Arrangement JSON out and back in, from the Arrange workspace.
   await tab('Arrange').tap();
   await page.getByRole('button', { name: 'Start an empty arrangement' }).tap();
+  // Mobile Night 4: two rows at the Pixel 5's 393px, Snap (one picker) in the first,
+  // nothing scrolled off the edge. Mobile Night 2 measured Snap at 461px of a 349px row.
+  const toolbar = await page.evaluate(() => {
+    const row = document.querySelector('.arrangement-tools');
+    const r = row.getBoundingClientRect();
+    const shown = [...row.querySelectorAll('button, select')].filter((e) => e.getClientRects().length);
+    const off = shown.filter((e) => { const b = e.getBoundingClientRect(); return b.left < r.left - 0.5 || b.right > r.right + 0.5; }).map((e) => e.getAttribute('aria-label') ?? e.textContent.trim());
+    const rows = new Set(shown.map((e) => Math.round(e.getBoundingClientRect().top))).size;
+    const snap = row.querySelector('.arrangement-snap-compact select');
+    const play = row.querySelector('.arrangement-play');
+    return { rows, off, scrolls: row.scrollWidth > row.clientWidth + 0.5, snapRow: snap && play ? Math.round(snap.getBoundingClientRect().top) === Math.round(play.getBoundingClientRect().top) : false };
+  });
+  check('arrange: the tools are two rows at 393px, Snap beside Play, none scrolled off',
+    toolbar.rows === 2 && toolbar.off.length === 0 && !toolbar.scrolls && toolbar.snapRow, JSON.stringify(toolbar));
+  await page.getByRole('combobox', { name: 'Snap' }).selectOption('sixteenth');
+  // A controlled select: React puts the old value back unless the editor took the new one.
+  await page.waitForTimeout(100);
+  const snapNow = await page.getByRole('combobox', { name: 'Snap' }).inputValue();
+  check('arrange: the Snap picker sets the snap', snapNow === 'sixteenth', snapNow);
   await page.getByRole('button', { name: /^Save$/ }).first().tap();
   await sheet.getByRole('button', { name: 'Save to device' }).and(page.locator(':enabled')).waitFor({ timeout: 10_000 });
   const arrOut = outbox().filter((f) => f.endsWith('.json') && !f.endsWith('.bckgrnd.json')).at(-1);
@@ -278,6 +302,29 @@ try {
     check('files: arrangement import through the picker', /Opened arrangement\.json/.test(status ?? ''), status ?? undefined);
   }
   if (shots) await page.screenshot({ path: resolve(shots, 'arrange.png') });
+
+  // Night 14 on the phone: the working arrangement rendered offline in the export worker,
+  // from the Projects page, out through the same chunked upload and share sheet.
+  await tab('Projects').tap();
+  await page.getByRole('radio', { name: 'Arrangement' }).tap();
+  const meta = await page.getByTestId('export-meta').textContent();
+  const wavsBefore = new Set(outbox().filter((f) => f.endsWith('.wav')));
+  await page.getByRole('button', { name: 'Render arrangement' }).tap();
+  await sheet.getByRole('button', { name: 'Share' }).and(page.locator(':enabled')).waitFor({ timeout: 180_000 });
+  await sheet.getByRole('button', { name: 'Share' }).tap();
+  await sheet.getByText('Opened the share sheet.').waitFor({ timeout: 5000 });
+  const arrWav = outbox().find((f) => f.endsWith('.wav') && !wavsBefore.has(f));
+  const arrBytes = arrWav ? readFileSync(join(storage, 'app', 'outbox', arrWav)) : Buffer.alloc(0);
+  const frames = arrBytes.length >= 44 ? arrBytes.readUInt32LE(40) / 4 : 0;
+  const bpm = Number(/(\d+(?:\.\d+)?) BPM/.exec(meta ?? '')?.[1]);
+  const bars = Number(/(\d+) bars/.exec(meta ?? '')?.[1]);
+  const nominal = (bars * 16 * 15 / bpm + 2) * 48000;
+  check('export: the arrangement renders on the phone, reaching the outbox and the share sheet',
+    /-arrangement-r\d+\.wav$/.test(arrWav ?? '') && arrBytes.subarray(0, 4).toString('latin1') === 'RIFF' && arrBytes.readUInt32LE(24) === 48000
+      && arrBytes.length === 44 + frames * 4 && Math.abs(frames - nominal) <= bars * 16,
+    `${arrWav} · ${meta} · ${frames} frames vs ${Math.round(nominal)} · ${(arrBytes.length / 1048576).toFixed(1)} MB`);
+  await page.goBack();
+  if (shots) await page.screenshot({ path: resolve(shots, 'export-arrangement.png') });
 
   // Landscape: eight vertical faders across, tabs down the left.
   await page.setViewportSize({ width: 851, height: 393 });

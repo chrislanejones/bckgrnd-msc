@@ -7,7 +7,8 @@ from it is carried here so the mobile work has one list.
 ## Not verified yet (needs the Pixel 5, or an iPhone)
 
 Everything below passed in Chromium with a Pixel 5 profile and Android's request
-routing emulated (`mobile/tools/verify-webview.mjs`, 51 checks), and nowhere else.
+routing emulated (`mobile/tools/verify-webview.mjs`, 55 checks since Mobile Night 4), and
+nowhere else.
 
 - Physical Android playback: eight stems, scene transitions, Rise, Fill, Beat Repeat,
   arrangement playback, by ear and on the diagnostics screen.
@@ -21,8 +22,43 @@ routing emulated (`mobile/tools/verify-webview.mjs`, 51 checks), and nowhere els
   the page says why. Unverified on a real lifecycle.
 - WAV export time and memory on the phone. Desktop Chromium: 18.8 MB JS heap while
   playing on Mix, 60 fps. The diagnostics screen now reports both on the device.
+- Arrangement export on the phone (Mobile Night 3): render time, memory and heat for a
+  long arrangement. A 16-bar render took seconds on desktop Chromium; the Pixel 5's
+  worker is slower, and the finished WAV is held as Blob parts then uploaded whole
+  (30-minute cap, about 346 MB at 48 kHz).
 - Offline (airplane mode) with the plugins in the build.
 - Everything on iOS (see below).
+
+## Found on Mobile Night 4 (12-05-2026)
+
+- **Still no hardware run.** No computer, so no phone, was attached to the session.
+  [PIXEL5_ACCEPTANCE.md](PIXEL5_ACCEPTANCE.md) is the checklist; every row in "Not
+  verified yet" above is still open. (blocker for an Android release)
+- **The APK ships dev packages.** About 20 MB raw of faker, phpunit, psysh and a
+  `.phpunit.result.cache` in `laravel_bundle.zip`: NativePHP packages `mobile/vendor` as it
+  is. Build release APKs from a `--no-dev` vendor. (size, release)
+- **Debug dex is 83 MB of the 110 MB.** No R8 in a debug build. Measure a release build
+  (`native:package`) before deciding anything else about size. (size)
+- **The public/icon.png launcher icon is soft** (a 512 px upscale). Re-rendering it from
+  `public/favicon.svg` would sharpen Android and desktop; it changes a shipped asset, so
+  not tonight. (polish)
+- **Snap on the phone is a native picker**, not the segmented control: one tap more
+  than before to change it. If a tester finds that slow, a cycle button is the
+  alternative. (UI)
+- **Two `.env` files can disagree.** `mobile/.env` is gitignored and wins over
+  `.env.example`; a checkout from Night 1–3 still opens on `/diagnostics`. (build)
+
+## Found on Mobile Night 3 (12-03-2026)
+
+- **The phone holds a whole arrangement WAV twice.** The export worker streams 64 Ki-frame
+  chunks, but the page keeps them as Blob parts, then `mobile-shell.js` reads the Blob to
+  upload it in 4 MB chunks. A 30-minute export is ~346 MB at 48 kHz, which a Pixel 5
+  WebView may not survive. Streaming the worker's chunks straight to the outbox upload
+  would hold one chunk at a time. Measure on the device first. (mobile, export)
+- **No progress on the phone's share sheet while uploading.** The render shows progress;
+  the upload that follows it doesn't. (mobile UI)
+- **The cloud container's PHP 8.4 lacked GD**, which `native:run` needs for the launcher
+  icon. Now in MOBILE_BUILD.md's setup table. (toolchain)
 
 ## Found on Mobile Night 2 (12-03-2026)
 
@@ -32,19 +68,19 @@ routing emulated (`mobile/tools/verify-webview.mjs`, 51 checks), and nowhere els
   mid-song. The phone app now stops on `visibilitychange`/`pagehide`, which also
   releases held effects and cancels a pending fill. Continuous playback needs a
   foreground service and a MediaSession (lock-screen controls): a plugin of our own.
-- **The arrangement toolbar clips "Snap" at 393 px** (Arrange workspace). Cosmetic; the
-  segmented control still works.
+- ~~**The arrangement toolbar clips "Snap" at 393 px**~~ Fixed on Mobile Night 4: two rows
+  below 900 px, Snap one native picker in the first (MOBILE_NIGHT4_SPEC.md).
 - **"Mix to the next track" scrolls** below the scene and pad panels on Mix in portrait.
   Kept rather than dropped; a fifth home for it is a design question.
-- **The web build's phone layout still has the "02/16" overlap** from Night 1. The phone
-  app's compact transport doesn't (no part chips; the bar sits under the name). The web
-  phone layout was left as it was, on purpose: tonight changes the shell only.
+- ~~**The web build's phone layout still has the "02/16" overlap**~~ Fixed on Mobile
+  Night 4: the bar count sits at the top row's right end; below 380 px the part chips
+  show initials (they ran under the events toggle at 320 px too).
 - **Projects saved in a browser and on the phone live apart** (IndexedDB against
   `storage/app/projects`). The project file moves them, as between browser and desktop.
-- **`DocumentPicker.Save` takes any source path** from the page through NativePHP's
-  `/_native/api/call` (the share plugin confines its paths; this one doesn't). Ours only
-  ever passes outbox files from PHP, and the user still has to pick a destination. Worth
-  an upstream issue on smronju/nativephp-document-picker.
+- ~~**`DocumentPicker.Save` takes any source path** from the page~~ Closed on Mobile
+  Night 4: `GuardNativeBridge` refuses every web-view bridge call (ADR-032 amendment).
+  **Still to do:** the upstream issue on smronju/nativephp-document-picker (confine
+  `source_path`; strip separators from iOS's `suggested_name`).
 - **Plugin bumps need a re-read.** Both are pinned to exact versions in
   `mobile/composer.json`; the picker is third-party native code.
 - **The stand-ins patch three browser APIs** (`HTMLInputElement.click`,
@@ -66,7 +102,8 @@ routing emulated (`mobile/tools/verify-webview.mjs`, 51 checks), and nowhere els
   (`asCopy: true`); `MobileFileController::isPickedCopy` allows that path. Unverified.
 - iOS raises the same `native-event` the stand-ins listen for (NativePHP.swift).
 - No back button: the history entries the workspaces push are harmless there.
-- The icon wants 1024 px; `public/icon.png` is 512 px.
+- The icon wants 1024 px. A source is ready: `mobile/resources/icons/icon-ios-1024.png`
+  (opaque, full-bleed, from `public/favicon.svg`). Wire it in when the iOS project exists.
 - Builds need a Mac (see [MOBILE_BUILD.md](MOBILE_BUILD.md)).
 
 ## Carried from Mobile Night 1
@@ -77,4 +114,5 @@ routing emulated (`mobile/tools/verify-webview.mjs`, 51 checks), and nowhere els
   and rewrites the lock on a mismatch. Build with PHP 8.4; watch `git diff`.
 - NativePHP needs `rsync` on the build machine.
 - Two root `TrackApiTest` cases fail on PHP 8.3 (rounding); both pass on 8.4.
-- `ProjectFilesTest::test_failed_write_keeps_previous_bytes` fails when run as root.
+- ~~`ProjectFilesTest::test_failed_write_keeps_previous_bytes` fails when run as root.~~
+  Mobile Night 4: it skips with the reason under root, and passes as a normal user.

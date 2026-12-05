@@ -509,7 +509,7 @@ export async function arrangementChecks({ open, check }) {
   }
 
   // ---- Every width: toolbar 70px open and closed, no page scroll, in the window. ------
-  for (const [w, h, extra] of [[1440, 900], [1280, 800], [1180, 800], [900, 800], [375, 667, { hasTouch: true, isMobile: true }]]) {
+  for (const [w, h, extra] of [[1440, 900], [1280, 800], [1180, 800], [900, 800], [375, 667, { hasTouch: true, isMobile: true }], [360, 740, { hasTouch: true, isMobile: true }]]) {
     const touch = Boolean(extra?.hasTouch);
     const { page, errors } = await open(w, h, extra ?? {});
     const k = kit(page);
@@ -563,7 +563,15 @@ export async function arrangementChecks({ open, check }) {
       const tools = await page.evaluate(() => {
         const t = document.querySelector('.arrangement-toolbar').getBoundingClientRect();
         const a = document.querySelector('.arrangement');
-        return { h: Math.round(t.height), spill: a.scrollWidth > a.clientWidth + 0.5 };
+        const row = document.querySelector('.arrangement-tools');
+        const r = row.getBoundingClientRect();
+        // Every visible tool, as drawn: its box and whether it is inside the row's box.
+        const shown = [...row.querySelectorAll('button, select')].filter((e) => e.getClientRects().length && !e.closest('.sr-only'));
+        const out = shown.filter((e) => { const b = e.getBoundingClientRect(); return b.left < r.left - 0.5 || b.right > r.right + 0.5; })
+          .map((e) => e.getAttribute('aria-label') ?? e.textContent.trim());
+        const tops = [...new Set(shown.map((e) => Math.round(e.getBoundingClientRect().top)))];
+        const snap = [...row.querySelectorAll('.arrangement-snap, .arrangement-snap-compact')].find((e) => e.getClientRects().length);
+        return { h: Math.round(t.height), spill: a.scrollWidth > a.clientWidth + 0.5, rows: tops.length, out, scrolls: row.scrollWidth > row.clientWidth + 0.5, snap: snap?.className ?? null };
       });
       console.log(`      editor ${w}px: sheet ${editing.drawer ? `${Math.round(editing.drawer.w)}x${Math.round(editing.drawer.h)} at y ${Math.round(editing.drawer.y)}` : 'missing'}; tools row ${tools.h}px; page ${editing.pageH}px; toolbar ${editing.toolbar}px`);
       check(`${w}px editor: editing, the page neither grows nor scrolls sideways, nothing spills past the sheet`,
@@ -575,14 +583,19 @@ export async function arrangementChecks({ open, check }) {
       check(`${w}px editor: the sheet is inside the window`,
         editing.drawer && editing.drawer.x >= -0.5 && editing.drawer.r <= w + 0.5 && editing.drawer.b <= h + 0.5 && editing.drawer.y >= 0, JSON.stringify(editing.drawer));
       if (touch) {
-        check(`${w}px editor: the tools are one 44px row that scrolls sideways, the status line under it`, tools.h <= 80, `${tools.h}px`);
+        // Mobile Night 4: two rows (compose, edit) that fit, not one that scrolls Snap,
+        // Undo and Redo past the edge (measured at 393px on Mobile Night 2).
+        check(`${w}px editor: the tools are two 44px rows, every one in view, none scrolled off`,
+          tools.rows === 2 && tools.out.length === 0 && !tools.scrolls && tools.h <= 124,
+          `${tools.rows} rows, ${tools.h}px, past the edge: ${tools.out.join(', ') || 'none'}, scrolls ${tools.scrolls}`);
+        check(`${w}px editor: Snap is the phone's one picker, in the first row`, /arrangement-snap-compact/.test(tools.snap ?? ''), String(tools.snap));
         const small = await page.evaluate(() => [...document.querySelectorAll('.arrangement button, .arrangement select')]
           .filter((b) => b.getClientRects().length && (b.getBoundingClientRect().width < 44 || b.getBoundingClientRect().height < 44))
           .map((b) => `${b.getAttribute('aria-label') ?? b.textContent.trim()} ${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`));
         check(`${w}px editor: every button and menu in it is 44 x 44 or more, editing`, small.length === 0, small.join(', '));
         const left = () => page.evaluate(() => document.querySelector('.arrangement-marker[aria-current="true"]')?.parentElement.style.left);
         // A one-scene take makes a 1-bar arrangement: nudge by a sixteenth, inside it.
-        await arr.getByRole('radio', { name: 'Snap to the sixteenth', exact: true }).click();
+        await arr.getByRole('combobox', { name: 'Snap', exact: true }).selectOption('sixteenth');
         const l0 = await left();
         await arr.getByRole('button', { name: 'Nudge later', exact: true }).click();
         const l1 = await left();

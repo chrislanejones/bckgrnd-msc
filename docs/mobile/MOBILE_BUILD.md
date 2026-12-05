@@ -11,7 +11,7 @@ architecture is in [README.md](README.md); what's still open in
 
 | Need | Version | Notes |
 |---|---|---|
-| PHP CLI | **8.4** | Must match the phone's PHP (`mobile/nativephp.lock`); see below |
+| PHP CLI | **8.4**, with **GD** | Must match the phone's PHP (`mobile/nativephp.lock`); see below. `native:run` resizes `public/icon.png` into the launcher icons with GD (`imagecreatefrompng`) and stops without it |
 | rsync | any | NativePHP copies the app bundle with it |
 | Composer, Node 22, pnpm 10 | as root project | |
 | Rust + `wasm-pack` + `wasm-opt` | as root project | `pnpm run build:engine` |
@@ -28,6 +28,21 @@ sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;27.
 `native:run` with `mobile/nativephp.lock` and, on a mismatch, re-installs the host's
 version and rewrites the lock. On PHP 8.3 that silently ships 8.3. Use PHP 8.4, and if
 `git diff mobile/nativephp.lock` shows a change after a build, put it back.
+
+**Build the web assets with PHP 8.4 too.** `pnpm run build:static` re-exports
+`public/library` with whatever `php` is on `PATH`. PHP 8.3 rounds one Basement value
+differently (0.25 against 8.4's 0.24), and the mobile and root API tests then fail with
+"public/library/basement.json is stale". Put 8.4 first on `PATH`, or `git checkout
+public/library` after a build with another PHP.
+
+**The first build needs `native:install android`.** On a fresh checkout
+`native:run android` stops with "No Android project found at [nativephp/android]";
+`composer android:install` (or `php artisan native:install android --no-interaction`)
+writes it first.
+
+**Composer refuses scripts as root** where plugins are disabled (some CI and cloud
+containers): `composer test` then aborts before running anything. Run its two steps
+yourself, `node scripts/sync-shared.mjs` then `php vendor/bin/phpunit`.
 
 **The plugins come from git.** `mobile/composer.lock` pins `nativephp/mobile-share`
 1.1.1 and `smronju/nativephp-document-picker` 1.1.2 (ADR-032). Where GitHub's zip
@@ -87,8 +102,27 @@ builds, then the install step fails, which is expected. `adb` must still be on
 php artisan native:run android build-only-no-device --no-tty -v
 ```
 
-**Start page.** `.env` sets `NATIVEPHP_START_URL=/diagnostics` so the app opens on the
-diagnostics screen ("Open bckgrnd-msc" goes to the app). Set it to `/` for everyday use.
+**Start page.** Since Mobile Night 4, `.env.example` sets `NATIVEPHP_START_URL=/`: the app
+opens on the instrument, and the diagnostics screen is **App diagnostics** at the foot of
+Projects. For a device-test build that should open straight on it, set
+`NATIVEPHP_START_URL=/diagnostics` ("Open bckgrnd-msc" there goes to the app). An
+existing `mobile/.env` keeps whatever it says: check it before a build.
+
+**What to record for a build.** Source commit, `sha256sum` and size of the APK, the
+engine's `sha256sum public/wasm/bckgrnd_msc_engine_bg.wasm`, the PHP version from
+`/diagnostics`, and `git diff mobile/nativephp.lock` (empty). The engine hash depends
+on the toolchain (rustc, wasm-bindgen, wasm-opt), not only the source; compare renders,
+not wasm bytes, across machines.
+
+**APK size.** A debug APK is about 110 MB, and three quarters of it is unminified dex
+(no R8). The bundled app is about 14 MB, of which about 20 MB raw is dev packages
+(faker, phpunit, psysh), because NativePHP packages whatever `mobile/vendor` holds. For a
+smaller test APK, run `composer install --no-dev` before `android:run`, then
+`composer install` again to get the tests back. The breakdown is in
+[MOBILE_NIGHT4_SPEC.md](MOBILE_NIGHT4_SPEC.md).
+
+**Hardware acceptance.** After installing, follow [PIXEL5_ACCEPTANCE.md](PIXEL5_ACCEPTANCE.md).
+Chromium emulation (`verify-webview.mjs`) is not device evidence.
 
 ### Checks before a build
 
@@ -99,6 +133,25 @@ diagnostics screen ("Open bckgrnd-msc" goes to the app). Set it to `/` for every
 
 `verify-webview.mjs` needs Chromium: it uses `/opt/pw-browsers/chromium` when present,
 or `PLAYWRIGHT_CHROMIUM`.
+
+### Building in a locked-down container
+
+Cloud containers may block php.net, the ondrej PPA and GitHub release downloads
+(Mobile Night 4). What worked there:
+
+- **PHP 8.4:** the source tarball from the official `php:8.4-cli` Docker image
+  (`/usr/src/php.tar.xz`, checked against the image's `PHP_SHA256`), built into
+  `/opt/php84` with GD (PNG, JPEG, FreeType), intl, sodium, zip, pdo_sqlite. Its
+  php.ini needs `openssl.cafile` and `curl.cainfo` pointed at the proxy's CA bundle.
+- **wasm-opt:** `cargo install wasm-opt` builds binaryen from source (apt's is too old).
+- **wasm-bindgen:** wasm-pack downloads the CLI from GitHub releases; install the
+  version in `engine-core/Cargo.lock` instead:
+  `cargo install wasm-bindgen-cli --version 0.2.129 --locked`.
+- **Android SDK:** `dl.google.com` works; `sdkmanager` as above.
+- **Composer** as root needs `COMPOSER_ALLOW_SUPERUSER=1`, and falls back to git clones
+  (slow: about 10 minutes for `mobile/`).
+- **Gradle:** one worker (`GRADLE_OPTS=-Dorg.gradle.workers.max=1`) avoids Maven
+  Central's 429; the first build took 6.5 minutes.
 
 ### Getting a report off the phone
 

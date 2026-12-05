@@ -787,3 +787,65 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   The script had never launched in the cloud container before tonight: it now honours
   `PLAYWRIGHT_CHROMIUM` like verify-ui, -editor and -audio. First suspect: `blocked`
   (the Humanize preview earlier in the script) after the reload.
+
+## Found porting Night 14 onto main (Mobile Night 3, 12-03-2026)
+
+- **PR #19 and PR #17 are superseded.** Their Night 13 (`arrangement.rs`) lost to the
+  merged PR #18 (`arrange.rs`); Night 14's export is now on `claude/clever-franklin-9sjuqd`
+  against main's player (ADR-033). Recommend closing both once that merges. PR #19's
+  Night 10–12 work already reached main through #12–#16. (process)
+- **The step clock rounds every step up to a whole sample** (carried from PR #19's
+  Night 14B notes). `Transport::tick` doesn't carry the fraction, so songs run about
+  0.01–0.03 % slow: the 8-bar check renders 731,520 frames against 731,429 nominal at
+  48 kHz. The export's length is exact (the engine's); its estimate is nominal. Carrying
+  the fraction fixes the tempo but changes every render's bytes once. (engine)
+- **`reset_noise` is render-only.** It resets the thread's stream; beside a live engine on
+  the same thread it would shift that engine's hats. Only the export worker and Node
+  renders call it. (engine)
+- **The end event carries the last step's serial.** `arrangement ended` is raised on the
+  end onset before the serial counts it, so its serial is step `length - 1`'s, not
+  `length`'s. The render cuts on the end sample, so the WAV is right. A reader that maps
+  serials to steps should know. (engine, docs)
+- **Not ported from PR #19:** a live-against-offline event comparison (main's player has no
+  stop end mode to run "live" in Node; the check compares compiled cues, scenes and start
+  instead) and `engine-core/examples/render_hashes.rs`. (QA)
+- **A real waveform after the render.** Nothing is drawn because nothing is rendered
+  before Render; peaks could come back with the result. (UI)
+- **The desktop sends the whole WAV to PHP.** `nativeAction('export', buffer)` holds the
+  file in memory twice; the 30-minute cap bounds it (~346 MB). (desktop)
+
+## Found on Mobile Night 4: integration and hardware prep (12-05-2026)
+
+- **Close PR #17 and PR #19 as superseded** once this branch's PR merges. Checked file by
+  file tonight: everything they change outside their own Night 13 player
+  (`arrangement.rs`) is either on main (#12–#16) or ported (Night 14, ADR-033). (process)
+- **PR #17's player had features main's doesn't:** loop playback, end modes, the
+  working lanes during playback, and live scene/fill/Rise commands refused (reason 12)
+  while arranging. Main plays scenes without their lanes (ADR-030). Worth a decision
+  before arrangement editing grows; none is merge debt. (engine, arrangement)
+- **The MCP vendors PR #19's engine.** `bckgrnd-msc-mcp` main `5c2aded` stamps app
+  commit `860011d`. Contracts are identical and project renders match (48/48 WAVs
+  byte-identical), but its arrangement API is PR #19's (`arrangement_active`, `_lanes`,
+  `_pass`, `_position`, `_set_loop`, `_stop`), not main's (`arrangement_playing`,
+  `_step`). The MCP calls none of them yet. **Resync it from this branch's merge commit
+  before Night 15's arrangement tools** (`pnpm run resync <app> --expect-commit <sha>`).
+  (MCP)
+- ~~**`verify-projects.mjs` stops at line 272**~~ (Mobile Night 2) didn't reproduce: the
+  whole script passed in tonight's desktop suite. No cause was found, so it isn't called
+  fixed; if it comes back, start with Night 2's suspect (`blocked` after the reload).
+  (QA)
+- ~~**Root-UID `ProjectFilesTest` case**~~ Its premise (a 0500 folder can't be written)
+  is false for root. It now probes the folder and skips with the reason when it can
+  still write it, and passes as a normal user. CI that runs as root no longer covers
+  the failed-write path: run the suite as a normal user somewhere. (QA)
+- **The rise knob check raced under load.** It read the cutoff before the store had the
+  user's turn (0.500 then 0.800). Fixed in the test: it waits for the turn, and now
+  also asserts the value is the user's. (QA)
+- **The events toggle's spot in the phone bar is fragile.** It's out of flow, "under the
+  Record dot", and two things drew under it (the bar count, then the part chips at
+  320 px). It's fixed by moving them; giving the toggle a grid cell would stop the next
+  one. (UI)
+- **Engine wasm bytes depend on the toolchain.** Night 3's `7e2d6780…` and tonight's
+  `5764e4de…` come from the same source with different rustc and wasm-opt. Pin the
+  toolchain (rust-toolchain.toml, a wasm-opt version) if release builds should be
+  byte-reproducible. Renders are already identical. (build)

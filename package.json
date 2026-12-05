@@ -28,6 +28,7 @@
     "check:contract": "node tools/check-contract.mjs",
     "check:scenes": "node tools/check-scenes.mjs",
     "check:editing": "node tools/check-editing.mjs",
+    "check:arrangement-render": "node tools/check-arrangement-render.mjs",
     "verify:projects": "node tools/verify-projects.mjs",
     "build:shared": "node scripts/build-shared.mjs",
     "check:dist": "node tools/check-dist.mjs",
