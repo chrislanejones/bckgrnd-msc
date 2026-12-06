@@ -29,6 +29,23 @@ nowhere else.
 - Offline (airplane mode) with the plugins in the build.
 - Everything on iOS (see below).
 
+## Under ADR-034: one shared app (12-06-2026)
+
+Read every item here through [ADR-034](../adr/034-one-shared-application-in-thin-nativephp-shells.md):
+a fix belongs in the shared app or behind a shared adapter, not in phone-only code.
+
+- **The phone app has its own phone layout.** `workspaces = mobileShell && phone`
+  (`frontend/app.tsx`) gives the app Mix, Pattern, Arrange and Projects, while the
+  browser on the same phone gets Perform, Mix and Edit. About 85 `[data-shell="mobile"]`
+  rules style it. Pick one responsive phone layout, chosen by screen and input, and keep
+  `data-shell` for what only the shell has (insets, file sheets). (Night 17)
+- **Continuous background audio and lock-screen controls** would need a foreground
+  service and a MediaSession: native code. Only if it proves strictly necessary, and
+  then as one adapter (the audio lifecycle) with its own ADR, probably as a NativePHP
+  plugin. Not a phone-app feature. (Night 17 decision)
+- **iOS** is a packaging and compatibility target of the same shell (Night 18), not an
+  app to build. The items under "iOS" below are its checklist.
+
 ## Found on Mobile Night 4 (12-05-2026)
 
 - **Still no hardware run.** No computer, so no phone, was attached to the session.

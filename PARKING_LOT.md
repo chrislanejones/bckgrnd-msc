@@ -849,3 +849,15 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   `5764e4de…` come from the same source with different rustc and wasm-opt. Pin the
   toolchain (rust-toolchain.toml, a wasm-opt version) if release builds should be
   byte-reproducible. Renders are already identical. (build)
+
+## Architecture: one shared app in thin NativePHP shells (12-06-2026)
+
+- **ADR-034 (draft): no separate Android or iOS apps.** Platform code only for files,
+  sharing, the audio lifecycle and packaging, behind shared adapters. `AGENTS.md`
+  (imported by `CLAUDE.md`) carries the rules for every session. Chris to accept.
+  (process)
+- **Two phone layouts** (the phone app's workspaces against the browser's phone views):
+  the one duplication the audit found. Converge on Night 17
+  (`docs/mobile/MOBILE_PARKING_LOT.md`). (UI, architecture)
+- **`isDesktop()` in `frontend/lib/projects.ts`** (4 call sites) belongs behind
+  `ProjectStore`. (Night 17)

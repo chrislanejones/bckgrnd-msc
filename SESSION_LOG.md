@@ -911,3 +911,15 @@ git (about 10 minutes for `mobile/`).
    computer with the phone attached (build there, or install this APK after backing up).
 3. File the upstream issue on smronju/nativephp-document-picker.
 4. Night 15: resync the MCP from the merge commit, then the arrangement tools.
+
+# Architecture: one shared app in thin NativePHP shells (12-06-2026)
+
+Chris's direction: NativePHP delivers one shared application; no separate Android or
+iOS apps. Recorded as ADR-034 (draft), with an audit of every piece of platform code,
+and as `AGENTS.md` (imported by `CLAUDE.md`) so every session starts from it. The audit
+found no Kotlin, Swift or Java of our own; the shells and adapters are listed with why
+each is needed. The one duplication is the phone app's own phone layout, parked for
+Night 17 along with the `isDesktop()` branches. The roadmap is now 15 (AI/MCP
+arrangements, `docs/NIGHT15_SPEC.md` with the constraints applied), 16 (chords and
+melody), 17 (NativePHP integration, shared adapters), 18 (compatibility and packaging),
+19 (release). No dedicated mobile nights. No code changed.

@@ -1,5 +1,22 @@
 # Roadmap: six nights
 
+> **Remaining roadmap (12-06-2026).** This file is the original six-night plan, kept as
+> written. What's left:
+>
+> | Night | Focus |
+> |---|---|
+> | 15 | AI/MCP arrangement composition ([NIGHT15_SPEC.md](NIGHT15_SPEC.md)) |
+> | 16 | Chord editing and melodic controls |
+> | 17 | NativePHP integration and shared platform adapters |
+> | 18 | Cross-platform compatibility and packaging |
+> | 19 | Release preparation and final polish |
+>
+> There are no dedicated Android or iOS development nights. One shared app runs in thin
+> NativePHP shells (Desktop: Linux, Windows, macOS; Mobile: Android, iOS) and on
+> Netlify. Platform compatibility and packaging tests are part of that shared workflow
+> ([ADR-034](adr/034-one-shared-application-in-thin-nativephp-shells.md),
+> [AGENTS.md](../AGENTS.md)).
+
 **Target:** a playable music instrument with an approachable interface, editable
 patterns, expressive performance controls, reliable saving, and the same sound engine
 across the browser, NativePHP and MCP.

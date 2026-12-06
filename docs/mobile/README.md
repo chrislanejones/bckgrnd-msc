@@ -1,5 +1,11 @@
 # Mobile: NativePHP Mobile shell
 
+> **Since 12-06-2026 there are no "Mobile Nights".** The phone app isn't a separate
+> app. It's the shared app in a thin NativePHP Mobile shell (ADR-034). Phone work now
+> happens as shared platform adapters (Night 17) and compatibility and packaging tests
+> (Night 18). Platform code here is limited to file access, sharing, the audio
+> lifecycle and packaging.
+
 bckgrnd-msc on Android (and later iOS), from the same React UI, Rust/WASM engine and
 PHP music library as the web and desktop builds. Decision record:
 [ADR-031](../adr/031-the-mobile-shell-is-its-own-laravel-app-fed-by-a-sync-step.md).
