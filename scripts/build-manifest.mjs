@@ -14,9 +14,11 @@ const hashTree = (path) => {
   }; visit(path); return entries;
 };
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+// A Docker build has no .git (Dockerfile): it passes the commit in BCKGRND_APP_COMMIT.
+const pinned = process.env.BCKGRND_APP_COMMIT;
 const manifest = {
-  format: 'bckgrnd-msc/build', version: 1, appCommit: git('rev-parse', 'HEAD'),
-  dirty: git('status', '--porcelain', '--untracked-files=normal') !== '',
+  format: 'bckgrnd-msc/build', version: 1, appCommit: pinned || git('rev-parse', 'HEAD'),
+  dirty: pinned ? false : git('status', '--porcelain', '--untracked-files=normal') !== '',
   renderer: 'project-renderer-1',
   // The musical version comes from the contract, so a format bump can't ship a stale stamp.
   projectVersion: JSON.parse(readFileSync(resolve(root, 'contracts/project.schema.json'), 'utf8')).properties.version.const,

@@ -26,6 +26,20 @@ class PresetController
     }
 
     /**
+     * On a public web host there are no accounts, so one presets folder would be
+     * shared by every visitor (ADR-034). There, saving and deleting are refused and
+     * the list stays readable.
+     */
+    private function refusedWhenReadOnly(): ?JsonResponse
+    {
+        if (config('bckgrnd.presets_writable')) {
+            return null;
+        }
+
+        return response()->json(['message' => 'Saving presets is off on this server: there are no accounts to keep them apart.'], 403);
+    }
+
+    /**
      * List saved presets, newest first, with the track they belong to.
      */
     public function index(): JsonResponse
@@ -53,6 +67,10 @@ class PresetController
      */
     public function store(Request $request): JsonResponse
     {
+        if ($refused = $this->refusedWhenReadOnly()) {
+            return $refused;
+        }
+
         $validated = $request->validate([
             'id' => [
                 'sometimes',
@@ -119,6 +137,10 @@ class PresetController
      */
     public function destroy(string $id): JsonResponse
     {
+        if ($refused = $this->refusedWhenReadOnly()) {
+            return $refused;
+        }
+
         if (! preg_match('/^[a-z0-9_-]+$/', $id)) {
             return response()->json(['message' => 'Invalid preset id'], 422);
         }

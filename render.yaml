@@ -1,0 +1,17 @@
+# Render Blueprint for the web image (Dockerfile, ADR-034, docs/HOSTING.md).
+#
+# Free plan: the service sleeps after 15 idle minutes and takes about a minute to
+# wake. Deploys are manual (autoDeployTrigger off): merging to main deploys nothing.
+services:
+  - type: web
+    name: bckgrnd-msc
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: PORT
+        value: 8080
+      - key: APP_KEY
+        sync: false # Optional: a Laravel key (php artisan key:generate --show). Left empty, the container makes one.
