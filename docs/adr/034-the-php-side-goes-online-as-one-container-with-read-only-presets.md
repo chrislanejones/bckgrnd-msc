@@ -1,5 +1,5 @@
 # ADR-034: When the PHP side goes online, it runs as one container image with read-only presets
-Date: 2026-12-05   Status: draft
+Date: 2026-12-05   Status: accepted (12-05-2026)
 
 ## Context
 Netlify serves the static build and runs no PHP (ADR-006, `netlify.toml`). Some uses
