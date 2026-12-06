@@ -787,3 +787,15 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   The script had never launched in the cloud container before tonight: it now honours
   `PLAYWRIGHT_CHROMIUM` like verify-ui, -editor and -audio. First suspect: `blocked`
   (the Humanize preview earlier in the script) after the reload.
+
+## Found 12-05-2026 (hosting)
+
+- **Accounts before writable presets online (ADR-034).** A web host keeps presets
+  read-only (`BCKGRND_PRESETS_WRITABLE=false`) because one presets folder would be
+  shared by every visitor. Saving presets online needs accounts first.
+- **The Docker image hasn't been built yet.** Docker isn't running on this machine, so
+  the `Dockerfile` is untested. Build and run it once Docker runs (docs/HOSTING.md,
+  "Try it locally"), before any Render deploy.
+- **Laravel Cloud needs a prebuilt wasm.** It deploys from Git and its build image has
+  no Rust, so the engine would have to be built elsewhere and shipped in. Revisit with
+  accounts.
