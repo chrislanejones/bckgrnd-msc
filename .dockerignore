@@ -1,0 +1,23 @@
+# Keep the image build to the app's own sources (Dockerfile, ADR-034).
+.git
+.env*
+node_modules
+vendor
+engine-core/target
+public/build
+public/wasm
+public/hot
+dist
+storage/logs/*
+storage/framework/cache/*
+storage/framework/views/*
+storage/app/*
+storage/presets/*.json
+bootstrap/cache/*.php
+test-results
+playwright-report
+# The phone app is its own Laravel app (ADR-031) and isn't served here.
+mobile
+# Desktop build output and caches.
+nativephp
+*.log
