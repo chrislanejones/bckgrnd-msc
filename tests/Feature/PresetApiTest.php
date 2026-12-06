@@ -84,4 +84,21 @@ final class PresetApiTest extends TestCase
         $this->assertSame(0.25, $project['stems']['lead']['volume']);
         $this->assertTrue($project['stems']['bass']['solo']);
     }
+
+    public function test_a_read_only_host_lists_presets_but_refuses_to_save_or_delete(): void
+    {
+        $this->postJson('/api/presets', ['name' => 'Kept', 'trackId' => 'warehouse', 'bpm' => 124, 'swing' => 0])->assertCreated();
+        config(['bckgrnd.presets_writable' => false]);
+
+        $this->postJson('/api/presets', ['name' => 'New', 'trackId' => 'warehouse', 'bpm' => 124, 'swing' => 0])
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Saving presets is off on this server: there are no accounts to keep them apart.');
+        $this->deleteJson('/api/presets/kept')->assertForbidden();
+
+        Storage::disk('local')->assertExists('presets/kept.json');
+        Storage::disk('local')->assertMissing('presets/new.json');
+        $this->getJson('/api/presets')->assertOk()->assertJsonCount(1, 'presets');
+        $this->getJson('/api/presets/kept')->assertOk();
+        $this->getJson('/api/health')->assertOk()->assertJsonPath('presetsWritable', false);
+    }
 }

@@ -27,6 +27,15 @@ return [
     'preset_disk' => env('BCKGRND_PRESET_DISK', 'local'),
 
     /*
+    | Whether presets can be saved and deleted. On by default: the desktop app and
+    | `php artisan serve` belong to one person. A public web host turns it off
+    | (the Dockerfile does), because with no accounts every visitor would share one
+    | presets folder (ADR-034).
+    */
+
+    'presets_writable' => (bool) env('BCKGRND_PRESETS_WRITABLE', true),
+
+    /*
     |--------------------------------------------------------------------------
     | Audio engine
     |--------------------------------------------------------------------------
