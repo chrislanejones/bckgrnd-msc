@@ -864,7 +864,7 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 
 ## Architecture: one shared app in thin NativePHP shells (12-06-2026)
 
-- **ADR-035 (draft; was 034 on PR #22): no separate Android or iOS apps.** Platform code only for files,
+- **ADR-035 (accepted 12-07; was 034 on PR #22): no separate Android or iOS apps.** Platform code only for files,
   sharing, the audio lifecycle and packaging, behind shared adapters. `AGENTS.md`
   (imported by `CLAUDE.md`) carries the rules for every session. Chris to accept.
   (process)

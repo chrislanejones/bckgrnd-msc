@@ -1,5 +1,5 @@
 # ADR-035: One shared application in thin NativePHP shells; no separate Android or iOS apps
-Date: 2026-12-06   Status: draft
+Date: 2026-12-06   Status: accepted (2026-12-07)
 
 ## Context
 NativePHP is how bckgrnd-msc is delivered to desktops and phones, not a reason to build
