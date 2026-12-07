@@ -45,7 +45,9 @@ and is marked `(backfilled)`.
 | [030](030-arrangement-playback-is-one-rust-cue-player-on-the-onset-serial.md) | Arrangement playback is one Rust cue player on the onset serial, fed by a compiler that only flattens: live, offline and MCP play the same cues; fills, Rises and repeats go through the press paths; anything through `interrupt()` ends it; a missing `initial.mix` id plays as the live mix has it (settles ADR-028's open question) | accepted | 2026-11-30 |
 | [031](031-the-mobile-shell-is-its-own-laravel-app-fed-by-a-sync-step.md) | The mobile shell is its own Laravel 12 app in `mobile/` (NativePHP Mobile 4.9, PHP 8.4), fed the shared PHP, contracts, Blade page and built assets by `mobile/scripts/sync-shared.mjs` into gitignored paths; a test fails on stale copies or a missing shared API route | draft | 2026-12-02 |
 | [032](032-the-phone-app-fills-the-webviews-file-gaps-and-keeps-projects-in-php-storage.md) | The phone app fills the Android WebView's missing file chooser and downloads in its own shell script (system picker, Save dialog, share sheet via two pinned plugins) and saves projects through PHP's ProjectFiles; the shared UI's readers and validators are unchanged | draft | 2026-12-03 |
+| [033](033-an-arrangement-renders-offline-by-the-live-cue-player.md) | An arrangement exports as a WAV through the live compiler and the Rust cue player in a fresh engine, cut on the engine's own end sample (`arrangement_end_offset`), a 2 s tail optional, a 20 ms fade, streamed in 64 Ki-frame chunks, 30 minutes at most; ported from PR #19's draft ADR-031 onto main's Night 13 | draft | 2026-12-03 |
 | [034](034-the-php-side-goes-online-as-one-container-with-read-only-presets.md) | Netlify stays the public site; when the PHP side must be online it runs as one portable container image (`Dockerfile`, `render.yaml`), with presets read-only (`BCKGRND_PRESETS_WRITABLE=false`) because there are no accounts to keep visitors apart | accepted | 2026-12-05 |
+| [035](035-one-shared-application-in-thin-nativephp-shells.md) | One shared React frontend, Laravel backend, Rust/WASM engine, design system and contracts, delivered by thin NativePHP Desktop and Mobile shells and Netlify; platform code only for files, sharing, audio lifecycle and packaging, behind shared adapters; no separate Android/iOS apps or native re-implementations. Audit: the phone app's own phone layout is the one duplication | draft | 2026-12-06 |
 
 Night 8's new event numbers (51 and up) and reason 11 (`linked`) are protocol, not
 decisions. They belong in a Night 8 protocol doc, alongside `docs/NIGHT7_PROTOCOL.md`,
@@ -66,5 +68,6 @@ would move to a new ADR. ADR-028 is taken by the arrangement and ADR-030 by arra
 playback. **ADR-029 stays reserved** for that split: if Chris accepts it, the take v2 ADR
 becomes ADR-029. If he turns it down, 029 is left unused rather than renumbered.
 
-ADR-033 is taken by the offline render ADR in open PR #22, so the hosting decision is
-ADR-034. The 033 row lands here when that PR merges.
+ADR-033 is the offline render ADR (PR #22). The hosting decision merged first as ADR-034,
+so PR #22's shared-application ADR, drafted as a second 034, was renumbered ADR-035 when
+Night 15B integrated it (12-07-2026).

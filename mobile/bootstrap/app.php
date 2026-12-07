@@ -25,6 +25,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // The page can't reach native functions through /_native/api/call; PHP calls
+        // them in process (app/Http/Middleware/GuardNativeBridge.php).
+        $middleware->prepend(\App\Http\Middleware\GuardNativeBridge::class);
+
         $middleware->web(remove: [
             \Illuminate\Cookie\Middleware\EncryptCookies::class,
             \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,

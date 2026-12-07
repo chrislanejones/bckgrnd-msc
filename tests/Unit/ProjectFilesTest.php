@@ -46,6 +46,15 @@ final class ProjectFilesTest extends TestCase
     {
         $store = new ProjectFiles($this->dir); $store->write($this->snapshot(1), 0);
         $path = $this->dir.'/release-test.json'; $before = file_get_contents($path); chmod($this->dir, 0500);
+        // The premise is a folder this process can't write. Root ignores the mode bits
+        // (CAP_DAC_OVERRIDE), so there the write succeeds and the test proves nothing:
+        // say so instead of failing (Mobile Night 4). Run as a normal user to cover it.
+        $probe = @tempnam($this->dir, '.probe-');
+        if ($probe !== false && dirname($probe) === $this->dir) {
+            @unlink($probe); chmod($this->dir, 0700);
+            $this->markTestSkipped('This user can write a 0500 folder (root?), so a failed write cannot be staged.');
+        }
+        if ($probe !== false) @unlink($probe);
         try { @$store->write($this->snapshot(2), 1); $this->fail('Read-only folder unexpectedly writable'); }
         catch (\RuntimeException $e) { $this->assertNotEmpty($e->getMessage()); }
         finally { chmod($this->dir, 0700); }
