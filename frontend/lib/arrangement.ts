@@ -20,7 +20,7 @@
  * | `.dirty`, `.conflicts`, `.notes`, `.canUndo`, `.canRedo`, `.snap`, `.selected`, `.selection` | Reactive state |
  * | `.setSnap(s)`, `.select(id)`, `.selectMany(ids)`, `.toggleSelect(id)` | The snap preference (`bckgrnd-msc:arrangement-snap`), the selection |
  * | `.fromTake()`, `.startEmpty()`, `.open(text, filename?)`, `.close()` | Make, open or close one |
- * | `.move(id, at)`, `.nudge(id, dir, by?)`, `.remove(id)`, `.duplicate(id)`, `.insert(kind, at, props?)`, `.update(id, props)` | Edits: `Result` |
+ * | `.move(id, at)`, `.nudge(id, dir, by?)`, `.remove(id)`, `.duplicate(id)`, `.insert(kind, at, props?)` (scene, fill, rise, repeat), `.update(id, props)` | Edits: `Result` |
  * | `.nudgeSelection(dir, by?)`, `.removeSelection()`, `.setLength(bars)`, `.minLength()` | Edits on the whole selection, and the length |
  * | `.undo()`, `.redo()` | History, 200 steps, selection included |
  * | `.save()`, `.exportArrangement()` | Download, or `{ filename, json }` |
@@ -565,7 +565,12 @@ type Entry = { doc: Arrangement; selection: readonly string[] };
 export type InsertProps = {
   scene: Partial<Pick<SceneEvent, 'slot' | 'crash'>>;
   fill: Partial<Pick<FillEvent, 'style' | 'length' | 'into' | 'crash'>>;
+  /** Night 15B: a Rise (2, 4 or 8 bars; to the next slot unless given). The MCP's edit tool inserts these. */
+  rise: Partial<Pick<RiseEvent, 'slot' | 'bars' | 'withFill' | 'crash'>>;
+  /** Night 15B: a Beat Repeat (1/8 for one beat unless given). */
+  repeat: Partial<Pick<RepeatEvent, 'division' | 'length'>>;
 };
+export type InsertKind = keyof InsertProps;
 
 /** What `update` may change, by kind. `at` moves it (snapped). */
 export type UpdateProps = Partial<{
@@ -808,8 +813,12 @@ export class ArrangementEditor {
     return { ok: false, reason: `No free place after the ${eventName(e)} before the end.` };
   }
 
-  /** Insert a scene (the next slot after the scene sounding there) or a fill (the current style and length). */
-  insert<K extends 'scene' | 'fill'>(kind: K, at: number, props: InsertProps[K] = {}): Result {
+  /**
+   * Insert a scene (the next slot after the scene sounding there), a fill (the current
+   * style and length), a Rise (to the next slot, 4 bars, no fill, no crash) or a Beat
+   * Repeat (1/8, one beat). Snapped and conflict-checked like every edit.
+   */
+  insert<K extends InsertKind>(kind: K, at: number, props: InsertProps[K] = {}): Result {
     const doc = this.working;
     if (!doc) return { ok: false, reason: 'No arrangement open.' };
     if (!Number.isFinite(at)) return { ok: false, reason: 'That is not a position.' };
@@ -820,7 +829,23 @@ export class ArrangementEditor {
       const slot = p.slot ?? this.nextSlot(doc, at);
       if (!isSlot(slot)) return { ok: false, reason: `There is no scene slot called ${String(slot)}.` };
       e = { id, kind: 'scene', at: 0, slot, crash: p.crash ?? false };
-    } else {
+    } else if (kind === 'rise') {
+      const p = props as InsertProps['rise'];
+      const slot = p.slot ?? this.nextSlot(doc, at);
+      if (!isSlot(slot)) return { ok: false, reason: `There is no scene slot called ${String(slot)}.` };
+      const bars = p.bars ?? 4;
+      if (bars !== 2 && bars !== 4 && bars !== 8) return { ok: false, reason: 'A Rise lasts 2, 4 or 8 bars.' };
+      if (p.withFill !== undefined && typeof p.withFill !== 'boolean') return { ok: false, reason: 'With Fill is on or off.' };
+      if (p.crash !== undefined && typeof p.crash !== 'boolean') return { ok: false, reason: 'Crash is on or off.' };
+      e = { id, kind: 'rise', at: 0, slot, bars, withFill: p.withFill ?? false, crash: p.crash ?? false };
+    } else if (kind === 'repeat') {
+      const p = props as InsertProps['repeat'];
+      const division = p.division ?? 8;
+      if (division !== 4 && division !== 8 && division !== 16) return { ok: false, reason: 'A repeat divides by 4, 8 or 16.' };
+      const length = p.length ?? 4;
+      if (!Number.isInteger(length) || length < 1) return { ok: false, reason: 'A repeat lasts at least one step.' };
+      e = { id, kind: 'repeat', at: 0, division, length };
+    } else if (kind === 'fill') {
       const p = props as InsertProps['fill'];
       const d = this.opts.defaults?.() ?? { fillStyle: null, fillLength: 'bar' as const };
       const length = p.length ?? d.fillLength;
@@ -828,6 +853,8 @@ export class ArrangementEditor {
       if (p.into !== undefined && !isSlot(p.into)) return { ok: false, reason: `There is no scene slot called ${String(p.into)}.` };
       e = { id, kind: 'fill', at: 0, style: p.style !== undefined ? p.style : d.fillStyle, length,
         ...(p.into ? { into: p.into, crash: p.crash ?? false } : {}) };
+    } else {
+      return { ok: false, reason: `There is no event kind called ${String(kind)}.` };
     }
     e.at = snapAt(e, at, this.snap);
     const next = { ...doc, events: sortEvents([...doc.events, e]) };

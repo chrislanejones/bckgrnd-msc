@@ -16,3 +16,17 @@ export type { ArrangementRenderInput, ArrangementRenderResult, ArrangementRender
 export { compileArrangement } from './arrangement-playback';
 export { validate as validateArrangement, ARRANGEMENT_FORMAT, ARRANGEMENT_VERSION } from './arrangement';
 export type { Arrangement, ArrangementEvent } from './arrangement';
+// Night 15B: the editor's own rules for the MCP's arrangement tools (ADR-035: one
+// implementation). The arrangement editor in the app and the MCP's create/inspect/edit
+// tools make, read, snap and refuse edits with exactly these.
+export {
+  ArrangementEditor, emptyArrangement, openArrangementText, exportArrangement, validateArrangementShape,
+  sceneChanges, describeArrangementEvent, eventName, placeLabel, spanOf, landingOf, kindGrid, snapAt, onGrid,
+  STEPS_PER_BAR, SCENE_SLOTS, MAX_BARS, SNAPS,
+} from './arrangement';
+export type {
+  Conflict as ArrangementConflict, Result as ArrangementEditResult, InsertProps, InsertKind, UpdateProps, Snap, SceneSlot,
+  SceneChange, Opened as OpenedArrangement, SceneEvent, FillEvent, RiseEvent, RepeatEvent,
+} from './arrangement';
+export { withFillStyles } from './fills';
+export { stepsToSeconds } from './arrangement-playback';
