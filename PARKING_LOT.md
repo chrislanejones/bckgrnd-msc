@@ -866,10 +866,36 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 
 - **ADR-035 (accepted 12-07; was 034 on PR #22): no separate Android or iOS apps.** Platform code only for files,
   sharing, the audio lifecycle and packaging, behind shared adapters. `AGENTS.md`
-  (imported by `CLAUDE.md`) carries the rules for every session. Chris to accept.
+  (imported by `CLAUDE.md`) carries the rules for every session.
   (process)
 - **Two phone layouts** (the phone app's workspaces against the browser's phone views):
   the one duplication the audit found. Converge on Night 17
   (`docs/mobile/MOBILE_PARKING_LOT.md`). (UI, architecture)
 - **`isDesktop()` in `frontend/lib/projects.ts`** (4 call sites) belongs behind
   `ProjectStore`. (Night 17)
+
+## Found on Night 15B: MCP arrangements and release lockdown (12-07-2026)
+
+- **Docker image not built here.** `apt-get` inside the build can't reach
+  `deb.debian.org` through the cloud container's proxy, and `composer install` would hit
+  the GitHub 403 below. Build it on a normal network before Night 19 and record the image
+  digest. (release)
+- **Composer can't download from GitHub in the cloud container** (403 on
+  `api.github.com` and `codeload.github.com`, also with both allowlisted). Blocks
+  PHPUnit, `verify:desktop` and the hosting endpoint checks there. Run them on the
+  laptop for this branch before merging. (QA, environment)
+- **Toolchain drift.** Tonight's engine was built with rustc 1.97.0 and wasm-pack 0.15.1;
+  the Dockerfile pins 1.98.1 and 0.15.0. Renders are identical; the wasm bytes may not
+  be. Same item as "Engine wasm bytes depend on the toolchain" above. (build)
+- **Two save paths** (`<a download>` in the browser, the desktop bridge in
+  `projects.ts`): one `FileSaver`/`ProjectStore` adapter on Night 17. (architecture)
+- **`nativephp/mobile-ui` is compiled into the phone app but unused.** A removal
+  candidate; check with an APK build (Night 17). (architecture)
+- **The step clock rounds up**, so music runs about 0.01–0.03 % past
+  `bars × 16 × 15 / BPM` (a 5-minute bed is 20 ms long). Exact to the sample per step,
+  identical everywhere; documented in the MCP tool docs. Only matters if a brief ever
+  needs frame-exact nominal length. (audio)
+- **PRs #17, #19 and MCP #4 are superseded** by PR #22 and tonight's resync. Close them.
+  (process)
+- **An interactive MCP client** (Claude Code or Codex) hasn't run the arrangement tools;
+  the packed stdio smoke test has. (QA)

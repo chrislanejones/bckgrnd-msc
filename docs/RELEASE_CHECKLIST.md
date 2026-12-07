@@ -107,3 +107,28 @@ now applies to rc.3.
 - [x] Promote the preview, reload the cached profile, record the production deploy ID.
   Production `6afa88d474abbd321c4f629a` (build `073a8e825fb4`) passes 13/13; the profile cached
   on `2ae6c399f35f` ran the rc.3 `app.js`. Rollback: publish `6af6b434aa3215de71a06c18`.
+
+## Night 15B — MCP arrangements, release lockdown (12-07-2026)
+
+App `claude/busy-brown-c1zyyb` (`61e07b9` and the docs commit after it); MCP
+`claude/busy-brown-c1zyyb` (`1d00a96`), synced from app `159bacd`, engine `f52ef12c…`.
+Details: [NIGHT15B_SPEC.md](NIGHT15B_SPEC.md). Nothing published or deployed.
+
+- [x] PR #22 integrated; one arrangement player (main's); ADR numbers unique (034 hosting,
+  035 shared app).
+- [x] MCP vendor = app `159bacd`; contracts unchanged; 48 project renders byte-identical
+  to the previous bundle.
+- [x] Five arrangement tools; vitest 102/102; packed install with fifteen tools.
+- [x] Arrangement renders byte-identical between app and MCP (8/8), and the app's Export of
+  an MCP-made arrangement byte-identical to the MCP's render (3/3).
+- [x] Project formats: `verify-projects` pass (v1/v3 → v4).
+- [x] Static build: `check:dist`, `verify-static` 12/12, web UI suites.
+- [x] ADR-035 accepted.
+- [x] Rust: `cargo test --release` 386 passed.
+- [ ] PHPUnit, `verify:desktop` (1,156 UI checks) on this branch. Blocked in the
+  cloud container (no Composer); laptop.
+- [ ] Hosting: Docker image builds; `/up` health; presets read-only; bridge routes disabled;
+  static assets and WASM served by the container. Blocked (no Debian mirror, no Composer).
+- [ ] An interactive MCP client runs create → render.
+- [ ] Listening pass on the three representative compositions.
+- [ ] Device evidence (Nights 17–18).

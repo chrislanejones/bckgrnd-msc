@@ -1,5 +1,8 @@
 # Night 15: AI/MCP arrangement composition
 
+> **Done on Night 15B (12-07-2026):** all five tools, synced from `159bacd`. Results in
+> [NIGHT15B_SPEC.md](NIGHT15B_SPEC.md).
+
 Written 12-06-2026. The objectives are those set on Mobile Night 4 (12-04). The
 architectural constraints are from ADR-035 and [AGENTS.md](../AGENTS.md), applied below.
 Nothing else about the night has changed.

@@ -923,3 +923,60 @@ Night 17 along with the `isDesktop()` branches. The roadmap is now 15 (AI/MCP
 arrangements, `docs/NIGHT15_SPEC.md` with the constraints applied), 16 (chords and
 melody), 17 (NativePHP integration, shared adapters), 18 (compatibility and packaging),
 19 (release). No dedicated mobile nights. No code changed.
+
+# Night 15B: finish the MCP and lock down the release (12-07-2026)
+
+Branch `claude/busy-brown-c1zyyb` in both repositories, from app `main` `ab4c281e` and
+MCP `main` `5c2aded5`. Spec and full results: [NIGHT15B_SPEC.md](docs/NIGHT15B_SPEC.md).
+
+| Commit | What |
+|---|---|
+| `b459b06` | PR #22 merged onto main; the shared-app ADR renumbered 034 → 035 (hosting keeps 034) |
+| `159bacd` | `ArrangementEditor` inserts Rises and Beat Repeats; `shared.ts` exports the editor. The MCP syncs from here |
+| `e6a0c0c` | The Events drawer's take download uses the shared helper; the ADR-035 re-audit |
+| `61e07b9` | ADR-035 accepted (separate, revertible) |
+| MCP `22c7cd8` | Sync from `159bacd`, engine `f52ef12c…` |
+| MCP `343e5f3`, `5d5887c`, `1d00a96` | The five arrangement tools; arrangement parity and the app round trip; docs |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Merge #22 here, not a new arrangement engine | Main's player is accepted (ADR-030); #19's would replace it |
+| Hosting keeps ADR-034 | It was on main first; the shared-app ADR was a PR draft |
+| Export the app's `ArrangementEditor` from the runtime rather than extract new pure functions | It already is pure (no DOM, no store); exporting it is the smaller change and keeps one implementation |
+| Templates, not generation, for create | Deterministic, testable, and can't write a conflict because every event goes through the editor |
+| Render writes chunks to disk in the worker | A 30-minute render would otherwise hold ~346 MB |
+
+## Results
+
+- MCP: vitest 102/102, lint and typecheck clean, `test:package` pass (fifteen tools),
+  `verify-parity` 56/56 byte-identical, app round trip pass for the 30 s intro, 3 min
+  corporate and 5 min podcast briefs (app export byte-identical to the MCP render).
+- App: Rust 386 passed, typecheck, lint, contract 52, scenes, recording, editing, arrangement (+12),
+  arrangement render, `check:dist`, `verify-static` 12/12, `verify-projects` pass, web UI
+  suites (arrangement 130, export 19, drawer 115, recording 47).
+- Not run: PHPUnit, `verify:desktop`, the hosting endpoint checks (no Composer: GitHub
+  403), the Docker image (no Debian mirror through the proxy), the WebView check, any
+  device, an interactive MCP client, listening.
+
+## Fixed in tests, not code
+
+Three of tonight's new `check-arrangement` expectations were wrong (a Rise that
+overlapped its neighbour, an undo count, a repeat that snaps to 102 not 100); the
+editor was right each time. One MCP length tolerance compared rounded seconds; it now
+allows the rounding (`+0.001`). No existing check was changed.
+
+## Environment
+
+PHP 8.4 through `php:8.4-cli` in Docker (the host has 8.3); wasm-pack 0.15.1, wasm-opt
+132, rustc 1.97.0 + wasm32 installed. `api.github.com` and `codeload.github.com` added to
+the environment's allowlist for Composer; downloads still returned 403.
+
+## Next
+
+1. Run PHPUnit, `verify:desktop` and the hosting checks on the laptop for this branch;
+   build the Docker image on a normal network.
+2. Review and merge both PRs; close #17, #19 and MCP #4 as superseded.
+3. Night 16: musical controls (chords, melody). Night 19 is the feature cutoff; anything
+   later is 1.1.
