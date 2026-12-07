@@ -24,7 +24,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { Download, FolderOpen, ListOrdered, X } from 'lucide-react';
-import { describeEvent, openedLabel, type PerformanceEvent, type PerformanceRecording } from '../lib/recording';
+import { describeEvent, downloadTake, openedLabel, type PerformanceEvent, type PerformanceRecording, type TakeExport } from '../lib/recording';
 import type { RecordingControls } from './RecordToggle';
 
 // ---- The adapter ------------------------------------------------------------------
@@ -48,7 +48,7 @@ export type TakeSource = RecordingControls & {
   closeOpened?: () => void;
 };
 
-export type TakeExport = { filename: string; json: string };
+export type { TakeExport };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -103,16 +103,8 @@ function downloadOf(src: TakeSource, take: PerformanceRecording | null): void {
     filename: `bckgrnd-take-${take.track.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'track'}.json`,
     json: `${JSON.stringify(take, null, 2)}\n`,
   };
-  const url = URL.createObjectURL(new Blob([t.json], { type: 'application/json' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = t.filename;
-  a.rel = 'noopener';
-  a.style.display = 'none';
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  // The one browser download (recording.ts); the phone shell's download stand-in catches it (ADR-032).
+  downloadTake(t);
 }
 
 // ---- The open state ---------------------------------------------------------------

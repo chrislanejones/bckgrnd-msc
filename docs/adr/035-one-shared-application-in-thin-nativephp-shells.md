@@ -39,6 +39,22 @@ code: the phone app has its own phone layout.
 | `nativephp/mobile-share` 1.1.1, `smronju/nativephp-document-picker` 1.1.2 | Android, iOS | Existing plugins; their native code is theirs, pinned | **Keep. No native code of ours** |
 | **The phone app's layout**: `workspaces = mobileShell && phone` in `frontend/app.tsx` (Mix, Pattern, Arrange, Projects; the browser on the same phone gets Perform, Mix, Edit) and about 85 `[data-shell="mobile"]` rules in `frontend/styles.css` | Android, iOS | **Nothing.** Screen size, touch and safe areas are the same in a phone browser | **Duplicated application code.** Converge on one responsive phone layout, chosen by screen and input, not by shell (Night 17) |
 
+## Night 15B re-audit (12-07-2026)
+
+Nothing new of the forbidden kind since 12-06: no Kotlin, Swift, Java, Flutter or React
+Native of ours; `isDesktop()`/`isMobileShell()` still appear only in `frontend/app.tsx`
+and `frontend/lib/projects.ts` (7 lines each), and `[data-shell]` in 86 CSS rules. The
+MCP's arrangement tools (Night 15B) added no platform code: they call the shared runtime,
+which now also exports the arrangement editor itself, so agents and the app edit with one
+implementation. Four findings, one fixed tonight:
+
+| Finding | Verdict |
+|---|---|
+| `EventsDrawer.tsx` re-implemented `recording.ts`'s `downloadTake` (and re-declared `TakeExport`) | **Fixed**: it calls the shared helper. Recording and drawer UI checks pass |
+| Two save paths: takes and arrangements save through `<a download>` on every shell (the phone's stand-in and Electron catch it), while project and WAV exports branch on `isDesktop()` to the native bridge | Both work on every shell. **Converge behind one `FileSaver` adapter with `ProjectStore`** (Night 17); not tonight, it needs installed-app testing |
+| `nativephp/mobile-ui` (^0.11, not pinned) is compiled into the phone build (`NativeServiceProvider::plugins()`), but nothing uses a Native UI component | **Candidate for removal** (Night 17): one less plugin with native code in the APK. Needs an APK build and the WebView check before and after |
+| The `NATIVEPHP_ARCHITECTURE.md` named in the Night 15B plan doesn't exist | `AGENTS.md` and this ADR are the architecture document; no second copy |
+
 ## Consequences
 + A feature is built once and reaches the browser, the desktop and the phone together.
   Tonight's arrangement export reached the phone with no mobile code (Mobile Night 3).
