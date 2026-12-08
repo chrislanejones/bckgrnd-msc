@@ -30,3 +30,12 @@ export type {
 } from './arrangement';
 export { withFillStyles } from './fills';
 export { stepsToSeconds } from './arrangement-playback';
+// Night 16: harmony and melodic variation, with the chord editor's own rules (one
+// implementation for the app and the MCP).
+export {
+  withHarmony, harmonyChange, originalHarmony, readHarmony, describe as describeHarmony, chordName, roman, withLength,
+  withPreset, chordAt, KEY_NAMES, SCALE_IDS, LENGTHS, PRESETS, HARMONY_LANES,
+} from './harmony';
+export type { Harmony, ScaleId, Preset as HarmonyPreset } from './harmony';
+export { generateMelody, DEFAULT_MELODY, MELODY_GENERATOR, MELODY_LANES } from './melody';
+export type { MelodySettings } from './melody';

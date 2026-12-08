@@ -18,6 +18,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { applyChange, inverseOf, type LaneChange } from './editing';
+import { harmonyChange, originalHarmony, sameHarmony, type Harmony } from './harmony';
 import { engine, ENGINE_EVENT } from './engine';
 import type { Deck } from './engine';
 import {
@@ -61,6 +62,8 @@ export type HistoryEntry = {
   label: string;
   before: LaneChange;
   after: LaneChange;
+  /** A chord change also moves the harmony record (null = the track's own). */
+  harmony?: { before: Harmony | null; after: Harmony | null };
 };
 
 export type Preview = {
@@ -88,6 +91,13 @@ export function usePatternWorkspace({
   generation: () => number;
 }) {
   const [working, setWorking] = useState<Patterns>({});
+  /** The song's harmony when it is not the track's own (Night 16); null = the track's. */
+  const [harmony, setHarmonyState] = useState<Harmony | null>(null);
+  const harmonyRef = useRef(harmony);
+  const setHarmony = (h: Harmony | null) => {
+    harmonyRef.current = h;
+    setHarmonyState(h);
+  };
   const [audible, setAudible] = useState<Patterns>({});
   const staged = useRef<{ id: number; lanes: Patterns } | null>(null);
   const [locks, setLocks] = useState<Locks>(NO_LOCKS);
@@ -127,6 +137,7 @@ export function usePatternWorkspace({
   useEffect(() => {
     if (restoredTrack.current === trackId) { restoredTrack.current = null; return; }
     setWorking({});
+    setHarmony(null);
     setAudible({}); staged.current = null;
     setLocks(NO_LOCKS);
     setUndo(() => []);
@@ -138,13 +149,14 @@ export function usePatternWorkspace({
   }, [trackId]);
 
   /** Restore accepted composition only. A load clears previews and local history. */
-  function restore(source: TrackArrangement, lanes: Patterns, nextLocks: Locks, fresh = false) {
+  function restore(source: TrackArrangement, lanes: Patterns, nextLocks: Locks, fresh = false, nextHarmony: Harmony | null = null) {
     if (trackRef.current?.id !== source.id) restoredTrack.current = source.id;
     trackRef.current = source;
     previewRef.current = null;
     setPreview(null);
     workingRef.current = structuredClone(lanes);
     setWorking(workingRef.current);
+    setHarmony(nextHarmony ? structuredClone(nextHarmony) : null);
     setLocks(structuredClone(nextLocks));
     setUndo(() => []); setRedo(() => []);
     touched.current = new Set(fresh ? [] : LANE_IDS);
@@ -214,6 +226,7 @@ export function usePatternWorkspace({
 
   function applyEntry(entry: HistoryEntry, side: 'before' | 'after') {
     const lanes = entry[side];
+    if (entry.harmony) setHarmony(entry.harmony[side]);
     const next = applyChange(workingRef.current, lanes);
     workingRef.current = next;
     setWorking(next);
@@ -236,6 +249,39 @@ export function usePatternWorkspace({
     setRedo((r) => r.slice(0, -1));
     setUndo((u) => [...u, entry]);
     applyEntry(entry, 'after');
+  }
+
+  // ---- Harmony -------------------------------------------------------------------
+
+  /** The harmony the song plays now: the record, or the track's own. */
+  function currentHarmony(): Harmony | null {
+    const t = trackRef.current;
+    return harmonyRef.current ?? (t ? originalHarmony(t.id) : null);
+  }
+
+  /**
+   * Change the song's harmony as one undoable edit. Every note lane moves
+   * (`harmonyChange`), and the revision is staged like any edit, so the engine swaps
+   * it in at the next bar while playing and releases any voice whose note changed.
+   * `null` (or the track's own) brings the original back: factory lanes exactly.
+   */
+  function setSongHarmony(label: string, next: Harmony | null) {
+    const t = trackRef.current;
+    const orig = t ? originalHarmony(t.id) : null;
+    if (!t || !orig || previewRef.current) return;
+    const target = next ?? orig;
+    const record = sameHarmony(target, orig) ? null : structuredClone(target);
+    const before = harmonyRef.current;
+    if ((before === null && record === null) || (before && record && sameHarmony(before, record))) return;
+    const lanes = harmonyChange(t, workingRef.current, currentHarmony()!, target);
+    const undoLanes = inverseOf(workingRef.current, lanes);
+    const nextWorking = applyChange(workingRef.current, lanes);
+    workingRef.current = nextWorking;
+    setWorking(nextWorking);
+    setHarmony(record);
+    setUndo((u) => [...u.slice(-(HISTORY_LIMIT - 1)), { label, before: undoLanes, after: lanes, harmony: { before, after: record } }]);
+    setRedo(() => []);
+    if (Object.keys(lanes).length) stage(nextWorking, Object.keys(lanes) as LaneId[]);
   }
 
   // ---- Preview, Keep, Revert ---------------------------------------------------
@@ -372,6 +418,7 @@ export function usePatternWorkspace({
   return useMemo(
     () => ({
       working,
+      harmony,
       audible,
       locks,
       status,
@@ -382,6 +429,9 @@ export function usePatternWorkspace({
       redoLabel: redoStack.at(-1)?.label,
       liveDeck,
       lane: (id: LaneId) => (track ? lanePattern(track, working, id) : null),
+      originalHarmony: track ? originalHarmony(track.id) : null,
+      songHarmony: harmony ?? (track ? originalHarmony(track.id) : null),
+      setSongHarmony,
       commit,
       undo,
       redo,
@@ -399,7 +449,7 @@ export function usePatternWorkspace({
     }),
     // Functions read refs or the state listed; recomputed when any of it changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [working, audible, locks, status, preview, undoStack, redoStack, track, liveDeck],
+    [working, harmony, audible, locks, status, preview, undoStack, redoStack, track, liveDeck],
   );
 }
 

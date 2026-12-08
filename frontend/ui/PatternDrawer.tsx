@@ -44,7 +44,10 @@ import type { StemId } from '../lib/types';
 import { Segmented, cx } from './controls';
 import { DrumGrid } from './pattern/DrumGrid';
 import { PianoRoll } from './pattern/PianoRoll';
+import { ChordPanel } from './pattern/ChordPanel';
+import { MelodyPanel } from './pattern/MelodyPanel';
 import { VariationPanel } from './pattern/VariationPanel';
+import { MELODY_LANES } from '../lib/melody';
 import { VelocityLane } from './pattern/VelocityLane';
 import { PATTERN_REASON, noteName, partOf, pct, stepLabel, type Viewport } from './pattern/shared';
 
@@ -123,7 +126,8 @@ export function PatternDrawer({
   const [copied, setCopied] = useState<Copied | null>(null);
   const [dest, setDest] = useState<number>(-1);
   const [message, setMessage] = useState('');
-  const [panel, setPanel] = useState<'none' | 'humanize' | 'vary'>('none');
+  const [panel, setPanel] = useState<'none' | 'humanize' | 'vary' | 'chords'>('none');
+  const [varyKind, setVaryKind] = useState<'melodic' | 'rhythm'>('melodic');
   const [hz, setHz] = useState<Humanizing>({ amount: 0.5, preserveAccents: true, seed: newSeed(), range: 'bar' });
   const lastLen = useRef<Record<string, number>>({ bass: 2, lead: 2 });
 
@@ -683,6 +687,16 @@ export function PatternDrawer({
           <button
             type="button"
             className="segment tap"
+            aria-pressed={panel === 'chords'}
+            disabled={!ws.originalHarmony}
+            title={ws.originalHarmony ? undefined : 'This track records no chord progression'}
+            onClick={() => setPanel(panel === 'chords' ? 'none' : 'chords')}
+          >
+            Chords
+          </button>
+          <button
+            type="button"
+            className="segment tap"
             aria-pressed={panel === 'humanize'}
             disabled={!editableLane || Boolean(inst.mixing)}
             onClick={() => setPanel(panel === 'humanize' ? 'none' : 'humanize')}
@@ -794,7 +808,32 @@ export function PatternDrawer({
           </div>
         ) : null}
 
-        {panel === 'vary' ? (
+        {panel === 'chords' ? <ChordPanel inst={inst} bar={shownBar} onPin={() => pin()} onMessage={setMessage} /> : null}
+
+        {panel === 'vary' && MELODY_LANES.includes(focusLane) ? (
+          <div className="panel-row vary-kind">
+            <Segmented<'melodic' | 'rhythm'>
+              label="Vary"
+              value={varyKind}
+              onPick={setVaryKind}
+              options={[
+                { value: 'melodic', label: 'Melodic', aria: 'Melodic: pitch, density and octave' },
+                { value: 'rhythm', label: 'Rhythm only', aria: 'Rhythm only: every pitch kept' },
+              ]}
+            />
+          </div>
+        ) : null}
+        {panel === 'vary' && MELODY_LANES.includes(focusLane) && varyKind === 'melodic' ? (
+          <MelodyPanel
+            inst={inst}
+            lane={focusLane}
+            bar={shownBar}
+            shown={display(focusLane)}
+            onLane={(l) => onStem(l)}
+            onPin={() => pin()}
+            onMessage={setMessage}
+          />
+        ) : panel === 'vary' ? (
           <VariationPanel
             inst={inst}
             lane={focusLane}
