@@ -34,6 +34,7 @@ Route::get('/health', function (): \Illuminate\Http\JsonResponse {
         'engine' => 'bckgrnd-msc-engine (wasm)',
         'tracks' => count(\App\Support\Music\Library::all()),
         'presetDisk' => config('bckgrnd.preset_disk'),
+        'presetsWritable' => (bool) config('bckgrnd.presets_writable'),
         'shell' => 'mobile',
     ]);
 });
