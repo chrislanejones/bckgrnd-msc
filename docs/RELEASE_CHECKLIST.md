@@ -132,3 +132,22 @@ Details: [NIGHT15B_SPEC.md](NIGHT15B_SPEC.md). Nothing published or deployed.
 - [ ] An interactive MCP client runs create → render.
 - [ ] Listening pass on the three representative compositions.
 - [ ] Device evidence (Nights 17–18).
+
+## Night 16 — chord editing and melodic controls (12-08-2026)
+
+App `claude/modest-planck-s94dej`, stacked on PR #24. MCP branch stacked on MCP PR #6.
+Details: [NIGHT16_SPEC.md](NIGHT16_SPEC.md). Nothing published or deployed.
+
+- [x] Project v5 (`harmony`), migration v4 → v5 version-only; TS and PHP agree on every
+  fixture (`check-contract`), PHPUnit on PHP 8.4.28.
+- [x] Original harmony renders byte-identical to before; a changed harmony renders the
+  same bytes every time in the project and arrangement renderers; Restore gives the
+  original bytes (`check-harmony-render`).
+- [x] Chord editor and melodic controls in the browser: `verify-ui-harmony` 44/44, phone
+  layout emulated at 375 px.
+- [x] Engine unchanged; `cargo test --release` 386 passed.
+- [ ] Listening pass: each preset on a few tracks, and generated bass and lead melodies.
+- [ ] The chord editor on a phone and in the installed desktop app (Nights 17–18).
+- [ ] An interactive MCP client renders a v5 project.
+- [ ] Fix the bridge-guard finding on PR #24 before it merges.
+

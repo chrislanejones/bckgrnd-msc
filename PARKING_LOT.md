@@ -899,3 +899,38 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   (process)
 - **An interactive MCP client** (Claude Code or Codex) hasn't run the arrangement tools;
   the packed stdio smoke test has. (QA)
+
+## Found on Night 16: chord editing and melodic controls (12-08-2026)
+
+- **Bridge guard fails open (CodeRabbit, Critical, on PR #24).**
+  `mobile/app/Http/Middleware/GuardNativeBridge.php:67`: `isBridgeCall` fails open when
+  the HTTP method override is malformed, which reopens the bridge the guard exists to
+  close. Fix before PR #24 merges. Not touched tonight because it's PR #24's code.
+  (security, mobile)
+- **Scenes capture lanes in the chords they were captured in.** Change the chords, recall
+  a scene captured before, and its lanes play in the old harmony. Options: move a scene's
+  lanes with the harmony when it's recalled, or warn on a mismatch. Needs listening first.
+  (music, ADR-036)
+- **A hand-edited file can hold lanes that disagree with its `harmony`.** The app takes the
+  lanes as the truth and the chord editor as the label. A mismatch indicator would need
+  the harmony each lane revision records (already in its origin). (music)
+- **`harmony: []` is refused by both readers with different messages.** TS says "expected
+  an object"; PHP decodes `[]` and `{}` alike and says "must have exactly key, scale, bars
+  and chords". Both refuse, so it's cosmetic, and no fixture covers it. (contract)
+- **The PHP variation catalog is still rhythm-only.** Melody is a shared-runtime generator
+  (`frontend/lib/melody.ts`). If the static catalog should ever offer melodic variations,
+  they'd come from the runtime, not a second PHP implementation. (music, architecture)
+- **Lane locks don't stop a chord change.** That's deliberate (a locked bass in the old key
+  would clash), and the editor's hint says every note lane follows. If users expect a
+  lock to freeze pitches, a "keep this lane out of chord changes" option is the smaller
+  change. (UX)
+- **No listening pass on the harmony rule.** The anticipation and held-note rules come
+  from reading the tracks' notes, not from listening. Listen to a few tracks in their four
+  presets before release. (music, QA)
+- **PRs #17 and #19 are superseded** (verified tonight: every feature is in PR #24, built
+  on main's player). Close them. (process)
+- **This container's PHP is 8.3.** `pnpm run build:static` regenerates
+  `public/library/basement.json` with the 8.3 rounding (`hat` 0.24 → 0.25), which then
+  fails `check:dist` ("desktop and web share the track library"). Tonight's gates ran the
+  PHP steps on 8.4.28 through Docker. The PHP 8.4 export is byte-identical to the
+  committed library. (environment)
