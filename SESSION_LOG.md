@@ -1014,7 +1014,8 @@ Branch `claude/modest-planck-s94dej`, stacked on PR #24 (`claude/busy-brown-c1zy
   editing, harmony 535, arrangement render, harmony render 30, typecheck, lint,
   `check:dist`, static library/catalog/audio, static projects, static chords and melody 44).
 - `verify:desktop`: PHPUnit 331 (1 skipped: root can write a 0500 folder), editor, audio,
-  projects, chords and melody 44 pass. `verify-ui`: one Rise knob check failed under load; rerun pending.
+  projects, chords and melody 44 pass. `verify-ui`: one Rise knob check failed under load (MCP parity running
+  alongside); rerun alone twice, 1,156/1,156 both times.
 - PHPUnit on PHP 8.4.28 (Docker `php:8.4-cli`) and on the host's 8.3.
 - MCP: vitest 105/105, `verify-parity` 58/58 byte-identical (with the new v5 file),
   `test:package` pass; the app's PHP reader validates the MCP-written v5 file.

@@ -176,7 +176,7 @@ needs platform code.
 | PHPUnit | 331 passed, 1 skipped (the read-only-folder case, which can't run as root). Run on PHP **8.4.28** (Docker `php:8.4-cli`) and on the host's 8.3 |
 | `verify-ui-harmony` (new, browser) | 44/44 on the static build: desktop flow, save and reopen, restore, playing (queued for the next bar, no restart), melody preview, keep, seed and reset, and the phone at 375 px (44 px targets, no sideways scroll) |
 | `verify:web` | all 14 steps pass, `check:dist` included (static build with PHP 8.4) |
-| `verify:desktop` | PHPUnit, editor, audio, projects, chords and melody pass. `verify-ui`: 1 check failed in the full run ("rise: a knob turned during the rise stays where the user put it", 0.500 vs 0.800), while the MCP parity renders loaded the CPU; rerun alone pending |
+| `verify:desktop` | PHPUnit, editor, audio, projects, chords and melody pass. `verify-ui` failed 1 of 1,156 in the full run ("rise: a knob turned during the rise stays where the user put it", 0.500 vs 0.800) while the MCP parity renders loaded the CPU. Rerun alone twice on PHP 8.4: **1,156/1,156** both times. Load-sensitive (parking lot), not a regression: tonight touches no Rise or knob code |
 | MCP (`f7cf878`, synced from `3f58721`) | vitest 105/105, `verify-parity` 58/58 byte-identical (new v5-harmony file included; track renders equal to the previous bundle), `test:package` pass. The app's PHP reader validates the MCP-written v5 file |
 
 ### Changed expectations

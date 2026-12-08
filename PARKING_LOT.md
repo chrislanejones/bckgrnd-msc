@@ -934,3 +934,9 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   fails `check:dist` ("desktop and web share the track library"). Tonight's gates ran the
   PHP steps on 8.4.28 through Docker. The PHP 8.4 export is byte-identical to the
   committed library. (environment)
+- **`verify-ui`'s "a knob turned during the rise stays where the user put it" is
+  load-sensitive.** It read 0.500 instead of 0.800 once, while MCP parity renders ran on the
+  same machine, and passed twice when rerun alone. Its wait for the store
+  (`tools/verify-ui.mjs`, the `.catch(() => {})` after `fill('800')`) swallows a timeout, so
+  a slow machine reads the knob too early. Make that wait fail loudly, or wait on the
+  rendered knob. (QA)
