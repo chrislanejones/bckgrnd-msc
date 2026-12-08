@@ -980,3 +980,58 @@ the environment's allowlist for Composer; downloads still returned 403.
 2. Review and merge both PRs; close #17, #19 and MCP #4 as superseded.
 3. Night 16: musical controls (chords, melody). Night 19 is the feature cutoff; anything
    later is 1.1.
+
+# Night 16: chord editing and melodic controls (12-08-2026)
+
+Branch `claude/modest-planck-s94dej`, stacked on PR #24 (`claude/busy-brown-c1zyyb`,
+`842c9ff`). MCP branch of the same name, stacked on MCP PR #6. Spec and full results:
+[NIGHT16_SPEC.md](docs/NIGHT16_SPEC.md). Nothing published or deployed.
+
+| Commit | What |
+|---|---|
+| `56ba6bd` | A project render resets the engine's noise first: repeated renders in one process now match (the first is byte-identical to before) |
+| `2dfecf9` | Every track records its harmony (`contracts/harmony.json`); project v5 carries the song's; `lib/harmony.ts` is the rule; PHP and TS readers agree |
+| `6a9dd15` | The Chords panel and Melodic variation in the Pattern drawer |
+| `fe4f492` | `check-harmony` (535), `check-harmony-render` (30, real WASM), `verify-ui-harmony` (44), wired into both suites |
+| `3f58721` | Spec, draft ADR-036, parking lot, release checklist. **The MCP is synced from here** |
+| MCP `f7cf878` | Sync from `3f58721`; v5 tests, fixtures and docs |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| A chord change writes pattern revisions; the engine is unchanged | The engine already applies a lane at the next bar with no stuck notes (ADR-016). One state for live, arrangement and export (ADR-036, draft) |
+| Lanes that hold only harmony moves are recomputed from the factory lane | Restore and any sequence of changes are exact and path-independent |
+| Project v5 instead of an optional field in v4 | A v4 reader would refuse the field as unknown, so v4 would mean two shapes (as ADR-023) |
+| Melody in the shared runtime, not PHP | It needs the harmony; the runtime gives the static build, both NativePHP shells and the MCP the same notes from the same seed |
+| No new MCP tool | The harmony is a project field; the existing project tools take v5 files |
+| PRs #17 and #19: superseded, not closed | Verified: every feature is in PR #24 on main's player. Chris's call |
+
+## Results
+
+- Rust `cargo test --release` 386 (baseline; engine unchanged).
+- `verify:web`: all 14 steps pass (contract, scenes, recording, arrangement `--mutants`,
+  editing, harmony 535, arrangement render, harmony render 30, typecheck, lint,
+  `check:dist`, static library/catalog/audio, static projects, static chords and melody 44).
+- `verify:desktop`: PHPUnit 331 (1 skipped: root can write a 0500 folder), editor, audio,
+  projects, chords and melody 44 pass. `verify-ui`: one Rise knob check failed under load; rerun pending.
+- PHPUnit on PHP 8.4.28 (Docker `php:8.4-cli`) and on the host's 8.3.
+- MCP: vitest 105/105, `verify-parity` 58/58 byte-identical (with the new v5 file),
+  `test:package` pass; the app's PHP reader validates the MCP-written v5 file.
+- Not done: listening, any device, an installed NativePHP build, an interactive MCP client.
+
+## Environment
+
+PHP 8.3 on the host; 8.4.28 through Docker for PHPUnit, `build:static`'s library export and
+`php artisan serve` (a `php` shim on `PATH`). Under 8.3, `build:static` rewrites
+`public/library/basement.json` (the rounding AGENTS.md describes) and `check:dist` fails.
+Composer installed tonight with `--ignore-platform-req=php`. The app's `public/wasm` was set
+to the MCP's vendored engine (`f52ef12c…`, same source) before the build the MCP synced from,
+because this container's toolchain builds different bytes.
+
+## Next
+
+1. Fix the bridge-guard finding on PR #24, then merge #24 and MCP #6, then these two.
+2. Close #17 and #19.
+3. Listening pass on the presets and generated melodies.
+4. Night 17: NativePHP adapters; the chord editor on the phone and installed desktop.

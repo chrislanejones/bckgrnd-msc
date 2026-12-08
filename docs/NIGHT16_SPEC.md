@@ -153,7 +153,8 @@ the bar being varied.
   project tools already take. The shared runtime exports `withHarmony`, `harmonyChange`,
   `generateMelody` and the harmony helpers, so a client can make a v5 project with the
   app's own rule.
-- Results under G.
+- Results under G. One more check: the v5 file that the MCP's runtime wrote passes the
+  app's PHP `ProjectFiles::validate` on 8.4.
 
 ## F. Architecture (ADR-035)
 
@@ -174,9 +175,9 @@ needs platform code.
 | scenes, recording, arrangement `--mutants`, editing, arrangement render | ok |
 | PHPUnit | 331 passed, 1 skipped (the read-only-folder case, which can't run as root). Run on PHP **8.4.28** (Docker `php:8.4-cli`) and on the host's 8.3 |
 | `verify-ui-harmony` (new, browser) | 44/44 on the static build: desktop flow, save and reopen, restore, playing (queued for the next bar, no restart), melody preview, keep, seed and reset, and the phone at 375 px (44 px targets, no sideways scroll) |
-| `verify:web` | see the session log |
-| `verify:desktop` | see the session log |
-| MCP | see the session log |
+| `verify:web` | all 14 steps pass, `check:dist` included (static build with PHP 8.4) |
+| `verify:desktop` | PHPUnit, editor, audio, projects, chords and melody pass. `verify-ui`: 1 check failed in the full run ("rise: a knob turned during the rise stays where the user put it", 0.500 vs 0.800), while the MCP parity renders loaded the CPU; rerun alone pending |
+| MCP (`f7cf878`, synced from `3f58721`) | vitest 105/105, `verify-parity` 58/58 byte-identical (new v5-harmony file included; track renders equal to the previous bundle), `test:package` pass. The app's PHP reader validates the MCP-written v5 file |
 
 ### Changed expectations
 
