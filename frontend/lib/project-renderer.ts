@@ -11,6 +11,8 @@ export interface RenderEngine {
   set_master(value: number): void; queue_scene(id: number, timing: number, values: Float32Array): number;
   queue_patterns(id: number, timing: number, link: number, values: Float32Array): number;
   play(): void; end_score(): void; process(left: Float32Array, right: Float32Array): void; free(): void;
+  /** Start the noise stream where a fresh worker does (engines before Night 14 lack it). */
+  reset_noise?(): void;
 }
 
 export function applyProject(engine: RenderEngine, snapshot: Snapshot, source: TrackArrangement) {
@@ -46,6 +48,10 @@ export async function renderProject(
   let peak = 0; let sum = 0;
   try {
     applyProject(engine, structuredClone(snapshot), source);
+    // The noise stream is the WASM module's, not the engine's: without this a second
+    // export in the same page (or MCP process) differed from the first. A fresh worker
+    // starts here anyway, so a first export is byte for byte what it was.
+    engine.reset_noise?.();
     engine.play();
     const left = new Float32Array(128), right = new Float32Array(128);
     let yieldAt = 0;
