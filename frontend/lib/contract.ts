@@ -23,9 +23,10 @@ import {
   type ScenePatterns,
 } from './patterns';
 import type { StemId, TrackArrangement, TrackSummary } from './types';
+import { originalHarmony, readHarmony, type Harmony } from './harmony';
 
 export const PROJECT_FORMAT = 'bckgrnd-msc/project';
-export const PROJECT_VERSION = 4;
+export const PROJECT_VERSION = 5;
 
 type Option = { value: number; label: string };
 
@@ -182,6 +183,12 @@ export type Project = {
   /** Lanes and events a variation or humanize must never change. */
   locks: Locks;
   scenes: Scenes;
+  /**
+   * The song's key, scale and progression (version 5), present only when it is not
+   * the track's own. The notes it moved are already in `patterns`; this is the record
+   * the chord editor shows and moves from next time.
+   */
+  harmony?: Harmony;
 };
 
 const PROJECT_PARAMS = PARAMETERS.filter((p) => p.scope === 'project').map((p) => p.id as ParamId);
@@ -367,7 +374,8 @@ const isEmptyMap = (v: unknown) => (isObj(v) && Object.keys(v).length === 0) || 
 /**
  * Read any supported document into a complete current-version project.
  *
- * Accepts version 4; version 3 (every scene gains `crash: false`); version 2 (adds
+ * Accepts version 5; version 4 (no `harmony`, so the track's own: nothing changes);
+ * version 3 (every scene gains `crash: false`); version 2 (adds
  * empty `locks`); version 1 (adds the track's factory scenes, changing nothing else);
  * and a legacy preset (no `format`). Refuses an unknown
  * format or a newer version rather than half-reading it, and refuses a version 2
@@ -402,6 +410,7 @@ export function migrateProject(
   if (version < 3 && 'patterns' in doc && !isEmptyMap(doc.patterns)) {
     throw new Error(`A version ${version} project cannot carry patterns.`);
   }
+  if (version < 5 && 'harmony' in doc) throw new Error(`A version ${version} project cannot carry harmony.`);
 
   const track = lookup(String(doc.trackId ?? ''));
   if (!track) throw new Error(`Unknown track: ${String(doc.trackId ?? '')}`);
@@ -433,6 +442,11 @@ export function migrateProject(
   const patterns = version >= 3 ? readPatterns(doc.patterns) : {};
   const locks = version >= 3 ? readLocks(doc.locks) : { lanes: [], events: {} };
   const scenes = 'scenes' in doc ? readScenes(doc.scenes, version) : fresh.scenes;
+  let harmony: Harmony | undefined;
+  if (version >= 5 && 'harmony' in doc) {
+    if (!originalHarmony(track.id)) throw new Error(`Track ${track.id} records no harmony, so a project for it cannot carry one.`);
+    harmony = readHarmony(doc.harmony);
+  }
 
   const out: Project = {
     format: PROJECT_FORMAT,
@@ -462,6 +476,7 @@ export function migrateProject(
     patterns: out.patterns,
     locks: out.locks,
     scenes: out.scenes,
+    ...(harmony !== undefined ? { harmony } : {}),
   };
 }
 
@@ -505,6 +520,7 @@ export function sameMusic(a: Project, b: Project): boolean {
     const y = b.patterns[lane];
     if (!x || !y || !sameEvents(x, y)) return false;
   }
+  if (JSON.stringify(a.harmony ?? null) !== JSON.stringify(b.harmony ?? null)) return false;
   for (const id of PROJECT_PARAMS) if (Math.abs(a.params[id] - b.params[id]) > 1e-6) return false;
   for (const id of STEMS) {
     const x = a.stems[id];

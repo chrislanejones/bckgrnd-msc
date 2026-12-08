@@ -1,5 +1,5 @@
 /** Portable immutable project file. The envelope versions persistence separately
- * from the musical contract (project version 4); old apps refuse its unknown format
+ * from the musical contract (project version 5); old apps refuse its unknown format
  * safely. Every snapshot written before Night 8 holds a version 3 project: it is
  * migrated on read and never rewritten until the user saves (ADR-023). */
 import { migrateProject, PROJECT_VERSION, type Project } from './contract';
@@ -26,13 +26,16 @@ export const OLDEST_SNAPSHOT_PROJECT = 3;
 
 /**
  * A stored project as the current version would state it, without reading or
- * repairing anything: v3 → v4 only says `crash: false` on every scene. Used to hold a
- * migrated snapshot to the canonical check, and to see that a stored v3 revision and
- * its migrated reading are the same music. Anything else is returned as it is.
+ * repairing anything: v3 → v4 only says `crash: false` on every scene, and v4 → v5
+ * only changes the version (no `harmony` is the track's own). Used to hold a
+ * migrated snapshot to the canonical check, and to see that a stored older revision
+ * and its migrated reading are the same music. Anything else is returned as it is.
  */
 export function asCurrentVersion(project: unknown): unknown {
   const p = project as { version?: unknown; scenes?: { slots?: unknown } } | null;
-  if (!p || typeof p !== 'object' || p.version !== 3 || !Array.isArray(p.scenes?.slots)) return project;
+  if (!p || typeof p !== 'object' || !Array.isArray(p.scenes?.slots)) return project;
+  if (p.version === 4 && !('harmony' in p)) return { ...p, version: PROJECT_VERSION };
+  if (p.version !== 3) return project;
   return { ...p, version: PROJECT_VERSION,
     scenes: { ...p.scenes, slots: p.scenes.slots.map((slot) => (slot && typeof slot === 'object' ? { ...slot, crash: false } : slot)) } };
 }

@@ -139,13 +139,13 @@ final class ProjectFilesTest extends TestCase
         foreach ($s['project']['scenes']['slots'] as $i => $scene) unset($s['project']['scenes']['slots'][$i]['crash']);
         return $s;
     }
-    public function test_a_version_3_snapshot_still_validates_and_saves_as_version_4(): void
+    public function test_a_version_3_snapshot_still_validates_and_saves_as_the_current_version(): void
     {
         $old = $this->v3Snapshot(1);
         ProjectFiles::validate($old);
         $store = new ProjectFiles($this->dir); $store->write($old, 0);
         $current = $store->records()[0]->current->project;
-        $this->assertSame(4, $current->version, 'writers always write v4');
+        $this->assertSame(5, $current->version, 'writers always write the current version (5)');
         foreach ($current->scenes->slots as $scene) $this->assertFalse($scene->crash);
     }
     public function test_saving_keeps_the_older_v3_revision_byte_for_byte(): void
@@ -163,32 +163,32 @@ final class ProjectFilesTest extends TestCase
         $record = $store->records()[0];
         $this->assertEquals($before->current, $record->current, 'the saved v3 revision is untouched by a recovery write');
         $this->assertSame(3, $record->current->project->version);
-        $this->assertSame(4, $record->recovery->project->version);
+        $this->assertSame(5, $record->recovery->project->version);
 
-        // Save: the new revision is v4 and the v3 one becomes `previous`, still v3.
+        // Save: the new revision is current (v5) and the v3 one becomes `previous`, still v3.
         $with = $this->snapshot(2); $with['project']['scenes']['slots'][3]['crash'] = true;
         $store->write($with, 1);
         $record = $store->records()[0];
         $this->assertEquals($before->current, $record->previous);
         $this->assertSame(3, $record->previous->project->version);
-        $this->assertSame(4, $record->current->project->version);
+        $this->assertSame(5, $record->current->project->version);
         $this->assertTrue($record->current->project->scenes->slots[3]->crash, 'the crash round-trips through the store');
         $this->assertInstanceOf(\stdClass::class, $record->previous->project->patterns, 'empty maps stay maps');
     }
-    public function test_saving_over_a_v3_file_keeps_it_as_bak_and_writes_v4(): void
+    public function test_saving_over_a_v3_file_keeps_it_as_bak_and_writes_the_current_version(): void
     {
         $file = $this->dir.'/older.bckgrnd.json';
         file_put_contents($file, json_encode($this->v3Snapshot(1), JSON_PRETTY_PRINT));
         $original = file_get_contents($file);
         ProjectFiles::saveFile($file, $this->snapshot(2));
         $this->assertSame($original, file_get_contents($file.'.bak'), 'the original v3 file is kept, byte for byte');
-        $this->assertSame(4, json_decode(file_get_contents($file))->project->version);
+        $this->assertSame(5, json_decode(file_get_contents($file))->project->version);
     }
     public function test_a_future_project_version_is_refused_by_name(): void
     {
-        $future = $this->snapshot(1); $future['project']['version'] = 5;
-        try { ProjectFiles::validate($future); $this->fail('A version 5 project was accepted'); }
-        catch (\RuntimeException $e) { $this->assertStringContainsString('Project version 5 is newer than this app understands (4)', $e->getMessage()); }
+        $future = $this->snapshot(1); $future['project']['version'] = 6;
+        try { ProjectFiles::validate($future); $this->fail('A version 6 project was accepted'); }
+        catch (\RuntimeException $e) { $this->assertStringContainsString('Project version 6 is newer than this app understands (5)', $e->getMessage()); }
     }
     public function test_a_v3_snapshot_that_carries_crash_or_was_repaired_is_refused(): void
     {

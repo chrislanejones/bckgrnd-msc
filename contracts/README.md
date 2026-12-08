@@ -52,11 +52,11 @@ Ids never change meaning. To change a parameter's meaning, add a new id and migr
 ## Projects
 
 Night 6 portable files use `bckgrnd-msc/snapshot` version 1 and renderer
-`project-renderer-1`. Its `project` is a complete canonical v4 document. Unlike
+`project-renderer-1`. Its `project` is a complete canonical v5 document. Unlike
 legacy import, reading a current snapshot refuses repaired/clamped/unknown data.
-Every snapshot written before Night 8 holds a v3 project: readers migrate it on
-read (each scene gains `crash: false`) and hold it to the same canonical check after
-that one step. The envelope stays version 1. Nothing rewrites the stored copy until
+Every snapshot written before Night 8 holds a v3 project, and every one written before
+Night 16 a v4 project: readers migrate it on read (v3: each scene gains `crash: false`;
+v4: only `version` changes) and hold it to the same canonical check after that. The envelope stays version 1. Nothing rewrites the stored copy until
 the user saves; the native store keeps older revisions byte for byte, and Save over a
 project file keeps the old file as `.bak`. A snapshot can't hold a v1 or v2 project:
 none was ever written.
@@ -153,6 +153,7 @@ complete.)
 
 | From | To | How |
 |---|---|---|
+| v4 | v5 | Only `version` changes. `harmony` is optional and absent means the track's own, so nothing that plays changes. A v4 document carrying `harmony` is refused. |
 | v3 | v4 | Every scene gains `crash: false`, stated, not left to a default. Nothing that plays changes. A v3 scene that already carries `crash` is refused, and so is a v4 scene without it. |
 | Legacy preset (`PresetController`, no `format`) | v1 | `trackId`, `bpm`, `swing` → `transport.*`; `mix`/`muted`/`solo` → `stems`. Effects take their defaults, because legacy presets never stored them. |
 | v2 | v3 | Adds empty `locks`. Patterns stay empty and scenes set no lanes, so nothing that plays changes. A v1 or v2 document carrying patterns or locks is refused rather than silently dropped. |
@@ -165,3 +166,30 @@ The engine's own defaults and ranges are held against the registry too
 Both implementations live next to their readers: `migrateProject()` in
 `frontend/lib/contract.ts` and `Contract::migrate()` in
 `app/Support/Project/Contract.php`. `tests/Unit/ContractTest.php` keeps them honest.
+
+## Harmony (version 5)
+
+`contracts/harmony.json` holds the key names, the two scales (major and natural minor:
+steps and triad qualities), the progression lengths (4, 8), the note lanes a chord change
+moves (`bass`, `stab`, `lead`, `pad`, `arp`), the four presets (Classic, Cinematic,
+Smooth, Minimal; each eight degrees, for major and for minor) and, per track, the harmony
+its notes were written in.
+
+A v5 project may carry the song's harmony, after `scenes`:
+
+```json
+"harmony": { "key": 2, "scale": "minor", "bars": 4, "chords": [1, 4, 6, 5] }
+```
+
+- `key` 0–11 (C = 0), `scale` `major` | `minor`, `bars` 4 | 8, and `chords` exactly
+  `bars` scale degrees 1–7. No other keys.
+- Absent means the track's own harmony. Writers omit it when it equals the track's.
+- A track with no recorded harmony can't carry one (none does today: all 20 record one).
+- It names the harmony the lanes are in. It doesn't drive the engine: the moved notes
+  are stored as ordinary pattern revisions with origin `{kind: "harmony", base,
+  key, scale, bars, chords}` (the harmony the lane is in; `base: "factory"` when it holds
+  only harmony moves). Generated melodies are revisions with origin `{kind: "melody", generator:
+  "ui-melody-1", seed, …}`. The rule is in `frontend/lib/harmony.ts` and the decision in
+  [ADR-036](../docs/adr/036-harmony-is-a-project-field-and-its-notes-are-pattern-revisions.md).
+- `Harmony::read()` (PHP) and `readHarmony()` (TS) refuse a malformed harmony with the
+  same message. Fixtures: `tests/fixtures/contract/v5-*`, `v4-carrying-harmony`.

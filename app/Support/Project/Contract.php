@@ -22,7 +22,7 @@ final class Contract
 {
     public const FORMAT = 'bckgrnd-msc/project';
 
-    public const VERSION = 4;
+    public const VERSION = 5;
 
     /** The four scene slots, in order. */
     public const SCENE_SLOTS = ['full', 'sparse', 'build', 'drop'];
@@ -224,7 +224,8 @@ final class Contract
     /**
      * Read any supported document into a complete, clamped current-version project.
      *
-     * Accepts version 4; version 3 (every scene gains `crash: false`); version 2 (adds
+     * Accepts version 5; version 4 (no `harmony`: the track's own, so nothing changes);
+     * version 3 (every scene gains `crash: false`); version 2 (adds
      * empty `locks`); version 1 (adds the track's factory scenes, changing nothing
      * else); or a legacy preset (the shape `PresetController` writes,
      * which has no `format`). Anything else is refused: an unknown format, or a
@@ -262,6 +263,9 @@ final class Contract
         }
         if ($version < 3 && array_key_exists('patterns', $document) && $document['patterns'] !== []) {
             throw new \InvalidArgumentException("A version {$version} project cannot carry patterns.");
+        }
+        if ($version < 5 && array_key_exists('harmony', $document)) {
+            throw new \InvalidArgumentException("A version {$version} project cannot carry harmony.");
         }
         $document['__version'] = $version;
 
@@ -335,6 +339,14 @@ final class Contract
         $out['scenes'] = array_key_exists('scenes', $project)
             ? self::readScenes($project['scenes'], $version)
             : $fresh['scenes'];
+        // Version 5: the song's harmony, when it is not the track's own. The notes it
+        // moved are already in the patterns; this is the record the chord editor reads.
+        if ($version >= 5 && array_key_exists('harmony', $project)) {
+            if (! Harmony::hasTrack($track->id)) {
+                throw new \InvalidArgumentException("Track {$track->id} records no harmony, so a project for it cannot carry one.");
+            }
+            $out['harmony'] = Harmony::read($project['harmony']);
+        }
 
         return $out;
     }
