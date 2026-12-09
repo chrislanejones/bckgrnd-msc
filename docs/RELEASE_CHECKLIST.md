@@ -193,3 +193,43 @@ candidate: MCP PR #7 `f7cf8781` (on #6), unchanged; no resync needed. Details:
   **Blocked**: no audio hardware in the cloud session.
 - [ ] Interactive Claude Code/Codex MCP client: create, validate, edit, render.
 - [ ] Set `NATIVEPHP_EVENTS_SIGNED=1` in the phone build (parking lot) and check on device.
+
+## Night 19 — 1.0 release candidate (12-09-2026)
+
+Candidate `1.0.0-rc.1`: app `08329d3` (main `f78532c` + Night 18's toolchain pins + Night
+19), MCP `1.0.0-rc.1` vendored from it. Build `404d87467741`, engine `9fa823f3…`.
+Details: [NIGHT19_SPEC.md](NIGHT19_SPEC.md); notes, checksums and rollback:
+[releases/1.0.0-rc.1.md](releases/1.0.0-rc.1.md). Nothing published, deployed or tagged.
+
+- [x] Audit: Night 18 was two commits (toolchain pins), merged into the candidate; Night 17B
+  dynamics never started, **deferred** (nothing partial ships). No open PRs.
+- [x] Bridge guard regression tests on `main` (phone suite 49/49). No open critical finding.
+- [x] Rust 392 passed (1 ignored), fmt and Clippy clean, rustc 1.98.1; engine reproduces
+  byte for byte on a second machine (the hosting image).
+- [x] PHPUnit root 331 (1 skipped, root), phone 49/49, PHP 8.4.28.
+- [x] `verify:desktop` 16/16 steps (ui 1,156/1,156) on `b1b3480`; `verify:web` 14/14 on `08329d3`.
+- [x] v1–v4 projects migrate to v5 without loss; v6 refused (contract, PHPUnit, `verify-projects`,
+  the installed app, the MCP).
+- [x] Arrangement scene-slot lanes render (`check:arrangement-render`, MCP parity).
+- [x] App ↔ MCP renders byte-identical, 58/58; unchanged from the previous bundle.
+- [x] Polish: the Projects footer showed "project v3"; export, storage and recovery notices;
+  the empty timeline.
+- [x] Desktop package no longer ships `mobile/` or repo-only files (`08329d3`).
+- [x] Linux tar and `.deb` built (`native:build linux x64`); the tar installed with
+  `install-linux.sh` and driven by `verify-native` in Xvfb: 3/3 passes, one with no network;
+  remove + reinstall keeps the projects byte for byte.
+- [x] Hosting image from `08329d3`, run locally: 22/22 (health, read-only presets, bridges off,
+  uid 1000, no secrets, engine loads).
+- [x] MCP: typecheck, lint, vitest 105/105, parity 58/58, `test:package`; package contents
+  audited; a Claude Code client ran create → validate → inspect → edit → render twice
+  (identical WAVs) → render a v3 project.
+- [x] Release notes, install, migration, rollback, checksums, candidate tags (not created).
+- [ ] **Chris: listening pass** on the installed app at comparable loudness: a few tracks in
+  their presets, an edited harmony, a Rise and a transition, an arrangement, and its WAV.
+- [ ] **Chris: `.deb` through apt**, launch from the menu, `.bak` and the moved-file warning,
+  an arrangement played and exported, sleep/resume, remove + reinstall.
+- [ ] Owner: approve 1.0.0 (or keep rc), then merge the two PRs, tag, `netlify deploy --prod`,
+  `pnpm publish` for the MCP, the GitHub releases. None of it done tonight.
+- [ ] Mobile: Pixel 5 with `PIXEL5_ACCEPTANCE.md` and `NATIVEPHP_EVENTS_SIGNED=1`. Until then
+  the phone app is a preview.
+- [ ] Owner: ADR-036 (draft).

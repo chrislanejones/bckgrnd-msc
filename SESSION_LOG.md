@@ -1096,3 +1096,57 @@ The environment's allowlist gained `deb.debian.org` and `sh.rustup.rs`, approved
 2. Owner: ADR-036, and the phone-layout choice (ADR-035).
 3. Night 18: `native:build linux x64` and the installed checks, the Pixel 5 pass with
    `NATIVEPHP_EVENTS_SIGNED=1`, a listening pass, `wasm-opt --version` before any `dist/`.
+
+# Night 19: 1.0 release candidate and final polish (12-09-2026)
+
+Branch `claude/intelligent-babbage-3cl0xt`, from `main` `f78532c`. MCP branch of the same
+name, from MCP `main` `ea4f95c`. Spec and results: [NIGHT19_SPEC.md](docs/NIGHT19_SPEC.md).
+**Release candidate `1.0.0-rc.1`, not 1.0.** Nothing published, deployed or tagged.
+
+| Commit | What |
+|---|---|
+| `d0d6cf5` | Merge Night 18 (`claude/modest-planck-s94dej`): the engine toolchain pins |
+| `b1b3480` | Polish: the Projects footer's "project v3", plainer export/storage/recovery notices, an empty timeline that explains itself; desktop version `1.0.0-rc.1` |
+| `08329d3` | The desktop package stops shipping `mobile/` and repo-only files (found by tonight's package audit) |
+| docs | Spec, release notes and record, checklist, this log, parking lot, README |
+| MCP `38eb6b3` | The skill: validate and render a project arrangement with its `project_path` |
+| MCP `68c4969` | Sync from `08329d3` (engine bytes only; audio unchanged) |
+| MCP release | Version `1.0.0-rc.1`, docs, `Release-1.0.md` |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Merge Night 18's two commits into the candidate | Reviewed; a reproducible engine is release evidence, and it held on a second machine |
+| Defer dynamics (Night 17B) | Never started; the brief forbids shipping partial DSP |
+| Candidate, not 1.0 | No listening pass or OS-menu install was possible here; the brief says don't force 1.0 |
+| App and MCP both `1.0.0-rc.1` | MCP 0.4.0 never shipped; matching majors make the pairing plain. The owner can renumber |
+| Build the native package in a scratch container and worktree | No laptop here; a separate tree keeps the evidence tree clean. The recipe isn't committed |
+| Rebuild everything at `08329d3` | One commit and build id across web, desktop and MCP |
+| Leave the Rise-knob display race | App logic in the Rise follower; not a freeze-night change. Parked with the diagnosis |
+
+## Results
+
+- Rust 392 passed (1 ignored), fmt and Clippy clean. PHPUnit root 331 (1 skipped), phone 49/49.
+- `verify:desktop` 16/16 (ui 1,156/1,156) on `b1b3480`; `verify:web` 14/14 on `08329d3`.
+  The first full run (on a tree I was editing) had two failures, both explained: the dist
+  audit saw my mid-run edit, and the Rise-knob check flaked (see the parking lot).
+- Linux tar and `.deb` built; installed tar driven by `verify-native` in Xvfb 3/3 (one offline);
+  reinstall keeps projects.
+- Hosting image 22/22 locally; its engine is byte-identical to the host's.
+- MCP: vitest 105/105, parity 58/58, `test:package`, a Claude Code client round trip.
+- Not done: listening, an OS-menu or apt install, Windows/macOS, a phone.
+
+## Environment
+
+PHP 8.4.28 through Docker; Rust 1.98.1 from `rust-toolchain.toml`; binaryen 132 from npm;
+Chromium at `/opt/pw-browsers/chromium`. Docker had to be restarted in the container.
+The native build image added PHP's zip extension and Composer, both missing on the first
+two tries (the build stopped cleanly each time). A throwaway user `tester` ran the
+installed app.
+
+## Next
+
+1. Chris: the listening pass and the `.deb`/menu checks (RELEASE_CHECKLIST, Night 19).
+2. Owner: go or no-go on 1.0.0; merge the app and MCP PRs; then tag, deploy and publish.
+3. After 1.0: the Rise follower race, phone fader width, the Pixel 5 pass, dynamics.
