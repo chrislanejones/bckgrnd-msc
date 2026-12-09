@@ -69,10 +69,10 @@ async function crashOnLaunch() {
   await page.keyboard.press('Control+Shift+z');
   await page.waitForFunction(() => window.__BCKGRND_PROJECT__().scenes.slots[3].crash === true);
 
-  // Save → reopen: the file is v4 and carries it; a reload and Open bring it back.
+  // Save → reopen: the file is the current version (v5) and carries it; a reload and Open bring it back.
   await menu(); await page.getByLabel('Project name', { exact: true }).fill('Crash café'); await save();
   const saved = await file();
-  assert.equal(saved.project.version, 4);
+  assert.equal(saved.project.version, 5);
   assert.deepEqual(saved.project.scenes.slots.map((x) => x.crash), [false, false, false, true]);
   assert.deepEqual((await readSnapshot(saved, library.tracks, source)).project.scenes.slots.map((x) => x.crash), [false, false, false, true]);
   await close();
@@ -168,9 +168,9 @@ try {
   const releaseBytes = readFileSync('tests/fixtures/release/edited.bckgrnd.json', 'utf8');
   await page.locator('input[type=file][aria-label="Import project file"]').setInputFiles('tests/fixtures/release/edited.bckgrnd.json');
   await page.waitForFunction(() => document.querySelector('[data-testid="project-status"]')?.textContent?.startsWith('Opened '));
-  // A v3 release file opens as v4 with every scene's crash off, and the file is left alone.
+  // A v3 release file opens as the current version (v5) with every scene's crash off, and the file is left alone.
   assert.equal(JSON.parse(releaseBytes).project.version, 3);
-  { const opened = await project(); assert.equal(opened.version, 4); assert.deepEqual(opened.scenes.slots.map((x) => x.crash), [false, false, false, false]); }
+  { const opened = await project(); assert.equal(opened.version, 5); assert.deepEqual(opened.scenes.slots.map((x) => x.crash), [false, false, false, false]); }
   assert.equal(readFileSync('tests/fixtures/release/edited.bckgrnd.json', 'utf8'), releaseBytes);
   await close();
   await page.getByRole('button', { name: 'Edit patterns', exact: true }).click();
@@ -229,7 +229,7 @@ try {
   const older = readFileSync('tests/fixtures/contract/v1-sparse.input.json', 'utf8');
   await page.locator('input[type=file][aria-label="Import project file"]').setInputFiles('tests/fixtures/contract/v1-sparse.input.json');
   await page.waitForFunction(() => document.querySelector('[data-testid="project-status"]')?.textContent?.startsWith('Opened '));
-  { const migrated = (await file()).project; assert.equal(migrated.version, 4); assert.ok(migrated.scenes.slots.every((x) => x.crash === false), 'a v1 import states every crash off'); }
+  { const migrated = (await file()).project; assert.equal(migrated.version, 5); assert.ok(migrated.scenes.slots.every((x) => x.crash === false), 'a v1 import states every crash off'); }
   assert.equal(readFileSync('tests/fixtures/contract/v1-sparse.input.json', 'utf8'), older);
   assert.equal(await page.locator('.app').getAttribute('data-playing'), 'no');
   await close();
@@ -294,7 +294,7 @@ try {
     assert.equal(await tab.getByRole('button', { name: 'Reveal Export' }).count(), 0, 'static build offers no desktop file actions');
     assert.deepEqual(nativeCalls, [], 'static build never calls the native bridge');
     await web.close();
-    console.log(`PASS (static) project save/reopen/no-autoplay, v3/v1 → v4, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, export cancellation, PCM WAV (${bytes.length} bytes), browser storage despite a desktop token. Artifacts: ${temp}`);
+    console.log(`PASS (static) project save/reopen/no-autoplay, v3/v1 → v5, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, export cancellation, PCM WAV (${bytes.length} bytes), browser storage despite a desktop token. Artifacts: ${temp}`);
   } else {
   // Desktop: Save As ties the project to its file, and Save keeps that file current. The
   // bridge is mocked here; ProjectFilesTest covers the real file writes.
@@ -326,6 +326,6 @@ try {
   calls = []; fileFails = false; await saveProject(); await said(`Desk song 3 · r`); await said(chosen);
   assert.deepEqual(writes(), ['update-file']);
   await desktop.close();
-  console.log(`PASS project save/reopen/no-autoplay, v3/v1 → v4, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, export cancellation, PCM WAV (${bytes.length} bytes). Artifacts: ${temp}`);
+  console.log(`PASS project save/reopen/no-autoplay, v3/v1 → v5, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, export cancellation, PCM WAV (${bytes.length} bytes). Artifacts: ${temp}`);
   }
 } finally { await context.close(); await browser.close(); }

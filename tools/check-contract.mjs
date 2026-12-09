@@ -128,8 +128,8 @@ for (const summary of library.tracks) {
     check(`${name}: a v3 snapshot carrying crash is refused`, await refuses(v3Carrying, /Scenes are malformed: slot full has keys \["crash"\]/) === true);
     const v4Missing = structuredClone(saved); delete v4Missing.project.scenes.slots[1].crash;
     check(`${name}: a v4 snapshot missing a scene's crash is refused`, await refuses(v4Missing, /lacks \["crash"\]/) === true);
-    const future = structuredClone(saved); future.project.version = 5;
-    check(`${name}: a version 5 project is refused by name`, await refuses(future, /Project version 5 is newer than this app understands \(4\)/) === true);
+    const future = structuredClone(saved); future.project.version = 6;
+    check(`${name}: a version 6 project is refused by name`, await refuses(future, /Project version 6 is newer than this app understands \(5\)/) === true);
     const v2 = structuredClone(raw); v2.project.version = 2;
     check(`${name}: a snapshot can't hold a v2 project (none was ever written)`, await refuses(v2, /Unsupported musical project version/) === true);
     // A stored v3 revision and its v4 reading are the same saved revision, so opening

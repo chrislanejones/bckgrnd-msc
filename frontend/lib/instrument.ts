@@ -651,7 +651,7 @@ export function useInstrument() {
     setBpm(p.params['transport.bpm']); setSwing(p.params['transport.swing']);
     setMaster(p.params['master.level']);
     sendMix(p); showMix(p);
-    patternsRef.current.restore(arranged, p.patterns, p.locks);
+    patternsRef.current.restore(arranged, p.patterns, p.locks, false, p.harmony ?? null);
   }
 
   /** Cue rewinds the live deck and starts that same deck. */
@@ -1838,8 +1838,9 @@ export function useInstrument() {
     p.patterns = patterns.working;
     p.locks = patterns.locks;
     if (scenes) p.scenes = scenes;
+    if (patterns.harmony) p.harmony = structuredClone(patterns.harmony);
     return p;
-  }, [track, vols, sends, bpm, swing, master, bands, filter, stereo, effects, echoBeats, muted, solo, patterns.working, patterns.locks, scenes]);
+  }, [track, vols, sends, bpm, swing, master, bands, filter, stereo, effects, echoBeats, muted, solo, patterns.working, patterns.locks, patterns.harmony, scenes]);
 
   // The checks read the project as a save would write it, and round-trip it.
   const projectRef = useRef(project);
@@ -1856,7 +1857,7 @@ export function useInstrument() {
     for (const lane of LANE_IDS) lanes[lane] = p.patterns[lane] ?? { factory: true };
     requestLaunch('restoreScene', 0, p, lanes, 'now');
     showMix(p);
-    patterns.restore(track!, p.patterns, p.locks);
+    patterns.restore(track!, p.patterns, p.locks, false, p.harmony ?? null);
   });
   const activeLanes = activeScene ? scenes?.slots.find((s) => s.slot === activeScene.slot)?.patterns : undefined;
   const sceneModified =
@@ -2343,6 +2344,8 @@ export function useInstrument() {
       rotate: resolveFillAt('rotate', liveStyles, liveBeats, playLength, fillCursor).style,
     },
     hasFill: Boolean(track?.fills?.length),
+    /** The library's fill styles and beat fills for the loaded track, as the engine has them (an arrangement render loads the same). */
+    fillLibrary: { styles: liveStyles, beats: liveBeats },
     /** Fill at, the phrase length and Finish with Fill: app preferences. */
     fillAt,
     phraseBars,

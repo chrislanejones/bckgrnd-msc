@@ -1,0 +1,68 @@
+{
+  "$comment": "The harmony registry (Night 16): keys, scales, diatonic chords, progression presets and every library track's own progression. Read by frontend/lib/harmony.ts and App\\Support\\Project\\Harmony. A progression names one chord per bar as a scale degree (1 to 7) of the key and scale; bar b of the 16-bar song plays chord b mod length. The rules that move notes are in contracts/README.md, Harmony.",
+  "contract": "bckgrnd-msc/harmony",
+  "version": 1,
+  "keys": ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"],
+  "scales": {
+    "major": {
+      "label": "Major",
+      "steps": [0, 2, 4, 5, 7, 9, 11],
+      "qualities": ["maj", "min", "min", "maj", "maj", "min", "dim"]
+    },
+    "minor": {
+      "label": "Minor",
+      "steps": [0, 2, 3, 5, 7, 8, 10],
+      "qualities": ["min", "dim", "maj", "min", "min", "maj", "maj"]
+    }
+  },
+  "lengths": [4, 8],
+  "noteLanes": ["bass", "stab", "lead", "pad", "arp"],
+  "presets": [
+    {
+      "id": "classic",
+      "name": "Classic",
+      "major": [1, 5, 6, 4, 1, 5, 4, 5],
+      "minor": [1, 7, 6, 7, 1, 7, 6, 5]
+    },
+    {
+      "id": "cinematic",
+      "name": "Cinematic",
+      "major": [6, 4, 1, 5, 6, 4, 5, 5],
+      "minor": [1, 6, 3, 7, 1, 6, 4, 7]
+    },
+    {
+      "id": "smooth",
+      "name": "Smooth",
+      "major": [2, 5, 1, 6, 2, 5, 1, 1],
+      "minor": [4, 7, 3, 6, 4, 5, 1, 1]
+    },
+    {
+      "id": "minimal",
+      "name": "Minimal",
+      "major": [1, 1, 4, 4, 1, 1, 4, 5],
+      "minor": [1, 1, 6, 6, 1, 1, 7, 7]
+    }
+  ],
+  "tracks": {
+    "warehouse": { "key": 9, "scale": "minor", "chords": [1, 1, 6, 5] },
+    "basement": { "key": 5, "scale": "minor", "chords": [1, 3, 7, 4] },
+    "tunnel": { "key": 7, "scale": "minor", "chords": [1, 6, 3, 7] },
+    "drive": { "key": 2, "scale": "minor", "chords": [1, 6, 3, 7] },
+    "glass": { "key": 4, "scale": "minor", "chords": [1, 6, 3, 5] },
+    "acid": { "key": 9, "scale": "minor", "chords": [1, 1, 1, 1] },
+    "cipher": { "key": 2, "scale": "minor", "chords": [1, 6, 4, 5] },
+    "boulevard": { "key": 0, "scale": "minor", "chords": [1, 6, 4, 5] },
+    "rain": { "key": 9, "scale": "minor", "chords": [1, 4, 6, 5] },
+    "study": { "key": 2, "scale": "minor", "chords": [1, 4, 7, 5] },
+    "porch": { "key": 5, "scale": "major", "chords": [1, 4, 5, 1] },
+    "tape": { "key": 0, "scale": "major", "chords": [1, 6, 2, 5] },
+    "nightbus": { "key": 4, "scale": "minor", "chords": [1, 6, 3, 5] },
+    "kettle": { "key": 10, "scale": "major", "chords": [2, 5, 1, 6] },
+    "southside": { "key": 5, "scale": "minor", "chords": [1, 6, 7, 5] },
+    "pirate": { "key": 7, "scale": "minor", "chords": [1, 6, 3, 7] },
+    "bricks": { "key": 2, "scale": "minor", "chords": [1, 6, 3, 7] },
+    "ravetape": { "key": 4, "scale": "minor", "chords": [1, 1, 6, 7] },
+    "lowtide": { "key": 3, "scale": "major", "chords": [1, 6, 4, 5] },
+    "slipstream": { "key": 9, "scale": "minor", "chords": [1, 6, 4, 5] }
+  }
+}

@@ -31,7 +31,7 @@ const ANCHORS: Partial<Record<LaneId, string>> = {
 };
 
 const RHYTHM_ONLY =
-  'Rhythm and dynamics only: no track records its harmony yet, so every pitch (chords too) is kept.';
+  'Rhythm and dynamics only: every pitch (chords too) is kept. Melodic, beside it, moves pitches with the song’s chords.';
 
 export function VariationPanel({
   inst,

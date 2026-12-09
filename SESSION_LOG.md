@@ -795,3 +795,304 @@ device. The root browser checks need `PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chrom
 
 The Pixel 5 run (`/diagnostics` first, then the workspaces and files). Then the regular
 roadmap resumes.
+
+# Mobile Night 3: the arrangement export, on the phone (12-03-2026)
+
+Branch `claude/clever-franklin-9sjuqd` from main `43ff4ae`. Spec and results:
+[docs/mobile/MOBILE_NIGHT3_SPEC.md](docs/mobile/MOBILE_NIGHT3_SPEC.md). No phone was
+attached: everything below ran in the cloud container.
+
+The brief was a NativePHP Mobile proof of concept ("Mobile Night 1"). Mobile Nights 1 and
+2 are already on main (PR #20, #21), so the session didn't repeat them. What wasn't on the
+phone was PR #19's Night 14 WAV export, and #19 can't merge: its Night 13 (`arrangement.rs`)
+conflicts with the merged one (PR #18, `arrange.rs`) in 14 files. Chris chose to port
+Night 14 onto main's player.
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Port Night 14 onto `arrange.rs`; don't merge #19 | #18's player is merged and its ADR-030 accepted; #19 would replace it |
+| `ended_at` set where `arrangement_ends_here` fires in `process()` | The render cuts on the engine's own end sample, as #19 did; main has no end modes, and its end is already #19's TAIL |
+| The start folded into the project before `applyProject` (`startProject`), then `set_loop`, `set_repeat_division` | Live Play sends the same values (`instrument.ts` `play`); the master level stays the project's, as live |
+| Scenes render without their lanes | That is what main's live playback plays (ADR-030); the export plays what Play plays |
+| ExportGroup inside the shared `ProjectPanel` | The phone's Projects page is that panel, so the phone gets it with no mobile code |
+| ADR-033, not 031 | 031 and 032 are the mobile shell's on main |
+| A `MOBILE_NIGHT3_SPEC.md`, not a second Night 1 spec | `NIGHT1.md` and `MOBILE_NIGHT2_SPEC.md` exist; tonight is the third mobile session |
+
+## Gates
+
+| Gate | Result |
+|---|---|
+| `cargo test --release` (engine-core) | **OK**: 334 lib tests (5 new `render_tests`) and every integration suite, `no_alloc` included |
+| `tools/check-arrangement-render.mjs` (built wasm, Warehouse) | **35/35**: render context = live context (cues, scenes, start); every cue on its step; 731,520 frames at 48 kHz against 731,429 nominal; header and size exact; start tempo honoured; same bytes twice and after a mix export; tail on/off identical before the fade; ≤ 64 Ki-frame chunks; cancel; four refusals |
+| `verify:web` | **11/11 ok** (contract, scenes, recording, arrangement, editing, arrangement render, typecheck, lint, dist audit, static library/audio, static projects/export) |
+| `verify:desktop` | contract, scenes, recording, arrangement, editing, arrangement render, typecheck, lint, editor, audio, projects: **ok**. ui: first run **failed one check**, "390x844: project dialog buttons are at least 44px" (the new export segments were 32 px); fixed (`3e4e90e`), then `verify-ui.mjs` alone **1,115/1,115**, the 19 export checks among them. phpunit: the root-uid case |
+| Mobile PHPUnit (PHP 8.4.11) | **OK, 36 tests, 579 assertions** |
+| Root PHPUnit (PHP 8.4.11) | 320 of 321: the root-uid `ProjectFilesTest` case, as Nights 1 and 2 |
+| `mobile/tools/verify-webview.mjs` | **52/52** (one new): a 16-bar arrangement at 126 BPM rendered from the phone's Projects page, 1,559,040 frames against 1,558,857 nominal, 5.9 MB, out through the chunked upload and the share sheet; wasm through PHP as on Android; nothing off 127.0.0.1 |
+| Android debug APK | **Built** from `3e4e90e` (first build 5 m 43 s with Gradle at one worker after Maven Central's 429; rebuilt after the touch-target fix through `native:run`, 3 s with the cache), 110,787,352 bytes, SHA-256 `8700a9a45fbcf7c5c4d24b7eff051d563d0f3c3c296dab067fa95be9a29de796`, `com.chrislanejones.bckgrndmsc`, target SDK 36, arm64-v8a, PHP **8.4.28**, `nativephp.lock` unchanged. Bundle 15.5 MB: engine wasm byte-identical to `public/wasm` (`7e2d6780…f931fa`), the export worker with the arrangement renderer, `app.js` with Render arrangement, `mobile-shell.js`; no `APP_KEY` in the shipped `.env`; start page `/diagnostics`. Permissions NativePHP's own |
+| Device (Pixel 5) | **Not run.** Nothing was heard, touched or timed on a phone |
+| iOS | Not built (no Mac) |
+
+## Environment notes
+
+This container started with PHP 8.3, no Android SDK and no wasm-pack. A background agent
+built PHP 8.4.11 into `/opt/php84` (GD added afterwards: `native:run` needs it for the
+launcher icon) and installed SDK 36, build-tools 36, NDK 27.0.12077973 and CMake 3.22.1
+into `/opt/android-sdk`, plus wasm-pack and binaryen. JDK 21 was already there. Composer
+fell back to git clones (GitHub's zip API refused it). Composer won't run scripts as root
+here, so `composer test` was run as its two steps. `native:run` first failed for want of
+`native:install android`, then GD, then Maven Central's 429; Gradle with one worker built
+on the first try. A `build:static` under PHP 8.3 rewrote `public/library/basement.json`
+(one rounding) and failed the API tests until it was put back; MOBILE_BUILD.md now says so.
+
+## Next
+
+The Pixel 5: install the APK (or build it with `composer android:run`), run
+`/diagnostics`, then render an arrangement on the phone and time it. Then close PR #19
+and PR #17 as superseded, and the regular roadmap resumes with Night 15.
+
+# Mobile Night 4: hardware acceptance and integration (12-05-2026)
+
+Branch `claude/funny-heisenberg-pa7ojs`, from Mobile Night 3's `7273d8b`. Spec and
+results: [docs/mobile/MOBILE_NIGHT4_SPEC.md](docs/mobile/MOBILE_NIGHT4_SPEC.md). **No phone
+was attached** (the cloud session had no computer connected): nothing was heard,
+touched or timed on a device, and Phase C is a checklist,
+[docs/mobile/PIXEL5_ACCEPTANCE.md](docs/mobile/PIXEL5_ACCEPTANCE.md).
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Mobile Night 3's branch is the base; nothing merged from PR #17 or #19 | Checked file by file: their only changes main lacks are their own Night 13 player and its UI, which lost to #18 |
+| The page can't call native bridge functions (`GuardNativeBridge`, allowlist empty) | `DocumentPicker.Save` takes any existing path. The app calls the bridge only from PHP, in process, after confining paths. Plugins stay pinned (ADR-032 amendment) |
+| The phone's arrange tools are two rows; Snap is a native picker | One scrolling row put Snap, Undo and Redo off a 393 px screen; three free-wrapped rows covered the lanes |
+| The web phone bar's count moves to the top row; chips show initials below 380 px | Both drew under the out-of-flow events toggle. The phone app's transport is untouched |
+| The app opens on `/`; diagnostics from Projects | The brief; `/diagnostics` stays available as a start URL for test builds |
+| The root-UID test skips with its reason rather than failing | Its premise can't hold for root; the assertions are unchanged and pass as `nobody` |
+| The rise knob check waits for the store, and asserts the user's value | It raced under load; the new assert also catches a rise overriding the knob |
+| MCP: verified, not resynced | The brief: tools wait for the integration to merge. The resync is the first step of Night 15 |
+
+## Gates
+
+| Gate | Result |
+|---|---|
+| `cargo test --release` (engine-core) | **OK**: 334 lib tests (1 ignored) and all 12 integration suites, `no_alloc` included |
+| Mobile PHPUnit (PHP 8.4.28) | **OK, 40 tests, 538 assertions** (4 new: `NativeBridgeGuardTest`) |
+| Root PHPUnit (PHP 8.4.28) | **320 passed, 1 skipped** (the root-UID case, now with its reason; as `nobody` it passes, 2 assertions) |
+| `mobile/tools/verify-webview.mjs` | **55/55** (3 new: App diagnostics link; two-row tools at 393 px, Snap beside Play, none off the edge; the Snap picker sets the snap). The stand-ins never use `/_native/api/call` |
+| `verify:web` | **11/11 ok** (contract, scenes, recording, arrangement, editing, arrangement render 35/35, typecheck, lint, dist audit, static library/audio, static projects/export) |
+| `verify:desktop` | contract, scenes, recording, arrangement, editing, arrangement render, typecheck, lint, editor, audio, **projects (the Night 2 line-272 stop didn't reproduce)**: ok. phpunit: the root-UID case (fixed after). ui: **2 failures** on the first run, the rise race and 320 px chips under the events toggle (the second found by tonight's new overflow check); both fixed. `verify-ui.mjs` alone after the fixes: **1,156/1,156**, twice (before and after the rise check's fix; it read 0.800 vs 0.800 both times) |
+| MCP parity (`bckgrnd-msc-mcp` `5c2aded`, `scripts/verify-parity.mjs`) | **48/48 WAVs byte-identical**: every library track at 44.1 and 48 kHz plus the saved-project fixtures, app `7273d8b` engine against the MCP's `860011d` bundle. Contracts byte-identical. Engine arrangement API differs (PR #19's player in the MCP): resync before Night 15 |
+| Android debug APK | **Built** from `35e5ca7`: 110,573,852 bytes, SHA-256 `6b0a808c633186c6bbc3bcf7472b0c53c55c29cb464f76a0c7fddd741e236ae7`, `com.chrislanejones.bckgrndmsc`, target SDK 36, arm64-v8a, PHP 8.4.28, `nativephp.lock` unchanged. Engine wasm in the bundle `5764e4de…69d9cf`, byte-identical to `public/wasm`. Start URL `/`, no `APP_KEY` in the shipped `.env`, the bridge guard in the bundle. Signed with this container's debug key (cert SHA-256 `2f73b695…dbce2204`): a phone with a laptop-built install must uninstall first, which deletes its projects. First build 6 m 24 s; rebuilds 6–11 s |
+| Device (Pixel 5) | **Not run.** No device reachable |
+| iOS | Not built (no Mac). A 1024 px icon source is ready |
+
+**The APK's size swings with Gradle, not the app.** An incremental repackage left
+13.9 MB of holes (124,377,667 bytes: Night 2's "124 MB"); a full repackage is 110.6 MB
+with 0.1 MB of slack. The payload is the same: 82.7 MB debug dex, 13.8 MB app bundle
+(about 20 MB raw of it dev packages), 11.5 MB native libraries.
+
+## Environment notes
+
+The container started with PHP 8.3 and no Android SDK, wasm-pack or wasm-opt. php.net,
+the ondrej PPA and GitHub release downloads were blocked, so a background agent built
+PHP 8.4.28 from the `php:8.4-cli` Docker image's source tarball (checksum checked),
+`cargo install`ed wasm-opt 133, wasm-pack 0.15.1 and wasm-bindgen-cli 0.2.129 (the
+Cargo.lock version), and installed SDK 36, build-tools 36.0.0, NDK 27.0.12077973 and
+CMake 3.22.1 from dl.google.com. MOBILE_BUILD.md has the recipe. Composer cloned from
+git (about 10 minutes for `mobile/`).
+
+## Next
+
+1. Review and merge this branch's PR; close #17 and #19 as superseded.
+2. The Pixel 5 run: [PIXEL5_ACCEPTANCE.md](docs/mobile/PIXEL5_ACCEPTANCE.md), on a
+   computer with the phone attached (build there, or install this APK after backing up).
+3. File the upstream issue on smronju/nativephp-document-picker.
+4. Night 15: resync the MCP from the merge commit, then the arrangement tools.
+
+# Architecture: one shared app in thin NativePHP shells (12-06-2026)
+
+Chris's direction: NativePHP delivers one shared application; no separate Android or
+iOS apps. Recorded as ADR-034 (draft; renumbered ADR-035 on Night 15B because hosting took 034), with an audit of every piece of platform code,
+and as `AGENTS.md` (imported by `CLAUDE.md`) so every session starts from it. The audit
+found no Kotlin, Swift or Java of our own; the shells and adapters are listed with why
+each is needed. The one duplication is the phone app's own phone layout, parked for
+Night 17 along with the `isDesktop()` branches. The roadmap is now 15 (AI/MCP
+arrangements, `docs/NIGHT15_SPEC.md` with the constraints applied), 16 (chords and
+melody), 17 (NativePHP integration, shared adapters), 18 (compatibility and packaging),
+19 (release). No dedicated mobile nights. No code changed.
+
+# Night 15B: finish the MCP and lock down the release (12-07-2026)
+
+Branch `claude/busy-brown-c1zyyb` in both repositories, from app `main` `ab4c281e` and
+MCP `main` `5c2aded5`. Spec and full results: [NIGHT15B_SPEC.md](docs/NIGHT15B_SPEC.md).
+
+| Commit | What |
+|---|---|
+| `b459b06` | PR #22 merged onto main; the shared-app ADR renumbered 034 → 035 (hosting keeps 034) |
+| `159bacd` | `ArrangementEditor` inserts Rises and Beat Repeats; `shared.ts` exports the editor. The MCP syncs from here |
+| `e6a0c0c` | The Events drawer's take download uses the shared helper; the ADR-035 re-audit |
+| `61e07b9` | ADR-035 accepted (separate, revertible) |
+| MCP `22c7cd8` | Sync from `159bacd`, engine `f52ef12c…` |
+| MCP `343e5f3`, `5d5887c`, `1d00a96` | The five arrangement tools; arrangement parity and the app round trip; docs |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Merge #22 here, not a new arrangement engine | Main's player is accepted (ADR-030); #19's would replace it |
+| Hosting keeps ADR-034 | It was on main first; the shared-app ADR was a PR draft |
+| Export the app's `ArrangementEditor` from the runtime rather than extract new pure functions | It already is pure (no DOM, no store); exporting it is the smaller change and keeps one implementation |
+| Templates, not generation, for create | Deterministic, testable, and can't write a conflict because every event goes through the editor |
+| Render writes chunks to disk in the worker | A 30-minute render would otherwise hold ~346 MB |
+
+## Results
+
+- MCP: vitest 102/102, lint and typecheck clean, `test:package` pass (fifteen tools),
+  `verify-parity` 56/56 byte-identical, app round trip pass for the 30 s intro, 3 min
+  corporate and 5 min podcast briefs (app export byte-identical to the MCP render).
+- App: Rust 386 passed, typecheck, lint, contract 52, scenes, recording, editing, arrangement (+12),
+  arrangement render, `check:dist`, `verify-static` 12/12, `verify-projects` pass, web UI
+  suites (arrangement 130, export 19, drawer 115, recording 47).
+- Not run: PHPUnit, `verify:desktop`, the hosting endpoint checks (no Composer: GitHub
+  403), the Docker image (no Debian mirror through the proxy), the WebView check, any
+  device, an interactive MCP client, listening.
+
+## Fixed in tests, not code
+
+Three of tonight's new `check-arrangement` expectations were wrong (a Rise that
+overlapped its neighbour, an undo count, a repeat that snaps to 102 not 100); the
+editor was right each time. One MCP length tolerance compared rounded seconds; it now
+allows the rounding (`+0.001`). No existing check was changed.
+
+## Environment
+
+PHP 8.4 through `php:8.4-cli` in Docker (the host has 8.3); wasm-pack 0.15.1, wasm-opt
+132, rustc 1.97.0 + wasm32 installed. `api.github.com` and `codeload.github.com` added to
+the environment's allowlist for Composer; downloads still returned 403.
+
+## Next
+
+1. Run PHPUnit, `verify:desktop` and the hosting checks on the laptop for this branch;
+   build the Docker image on a normal network.
+2. Review and merge both PRs; close #17, #19 and MCP #4 as superseded.
+3. Night 16: musical controls (chords, melody). Night 19 is the feature cutoff; anything
+   later is 1.1.
+
+# Night 16: chord editing and melodic controls (12-08-2026)
+
+Branch `claude/modest-planck-s94dej`, stacked on PR #24 (`claude/busy-brown-c1zyyb`,
+`842c9ff`). MCP branch of the same name, stacked on MCP PR #6. Spec and full results:
+[NIGHT16_SPEC.md](docs/NIGHT16_SPEC.md). Nothing published or deployed.
+
+| Commit | What |
+|---|---|
+| `56ba6bd` | A project render resets the engine's noise first: repeated renders in one process now match (the first is byte-identical to before) |
+| `2dfecf9` | Every track records its harmony (`contracts/harmony.json`); project v5 carries the song's; `lib/harmony.ts` is the rule; PHP and TS readers agree |
+| `6a9dd15` | The Chords panel and Melodic variation in the Pattern drawer |
+| `fe4f492` | `check-harmony` (535), `check-harmony-render` (30, real WASM), `verify-ui-harmony` (44), wired into both suites |
+| `3f58721` | Spec, draft ADR-036, parking lot, release checklist. **The MCP is synced from here** |
+| MCP `f7cf878` | Sync from `3f58721`; v5 tests, fixtures and docs |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| A chord change writes pattern revisions; the engine is unchanged | The engine already applies a lane at the next bar with no stuck notes (ADR-016). One state for live, arrangement and export (ADR-036, draft) |
+| Lanes that hold only harmony moves are recomputed from the factory lane | Restore and any sequence of changes are exact and path-independent |
+| Project v5 instead of an optional field in v4 | A v4 reader would refuse the field as unknown, so v4 would mean two shapes (as ADR-023) |
+| Melody in the shared runtime, not PHP | It needs the harmony; the runtime gives the static build, both NativePHP shells and the MCP the same notes from the same seed |
+| No new MCP tool | The harmony is a project field; the existing project tools take v5 files |
+| PRs #17 and #19: superseded, not closed | Verified: every feature is in PR #24 on main's player. Chris's call |
+
+## Results
+
+- Rust `cargo test --release` 386 (baseline; engine unchanged).
+- `verify:web`: all 14 steps pass (contract, scenes, recording, arrangement `--mutants`,
+  editing, harmony 535, arrangement render, harmony render 30, typecheck, lint,
+  `check:dist`, static library/catalog/audio, static projects, static chords and melody 44).
+- `verify:desktop`: PHPUnit 331 (1 skipped: root can write a 0500 folder), editor, audio,
+  projects, chords and melody 44 pass. `verify-ui`: one Rise knob check failed under load (MCP parity running
+  alongside); rerun alone twice, 1,156/1,156 both times.
+- PHPUnit on PHP 8.4.28 (Docker `php:8.4-cli`) and on the host's 8.3.
+- MCP: vitest 105/105, `verify-parity` 58/58 byte-identical (with the new v5 file),
+  `test:package` pass; the app's PHP reader validates the MCP-written v5 file.
+- Not done: listening, any device, an installed NativePHP build, an interactive MCP client.
+
+## Environment
+
+PHP 8.3 on the host; 8.4.28 through Docker for PHPUnit, `build:static`'s library export and
+`php artisan serve` (a `php` shim on `PATH`). Under 8.3, `build:static` rewrites
+`public/library/basement.json` (the rounding AGENTS.md describes) and `check:dist` fails.
+Composer installed tonight with `--ignore-platform-req=php`. The app's `public/wasm` was set
+to the MCP's vendored engine (`f52ef12c…`, same source) before the build the MCP synced from,
+because this container's toolchain builds different bytes.
+
+## Next
+
+1. Fix the bridge-guard finding on PR #24, then merge #24 and MCP #6, then these two.
+2. Close #17 and #19.
+3. Listening pass on the presets and generated melodies.
+4. Night 17: NativePHP adapters; the chord editor on the phone and installed desktop.
+
+# Night 17: NativePHP integration, security and release consolidation (12-09-2026)
+
+Branch `claude/intelligent-babbage-3cl0xt`: PR #26's head `d680361` (which holds #24), plus
+#27, plus tonight. MCP: no new commits; MCP PR #7 `f7cf8781` stays the MCP candidate.
+Spec and full results: [NIGHT17_SPEC.md](docs/NIGHT17_SPEC.md). Nothing merged, closed,
+published or deployed.
+
+| Commit | What |
+|---|---|
+| `956b68a` | Merge #27 (`a9239d1`): the phone's `/api/health` reports `presetsWritable` |
+| `84a457e` | **The bridge guard fails closed** on a malformed method override (CodeRabbit Critical on #24, reproduced with `FakeBridge`); 7 regression tests |
+| `340a353` | The guard also recognises NativePHP's bridge URI (from the independent review); 1 more test |
+| `78569cf` | One platform adapter (`frontend/lib/platform.ts`) for storage, file access and export; ADR-035's four `isDesktop()` branches gone from `projects.ts` |
+| `14a6640` | **The hosting image shipped an engine that doesn't load** (bookworm binaryen 108). Dockerfile takes binaryen 132 from npm; `build-engine.mjs` refuses an engine that doesn't instantiate |
+| docs | Spec, this log, parking lots, release checklist, ADR-035 re-audit, HOSTING.md |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| One candidate branch instead of fixing #24 in place | Only this session's branch can be pushed. Merging it lands #24, #26 and #27 together, so `main` never holds the open guard |
+| The guard ignores the HTTP method when it matches the bridge path | Method overrides, other verbs and router-answered OPTIONS can't be told apart safely; refusing them all costs nothing (the page never calls the bridge) |
+| An unreadable request is 400, on every route | The guard can't decide on it, and Laravel would refuse it anyway |
+| Keep `ALLOWED` empty | No legitimate page-side bridge call exists |
+| #25, #22, #17, #19, MCP #4: recommend closing, not closed | Verified redundant or superseded; closing is the owner's call |
+| No MCP resync | Since `3f58721` only docs and `mobile/` changed; parity 58/58 against the candidate |
+| Phone layout convergence deferred | A design choice for the owner (what phone-browser users see), not a refactor |
+| Installed desktop build deferred to Night 18 | No desktop session or OS menu here; an unexecuted package proves nothing |
+| ADR-036 stays draft | The owner accepts ADRs |
+
+## Results
+
+- Rust 386 passed (1 ignored). PHPUnit root 331 (1 skipped, root), mobile 49, on PHP 8.4.28.
+- `verify:desktop` 16/16 steps (ui 1,156/1,156 alone, Rise knob included).
+- MCP: typecheck, lint, vitest 105/105, `verify-parity` 58/58 byte-identical against the
+  candidate.
+- Hosting image: 23/23 checks on `14a6640`; the engine loads in Chromium.
+- Responsive emulation at 375/393/412/landscape/1440 in both shells.
+- Independent review of the guard: 6,930 requests through `BridgeDispatcher`, 0 bridge calls.
+- `verify:web` 14/14 steps after a PHP 8.4 `build:static`; no library drift.
+- MCP `test:package` pass.
+- Not done: installed NativePHP desktop, Pixel 5, listening, an interactive MCP client,
+  the MCP app round trip.
+
+## Environment
+
+The host has PHP 8.3; every PHP run used `php:8.4-cli` (8.4.28) through Docker, with a `php`
+shim on `PATH` for the suites. The engine was built from source with Rust 1.98.1 and
+binaryen 132 (npm); Ubuntu's binaryen 108 builds an engine that doesn't load (that's how
+F1 was found). Browser checks used `/opt/pw-browsers/chromium` (`PLAYWRIGHT_CHROMIUM`).
+The container restarted twice; no work was lost (everything committed was pushed first).
+The environment's allowlist gained `deb.debian.org` and `sh.rustup.rs`, approved by the owner.
+
+## Next
+
+1. Owner: merge the candidate PR, then MCP #6 → #7; close #25, #22, #19, #17, MCP #4.
+2. Owner: ADR-036, and the phone-layout choice (ADR-035).
+3. Night 18: `native:build linux x64` and the installed checks, the Pixel 5 pass with
+   `NATIVEPHP_EVENTS_SIGNED=1`, a listening pass, `wasm-opt --version` before any `dist/`.

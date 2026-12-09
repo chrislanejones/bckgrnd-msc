@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://bckgrnd-msc.netlify.app/contracts/project.v4.schema.json",
-  "title": "bckgrnd-msc project, version 4",
-  "description": "Saved musical data only. Playback telemetry (meters, playhead, live deck) is never part of a project. Parameter ids and ranges come from contracts/parameters.json; scene slots and the scene parameters from contracts/scenes.json; lanes, the musical unit and pattern limits from contracts/patterns.json. Version 3 is the same without each scene's `crash`; version 2 is version 3 without `locks` and with no patterns anywhere; version 1 is version 2 without `scenes`. Readers migrate all three forward without changing anything that plays (v3 to v4 writes `crash: false` on every scene). Beyond this schema, readers also refuse a pattern whose events repeat an id or a step, or whose lane key and `lane` disagree.",
+  "$id": "https://bckgrnd-msc.netlify.app/contracts/project.v5.schema.json",
+  "title": "bckgrnd-msc project, version 5",
+  "description": "Saved musical data only. Playback telemetry (meters, playhead, live deck) is never part of a project. Parameter ids and ranges come from contracts/parameters.json; scene slots and the scene parameters from contracts/scenes.json; lanes, the musical unit and pattern limits from contracts/patterns.json; keys, scales, progression lengths and each track's own progression from contracts/harmony.json. Version 4 is the same without `harmony`; version 3 is version 4 without each scene's `crash`; version 2 is version 3 without `locks` and with no patterns anywhere; version 1 is version 2 without `scenes`. Readers migrate all four forward without changing anything that plays (v3 to v4 writes `crash: false` on every scene; v4 to v5 changes only the version, since no `harmony` means the track's own). Beyond this schema, readers also refuse a pattern whose events repeat an id or a step, or whose lane key and `lane` disagree, and a `harmony` on a track that records no progression of its own.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -21,7 +21,7 @@
       "const": "bckgrnd-msc/project"
     },
     "version": {
-      "const": 4
+      "const": 5
     },
     "id": {
       "type": "string",
@@ -140,6 +140,10 @@
           "items": false
         }
       }
+    },
+    "harmony": {
+      "description": "The song's key, scale and chord progression (version 5), present only when it is not the track's own. The note lanes it moved are already in `patterns`; this record is what the chord editor shows and moves from next. Bar b of the song plays chords[b mod bars].",
+      "$ref": "#/$defs/harmony"
     }
   },
   "$defs": {
@@ -456,7 +460,9 @@
                 "paste",
                 "humanize",
                 "variation",
-                "scene"
+                "scene",
+                "harmony",
+                "melody"
               ]
             }
           },
@@ -585,6 +591,81 @@
           }
         }
       }
+    },
+    "harmony": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "scale",
+        "bars",
+        "chords"
+      ],
+      "properties": {
+        "key": {
+          "description": "Tonic pitch class, 0 = C (contracts/harmony.json keys).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 11
+        },
+        "scale": {
+          "enum": [
+            "major",
+            "minor"
+          ]
+        },
+        "bars": {
+          "enum": [
+            4,
+            8
+          ]
+        },
+        "chords": {
+          "description": "One scale degree (1 to 7) per bar; exactly `bars` of them.",
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 8,
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "bars": {
+                "const": 4
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "chords": {
+                "maxItems": 4
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "bars": {
+                "const": 8
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "chords": {
+                "minItems": 8
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

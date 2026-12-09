@@ -1,5 +1,11 @@
 # Night 14 — Arrangement audio export
 
+> **Shipped 12-03-2026 (Mobile Night 3), on main's Night 13.** PR #19 built this export on
+> its own Night 13 player (`arrangement.rs`, end modes), which conflicts with the merged
+> one (PR #18, `arrange.rs`) in 14 files. The export was ported onto `arrange.rs` instead
+> of merging #19: see **Results** at the end and ADR-033. Phase B and C below are what
+> was built, with the differences listed there.
+
 Written 11-30-2026, at the end of Night 13B. **Night 13 playback shipped first** (branch
 `night13/playback`, `docs/ARRANGEMENT_PLAYBACK.md`, ADR-030, accepted 12-01-2026). Following the brief's
 own rule ("if playback is unfinished, spend the session completing Night 13 and defer
@@ -104,3 +110,22 @@ render must say whose slots it used.
 
 Merge commits, not squash or rebase: the stack is linear and pushed, and rewriting it
 would break the next PR's base. Each step's checks should rerun on main before the next.
+
+
+## Results (12-03-2026, ported onto main)
+
+| Piece | Where | Difference from PR #19 |
+|---|---|---|
+| End sample, noise reset | `arrange.rs` (`ended_at`, `arrangement_end_offset`), `dsp.rs` (`reset_noise`), `render_tests.rs` | `ended_at` is set where `arrangement_ends_here` fires in `process()`. No end modes: main's player always ends with an end of score, which is TAIL |
+| Renderer | `frontend/lib/arrangement-renderer.ts` | Compiles with main's `compileArrangement`; the start (tempo, swing, mix) is folded into the project before `applyProject` (`startProject`), then `set_loop` and `set_repeat_division`, as live Play sends them. Scenes without their lanes, as live playback |
+| Worker, streaming, Blob | `export-worker.ts`, `lib/export.ts` | Same |
+| UI | `ui/ExportSource.tsx` in `ProjectPanel` | Inside the shared panel, so the phone's Projects page has it too; the track comes from `useProjects` |
+| Shared runtime | `lib/shared.ts` | Also exports `compileArrangement` and `startProject` |
+| ADR | ADR-033 | PR #19 called it ADR-031, now the mobile shell's |
+
+Checks: `render_tests` (5), `tools/check-arrangement-render.mjs` (35, on the built
+engine and the Warehouse track), `tools/verify-ui-export.mjs` (browser, in
+`verify-ui`), and the phone check `mobile/tools/verify-webview.mjs` ("export: the
+arrangement renders on the phone"). Not ported: PR #19's live-against-offline event
+comparison (main's player has no stop end mode to compare against; the context check
+compares the compiled cues, scenes and start instead) and `examples/render_hashes.rs`.

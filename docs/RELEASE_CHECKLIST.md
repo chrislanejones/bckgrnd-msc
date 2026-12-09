@@ -107,3 +107,88 @@ now applies to rc.3.
 - [x] Promote the preview, reload the cached profile, record the production deploy ID.
   Production `6afa88d474abbd321c4f629a` (build `073a8e825fb4`) passes 13/13; the profile cached
   on `2ae6c399f35f` ran the rc.3 `app.js`. Rollback: publish `6af6b434aa3215de71a06c18`.
+
+## Night 15B — MCP arrangements, release lockdown (12-07-2026)
+
+App `claude/busy-brown-c1zyyb` (`61e07b9` and the docs commit after it); MCP
+`claude/busy-brown-c1zyyb` (`1d00a96`), synced from app `159bacd`, engine `f52ef12c…`.
+Details: [NIGHT15B_SPEC.md](NIGHT15B_SPEC.md). Nothing published or deployed.
+
+- [x] PR #22 integrated; one arrangement player (main's); ADR numbers unique (034 hosting,
+  035 shared app).
+- [x] MCP vendor = app `159bacd`; contracts unchanged; 48 project renders byte-identical
+  to the previous bundle.
+- [x] Five arrangement tools; vitest 102/102; packed install with fifteen tools.
+- [x] Arrangement renders byte-identical between app and MCP (8/8), and the app's Export of
+  an MCP-made arrangement byte-identical to the MCP's render (3/3).
+- [x] Project formats: `verify-projects` pass (v1/v3 → v4).
+- [x] Static build: `check:dist`, `verify-static` 12/12, web UI suites.
+- [x] ADR-035 accepted.
+- [x] Rust: `cargo test --release` 386 passed.
+- [ ] PHPUnit, `verify:desktop` (1,156 UI checks) on this branch. Blocked in the
+  cloud container (no Composer); laptop.
+- [ ] Hosting: Docker image builds; `/up` health; presets read-only; bridge routes disabled;
+  static assets and WASM served by the container. Blocked (no Debian mirror, no Composer).
+- [ ] An interactive MCP client runs create → render.
+- [ ] Listening pass on the three representative compositions.
+- [ ] Device evidence (Nights 17–18).
+
+## Night 16 — chord editing and melodic controls (12-08-2026)
+
+App `claude/modest-planck-s94dej`, stacked on PR #24. MCP branch stacked on MCP PR #6.
+Details: [NIGHT16_SPEC.md](NIGHT16_SPEC.md). Nothing published or deployed.
+
+- [x] Project v5 (`harmony`), migration v4 → v5 version-only; TS and PHP agree on every
+  fixture (`check-contract`), PHPUnit on PHP 8.4.28.
+- [x] Original harmony renders byte-identical to before; a changed harmony renders the
+  same bytes every time in the project and arrangement renderers; Restore gives the
+  original bytes (`check-harmony-render`).
+- [x] Chord editor and melodic controls in the browser: `verify-ui-harmony` 44/44, phone
+  layout emulated at 375 px.
+- [x] Engine unchanged; `cargo test --release` 386 passed.
+- [ ] Listening pass: each preset on a few tracks, and generated bass and lead melodies.
+- [ ] The chord editor on a phone and in the installed desktop app (Nights 17–18).
+- [ ] An interactive MCP client renders a v5 project.
+- [ ] Fix the bridge-guard finding on PR #24 before it merges.
+
+
+## Night 17 — integration, security and release consolidation (12-09-2026)
+
+App candidate `claude/intelligent-babbage-3cl0xt` (#24 + #26 + #27 + Night 17). MCP
+candidate: MCP PR #7 `f7cf8781` (on #6), unchanged; no resync needed. Details:
+[NIGHT17_SPEC.md](NIGHT17_SPEC.md). Nothing merged, closed, published or deployed.
+
+- [x] Bridge guard (CodeRabbit Critical on #24) fixed fail-closed: `84a457e`, `340a353`.
+  8 regression tests on NativePHP's `FakeBridge`; mobile PHPUnit 49/49 on PHP 8.4.28;
+  independent review, 6,930 requests through `BridgeDispatcher`, 0 bridge calls.
+- [x] `presetsWritable` on the phone's health check (#27) merged into the candidate;
+  `ShellTest` pins `true` for the phone. The root health check reads the same config.
+- [x] One platform adapter (`frontend/lib/platform.ts`) for storage, file access and export;
+  behaviour unchanged. `verify:desktop` 16/16 steps (`ui` 1,156/1,156, editor 76,
+  audio 33, projects incl. v1/v3 → v5 and recovery, chords 44).
+- [x] Rust 386 passed; PHPUnit root 331 (1 skipped, root user) on PHP 8.4.28.
+- [x] MCP: typecheck, lint, vitest 105/105, `test:package`; `verify-parity` against the app
+  candidate 58/58 byte-identical, and against the hosting image's engine 58/58.
+- [x] `verify:web` 14/14 steps (PHP 8.4 `build:static`, no library drift).
+- [x] v1–v4 migrate to v5 and v6 is refused (`check-contract`, `ContractTest`,
+  `ProjectFilesTest`, `verify-projects`).
+- [x] Hosting image built from the commit and run locally (not deployed): health,
+  `presetsWritable: false`, presets read-only (POST 403, DELETE 403/404), static assets,
+  worklet, `application/wasm`, desktop and phone bridges off, uid 1000, no `.env` or
+  `APP_KEY` in the image or logs. The image from `78569cf` **served an engine that
+  doesn't load** (binaryen 108); fixed in `14a6640`, whose image passes 23/23 and loads
+  the engine in Chromium.
+- [x] Responsive pass at 375/393/412 px, landscape and 1440 px in both shells (emulation):
+  no overflow, keyboard focus, no page errors. Mixer faders 35 px wide (pre-existing, parked).
+- [ ] Before the next Netlify `dist/`: `wasm-opt --version` on the laptop (132 known good).
+- [ ] Owner: merge the candidate (closes #24, #26, #27) and MCP #6 → #7; close #25, #22,
+  #19, #17, MCP #4.
+- [ ] Owner: ADR-036 (draft) accepted or changed.
+- [ ] Installed NativePHP Desktop: build, install, menu launch, offline playback, v5
+  save/reopen, older migrations, Save As, `.bak`, moved-file warning, arrangement
+  playback, WAV export, close/cancel, remove/reinstall. **Not done tonight** (see spec D).
+- [ ] Pixel 5 with `PIXEL5_ACCEPTANCE.md`. **Blocked**: no device attached to this session.
+- [ ] Listening: original and edited harmony, transitions, arrangement, WAV, on hardware.
+  **Blocked**: no audio hardware in the cloud session.
+- [ ] Interactive Claude Code/Codex MCP client: create, validate, edit, render.
+- [ ] Set `NATIVEPHP_EVENTS_SIGNED=1` in the phone build (parking lot) and check on device.

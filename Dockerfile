@@ -10,11 +10,12 @@
 FROM node:24-bookworm AS build
 
 # Rust at the version the engine is tested with, the wasm target, wasm-pack, and
-# binaryen for wasm-opt (scripts/build-engine.mjs refuses to build without it).
+# binaryen for wasm-opt (scripts/build-engine.mjs refuses to build without it). binaryen
+# comes from npm, pinned: bookworm's apt package is version 108, whose wasm-opt emits an
+# engine that doesn't instantiate (Night 17). 132 is the version the parity checks used.
 ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH=/usr/local/cargo/bin:$PATH
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends binaryen \
-    && rm -rf /var/lib/apt/lists/* \
+RUN npm install --global binaryen@132.0.0 \
+    && wasm-opt --version \
     && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
        | sh -s -- -y --profile minimal --default-toolchain 1.98.1 --target wasm32-unknown-unknown \
     && cargo install wasm-pack --version 0.15.0 --locked

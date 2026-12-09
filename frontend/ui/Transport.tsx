@@ -206,7 +206,9 @@ export function TransportBar({
         <ol className="part-chips">
           {PARTS.map((name, i) => (
             <li key={name} className={cx('part-chip', playing && i === part && 'is-on')} aria-current={playing && i === part ? 'step' : undefined}>
-              {name}
+              {/* The smallest phones draw the initial; the name stays for screen readers. */}
+              <span className="part-chip-name">{name}</span>
+              <span className="part-chip-initial" aria-hidden="true">{name.charAt(0)}</span>
             </li>
           ))}
         </ol>

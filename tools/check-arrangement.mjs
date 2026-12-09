@@ -184,6 +184,29 @@ async function runChecks(a, check) {
     check('a refused edit changes nothing and adds no undo step', JSON.stringify(ed3.working) === JSON.stringify(rep) && !ed3.canUndo);
   }
 
+  // Night 15B: Rises and Beat Repeats insert through the same rules (the MCP's edit tool).
+  {
+    const ed = editor(empty, 'sixteenth');
+    const r = ed.insert('rise', 37, { slot: 'drop', bars: 2, withFill: true });
+    const rise = r.ok && ed.working.events.find((e) => e.id === r.id);
+    check('insert: a Rise snaps to its bar line', rise && rise.at === 32 && rise.bars === 2 && rise.withFill && rise.crash === false, JSON.stringify(rise));
+    // After the Rise lands Drop at bar 5, the next slot is Full.
+    const d = ed.insert('rise', 128);
+    const def = d.ok && ed.working.events.find((e) => e.id === d.id);
+    check('insert: a Rise defaults to 4 bars to the next slot', def && def.bars === 4 && def.slot === 'full' && def.withFill === false && def.crash === false, JSON.stringify(d));
+    check('insert: a Rise is one undo step', ed.undo() && ed.working.events.length === 1);
+    refuses('insert: a Rise landing inside another Rise', ed.insert('rise', 16, { bars: 2 }), /falls inside|overlap|Two scene changes/);
+    refuses('insert: a Rise of 3 bars', ed.insert('rise', 96, { bars: 3 }), /2, 4 or 8 bars/);
+    refuses('insert: a Rise to no slot', ed.insert('rise', 96, { slot: 'chorus' }), /no scene slot called chorus/);
+    const p = ed.insert('repeat', 101, { division: 8, length: 6 });
+    const rep = p.ok && ed.working.events.find((e) => e.id === p.id);
+    check('insert: a repeat snaps to its division (1/8: every 2 steps)', rep && rep.at === 102 && rep.division === 8 && rep.length === 6, JSON.stringify(rep));
+    refuses('insert: overlapping repeats', ed.insert('repeat', 104, { division: 4, length: 4 }), /overlap/);
+    refuses('insert: a repeat of no steps', ed.insert('repeat', 200, { length: 0 }), /at least one step/);
+    refuses('insert: an unknown kind', ed.insert('chorus', 0), /no event kind called chorus/);
+    check('insert: the result is still valid', a.validate(ed.working).length === 0, JSON.stringify(a.validate(ed.working)));
+  }
+
   // Edits, duplicate, history.
   {
     const ed = editor(arr, 'bar');

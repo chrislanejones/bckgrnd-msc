@@ -799,3 +799,177 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **Laravel Cloud needs a prebuilt wasm.** It deploys from Git and its build image has
   no Rust, so the engine would have to be built elsewhere and shipped in. Revisit with
   accounts.
+
+## Found porting Night 14 onto main (Mobile Night 3, 12-03-2026)
+
+- **PR #19 and PR #17 are superseded.** Their Night 13 (`arrangement.rs`) lost to the
+  merged PR #18 (`arrange.rs`); Night 14's export is now on `claude/clever-franklin-9sjuqd`
+  against main's player (ADR-033). Recommend closing both once that merges. PR #19's
+  Night 10–12 work already reached main through #12–#16. (process)
+- **The step clock rounds every step up to a whole sample** (carried from PR #19's
+  Night 14B notes). `Transport::tick` doesn't carry the fraction, so songs run about
+  0.01–0.03 % slow: the 8-bar check renders 731,520 frames against 731,429 nominal at
+  48 kHz. The export's length is exact (the engine's); its estimate is nominal. Carrying
+  the fraction fixes the tempo but changes every render's bytes once. (engine)
+- **`reset_noise` is render-only.** It resets the thread's stream; beside a live engine on
+  the same thread it would shift that engine's hats. Only the export worker and Node
+  renders call it. (engine)
+- **The end event carries the last step's serial.** `arrangement ended` is raised on the
+  end onset before the serial counts it, so its serial is step `length - 1`'s, not
+  `length`'s. The render cuts on the end sample, so the WAV is right. A reader that maps
+  serials to steps should know. (engine, docs)
+- **Not ported from PR #19:** a live-against-offline event comparison (main's player has no
+  stop end mode to run "live" in Node; the check compares compiled cues, scenes and start
+  instead) and `engine-core/examples/render_hashes.rs`. (QA)
+- **A real waveform after the render.** Nothing is drawn because nothing is rendered
+  before Render; peaks could come back with the result. (UI)
+- **The desktop sends the whole WAV to PHP.** `nativeAction('export', buffer)` holds the
+  file in memory twice; the 30-minute cap bounds it (~346 MB). (desktop)
+
+## Found on Mobile Night 4: integration and hardware prep (12-05-2026)
+
+- **Close PR #17 and PR #19 as superseded** once this branch's PR merges. Checked file by
+  file tonight: everything they change outside their own Night 13 player
+  (`arrangement.rs`) is either on main (#12–#16) or ported (Night 14, ADR-033). (process)
+- **PR #17's player had features main's doesn't:** loop playback, end modes, the
+  working lanes during playback, and live scene/fill/Rise commands refused (reason 12)
+  while arranging. Main plays scenes without their lanes (ADR-030). Worth a decision
+  before arrangement editing grows; none is merge debt. (engine, arrangement)
+- **The MCP vendors PR #19's engine.** `bckgrnd-msc-mcp` main `5c2aded` stamps app
+  commit `860011d`. Contracts are identical and project renders match (48/48 WAVs
+  byte-identical), but its arrangement API is PR #19's (`arrangement_active`, `_lanes`,
+  `_pass`, `_position`, `_set_loop`, `_stop`), not main's (`arrangement_playing`,
+  `_step`). The MCP calls none of them yet. **Resync it from this branch's merge commit
+  before Night 15's arrangement tools** (`pnpm run resync <app> --expect-commit <sha>`).
+  (MCP)
+- ~~**`verify-projects.mjs` stops at line 272**~~ (Mobile Night 2) didn't reproduce: the
+  whole script passed in tonight's desktop suite. No cause was found, so it isn't called
+  fixed; if it comes back, start with Night 2's suspect (`blocked` after the reload).
+  (QA)
+- ~~**Root-UID `ProjectFilesTest` case**~~ Its premise (a 0500 folder can't be written)
+  is false for root. It now probes the folder and skips with the reason when it can
+  still write it, and passes as a normal user. CI that runs as root no longer covers
+  the failed-write path: run the suite as a normal user somewhere. (QA)
+- **The rise knob check raced under load.** It read the cutoff before the store had the
+  user's turn (0.500 then 0.800). Fixed in the test: it waits for the turn, and now
+  also asserts the value is the user's. (QA)
+- **The events toggle's spot in the phone bar is fragile.** It's out of flow, "under the
+  Record dot", and two things drew under it (the bar count, then the part chips at
+  320 px). It's fixed by moving them; giving the toggle a grid cell would stop the next
+  one. (UI)
+- **Engine wasm bytes depend on the toolchain.** Night 3's `7e2d6780…` and tonight's
+  `5764e4de…` come from the same source with different rustc and wasm-opt. Pin the
+  toolchain (rust-toolchain.toml, a wasm-opt version) if release builds should be
+  byte-reproducible. Renders are already identical. (build)
+
+## Architecture: one shared app in thin NativePHP shells (12-06-2026)
+
+- **ADR-035 (accepted 12-07; was 034 on PR #22): no separate Android or iOS apps.** Platform code only for files,
+  sharing, the audio lifecycle and packaging, behind shared adapters. `AGENTS.md`
+  (imported by `CLAUDE.md`) carries the rules for every session.
+  (process)
+- **Two phone layouts** (the phone app's workspaces against the browser's phone views):
+  the one duplication the audit found. Converge on Night 17
+  (`docs/mobile/MOBILE_PARKING_LOT.md`). (UI, architecture)
+- **`isDesktop()` in `frontend/lib/projects.ts`** (4 call sites) belongs behind
+  `ProjectStore`. (Night 17)
+
+## Found on Night 15B: MCP arrangements and release lockdown (12-07-2026)
+
+- **Docker image not built here.** `apt-get` inside the build can't reach
+  `deb.debian.org` through the cloud container's proxy, and `composer install` would hit
+  the GitHub 403 below. Build it on a normal network before Night 19 and record the image
+  digest. (release)
+- **Composer can't download from GitHub in the cloud container** (403 on
+  `api.github.com` and `codeload.github.com`, also with both allowlisted). Blocks
+  PHPUnit, `verify:desktop` and the hosting endpoint checks there. Run them on the
+  laptop for this branch before merging. (QA, environment)
+- **Toolchain drift.** Tonight's engine was built with rustc 1.97.0 and wasm-pack 0.15.1;
+  the Dockerfile pins 1.98.1 and 0.15.0. Renders are identical; the wasm bytes may not
+  be. Same item as "Engine wasm bytes depend on the toolchain" above. (build)
+- **Two save paths** (`<a download>` in the browser, the desktop bridge in
+  `projects.ts`): one `FileSaver`/`ProjectStore` adapter on Night 17. (architecture)
+- **`nativephp/mobile-ui` is compiled into the phone app but unused.** A removal
+  candidate; check with an APK build (Night 17). (architecture)
+- **The step clock rounds up**, so music runs about 0.01–0.03 % past
+  `bars × 16 × 15 / BPM` (a 5-minute bed is 20 ms long). Exact to the sample per step,
+  identical everywhere; documented in the MCP tool docs. Only matters if a brief ever
+  needs frame-exact nominal length. (audio)
+- **PRs #17, #19 and MCP #4 are superseded** by PR #22 and tonight's resync. Close them.
+  (process)
+- **An interactive MCP client** (Claude Code or Codex) hasn't run the arrangement tools;
+  the packed stdio smoke test has. (QA)
+
+## Found on Night 16: chord editing and melodic controls (12-08-2026)
+
+- **Bridge guard fails open (CodeRabbit, Critical, on PR #24).** *Fixed on Night 17
+  (`84a457e`, `340a353`) with regression tests and an independent review; see below.*
+  `mobile/app/Http/Middleware/GuardNativeBridge.php:67`: `isBridgeCall` fails open when
+  the HTTP method override is malformed, which reopens the bridge the guard exists to
+  close. Fix before PR #24 merges. Not touched tonight because it's PR #24's code.
+  (security, mobile)
+- **Scenes capture lanes in the chords they were captured in.** Change the chords, recall
+  a scene captured before, and its lanes play in the old harmony. Options: move a scene's
+  lanes with the harmony when it's recalled, or warn on a mismatch. Needs listening first.
+  (music, ADR-036)
+- **A hand-edited file can hold lanes that disagree with its `harmony`.** The app takes the
+  lanes as the truth and the chord editor as the label. A mismatch indicator would need
+  the harmony each lane revision records (already in its origin). (music)
+- **`harmony: []` is refused by both readers with different messages.** TS says "expected
+  an object"; PHP decodes `[]` and `{}` alike and says "must have exactly key, scale, bars
+  and chords". Both refuse, so it's cosmetic, and no fixture covers it. (contract)
+- **The PHP variation catalog is still rhythm-only.** Melody is a shared-runtime generator
+  (`frontend/lib/melody.ts`). If the static catalog should ever offer melodic variations,
+  they'd come from the runtime, not a second PHP implementation. (music, architecture)
+- **Lane locks don't stop a chord change.** That's deliberate (a locked bass in the old key
+  would clash), and the editor's hint says every note lane follows. If users expect a
+  lock to freeze pitches, a "keep this lane out of chord changes" option is the smaller
+  change. (UX)
+- **No listening pass on the harmony rule.** The anticipation and held-note rules come
+  from reading the tracks' notes, not from listening. Listen to a few tracks in their four
+  presets before release. (music, QA)
+- **PRs #17 and #19 are superseded** (verified tonight: every feature is in PR #24, built
+  on main's player). Close them. (process)
+- **This container's PHP is 8.3.** `pnpm run build:static` regenerates
+  `public/library/basement.json` with the 8.3 rounding (`hat` 0.24 → 0.25), which then
+  fails `check:dist` ("desktop and web share the track library"). Tonight's gates ran the
+  PHP steps on 8.4.28 through Docker. The PHP 8.4 export is byte-identical to the
+  committed library. (environment)
+- **`verify-ui`'s "a knob turned during the rise stays where the user put it" is
+  load-sensitive.** It read 0.500 instead of 0.800 once, while MCP parity renders ran on the
+  same machine, and passed twice when rerun alone. Its wait for the store
+  (`tools/verify-ui.mjs`, the `.catch(() => {})` after `fill('800')`) swallows a timeout, so
+  a slow machine reads the knob too early. Make that wait fail loudly, or wait on the
+  rendered knob. (QA)
+
+## Found on Night 17: integration, security and release consolidation (12-09-2026)
+
+- **`/_native/api/events` accepts unsigned events unless `NATIVEPHP_EVENTS_SIGNED=1`.**
+  Found by the independent review of the bridge guard. A page script could post a forged
+  device event. The app registers no listeners for them today, so nothing acts on one.
+  Set the flag in the phone build and check `mobile-shell.js` still gets its events, on
+  the Pixel 5. (security, mobile)
+- **An old binaryen builds an engine that doesn't load.** *Fixed on Night 17
+  (`14a6640`): the hosting image had shipped one.* binaryen 108 (Ubuntu 24.04, Debian
+  bookworm) turns wasm-bindgen 0.2.129's output into a module that fails
+  `WebAssembly.Table.grow()`. The Dockerfile now takes binaryen 132 from npm, and
+  `build-engine.mjs` refuses an engine that doesn't load. Still open: check the laptop's
+  `wasm-opt --version` before the next Netlify `dist/`. (build)
+- **The phone app's own phone layout** (`workspaces = mobileShell && phone`, the
+  `[data-shell="mobile"]` rules) is still a second layout. Converging is a design choice:
+  it changes what phone-browser users see. Owner decision before any code. (ADR-035, UI)
+- **Takes and arrangement documents still leave through `<a download>`**, not the new
+  `Platform.saveFile`. They work on every shell. Move them when the installed desktop app
+  can be tested in the same session. (adapters)
+- **`nativephp/mobile-ui` is still compiled into the phone build and unused.** Removing it
+  needs an APK build and the WebView check before and after. (mobile, packaging)
+- **The lockfile's Playwright wants a newer headless shell than this cloud image has.**
+  The browser checks take `PLAYWRIGHT_CHROMIUM`; tonight they ran on
+  `/opt/pw-browsers/chromium`. (environment)
+- **PRs to close once the owner agrees:** app #25 (same head as #26, based on `main`),
+  #22 (fully contained in #24), #17 and #19 (the competing player), MCP #4 (superseded
+  sync). None closed tonight. (process)
+- **Mixer faders are 35 px wide on phones**, under the 44 px touch target the phone
+  layout uses elsewhere (170 px along the throw). Both shells, every phone width; on
+  `main` since `37f27cb`. Eight faders at 44 px plus gaps don't fit 375 px in one row,
+  so it's a layout choice (scroll the bank, or two rows), not a CSS tweak. (UI, mobile)

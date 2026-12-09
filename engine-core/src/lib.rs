@@ -1494,7 +1494,15 @@ impl Engine {
             }
             let onset = self.transport.tick();
             // The onset at an arrangement's length ends it, and nothing of it plays.
-            if let Some(step) = onset.filter(|_| !self.arrangement_ends_here()) {
+            let onset = onset.filter(|_| {
+                if self.arrangement_ends_here() {
+                    // Where the music ends in this block: an offline render cuts here.
+                    self.arrangement.ended_at = Some(i as u32);
+                    return false;
+                }
+                true
+            });
+            if let Some(step) = onset {
                 // Count the onset first, so every event raised on it carries its serial
                 // (EVENT_WIDTH). Nothing below reads the scheduler before this.
                 let due = self.scheduler.on_onset(step);
@@ -2367,6 +2375,8 @@ mod repeat_tests;
 
 #[cfg(test)]
 mod arrange_tests;
+#[cfg(test)]
+mod render_tests;
 
 #[cfg(test)]
 mod tests {

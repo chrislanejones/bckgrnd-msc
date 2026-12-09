@@ -6,3 +6,36 @@ export { projectFromTrack, migrateProject } from './contract';
 export type { Project } from './contract';
 export { resolvedArrangement } from './patterns';
 export type { TrackArrangement, TrackSummary } from './types';
+// Night 14: the arrangement, compiled and rendered offline by the engine's own player.
+// On the runtime for the MCP's arrangement tools; no MCP tool uses it yet.
+export {
+  renderArrangement, estimateArrangement, compileForRender, renderContext, startProject, wavHeader, formatDuration,
+  ARRANGEMENT_TAIL_SECONDS, ARRANGEMENT_MAX_SECONDS, ARRANGEMENT_RATES, ARRANGEMENT_RENDERER_VERSION, DEFAULT_ARRANGEMENT_RENDER,
+} from './arrangement-renderer';
+export type { ArrangementRenderInput, ArrangementRenderResult, ArrangementRenderSettings, ArrangementEstimate, ArrangementEngine } from './arrangement-renderer';
+export { compileArrangement } from './arrangement-playback';
+export { validate as validateArrangement, ARRANGEMENT_FORMAT, ARRANGEMENT_VERSION } from './arrangement';
+export type { Arrangement, ArrangementEvent } from './arrangement';
+// Night 15B: the editor's own rules for the MCP's arrangement tools (ADR-035: one
+// implementation). The arrangement editor in the app and the MCP's create/inspect/edit
+// tools make, read, snap and refuse edits with exactly these.
+export {
+  ArrangementEditor, emptyArrangement, openArrangementText, exportArrangement, validateArrangementShape,
+  sceneChanges, describeArrangementEvent, eventName, placeLabel, spanOf, landingOf, kindGrid, snapAt, onGrid,
+  STEPS_PER_BAR, SCENE_SLOTS, MAX_BARS, SNAPS,
+} from './arrangement';
+export type {
+  Conflict as ArrangementConflict, Result as ArrangementEditResult, InsertProps, InsertKind, UpdateProps, Snap, SceneSlot,
+  SceneChange, Opened as OpenedArrangement, SceneEvent, FillEvent, RiseEvent, RepeatEvent,
+} from './arrangement';
+export { withFillStyles } from './fills';
+export { stepsToSeconds } from './arrangement-playback';
+// Night 16: harmony and melodic variation, with the chord editor's own rules (one
+// implementation for the app and the MCP).
+export {
+  withHarmony, harmonyChange, originalHarmony, readHarmony, describe as describeHarmony, chordName, roman, withLength,
+  withPreset, chordAt, KEY_NAMES, SCALE_IDS, LENGTHS, PRESETS, HARMONY_LANES,
+} from './harmony';
+export type { Harmony, ScaleId, Preset as HarmonyPreset } from './harmony';
+export { generateMelody, DEFAULT_MELODY, MELODY_GENERATOR, MELODY_LANES } from './melody';
+export type { MelodySettings } from './melody';

@@ -1,12 +1,21 @@
 # Mobile: NativePHP Mobile shell
 
+> **Since 12-06-2026 there are no "Mobile Nights".** The phone app isn't a separate
+> app. It's the shared app in a thin NativePHP Mobile shell (ADR-035). Phone work now
+> happens as shared platform adapters (Night 17) and compatibility and packaging tests
+> (Night 18). Platform code here is limited to file access, sharing, the audio
+> lifecycle and packaging.
+
 bckgrnd-msc on Android (and later iOS), from the same React UI, Rust/WASM engine and
 PHP music library as the web and desktop builds. Decision record:
 [ADR-031](../adr/031-the-mobile-shell-is-its-own-laravel-app-fed-by-a-sync-step.md).
 Building and installing: [MOBILE_BUILD.md](MOBILE_BUILD.md). The phone workspace and
 native files (Night 2): [MOBILE_NIGHT2_SPEC.md](MOBILE_NIGHT2_SPEC.md) and
 [ADR-032](../adr/032-the-phone-app-fills-the-webviews-file-gaps-and-keeps-projects-in-php-storage.md).
-Open items: [MOBILE_PARKING_LOT.md](MOBILE_PARKING_LOT.md). Night 1's first build and
+The arrangement WAV export on the phone (Night 3):
+[MOBILE_NIGHT3_SPEC.md](MOBILE_NIGHT3_SPEC.md) and ADR-033. Integration, the toolbar and
+bridge fixes, and the hardware checklist (Night 4): [MOBILE_NIGHT4_SPEC.md](MOBILE_NIGHT4_SPEC.md),
+[PIXEL5_ACCEPTANCE.md](PIXEL5_ACCEPTANCE.md). Open items: [MOBILE_PARKING_LOT.md](MOBILE_PARKING_LOT.md). Night 1's first build and
 the device test: [NIGHT1.md](NIGHT1.md).
 
 ## Layout
@@ -22,6 +31,7 @@ bckgrnd-msc/
                           /api/mobile/projects and /api/mobile/files
     app/Http/Controllers/ WasmAssetController, DiagnosticsController, MobileProjectController,
                           MobileFileController (mobile-only)
+    app/Http/Middleware/  GuardNativeBridge: the page can't call native functions (Night 4)
     resources/views/      diagnostics.blade.php, platform-head.blade.php (app.blade.php is synced)
     public/diagnostics.js the diagnostics screen's WebView half
     public/mobile-shell.js    the WebView's file chooser and download stand-ins (ADR-032)

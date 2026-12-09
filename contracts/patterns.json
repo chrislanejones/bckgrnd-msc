@@ -19,5 +19,5 @@
     { "id": "pad", "stem": "pad", "kind": "notes", "label": "Pad", "prefix": "p", "engine": 7, "editable": false, "velocity": 0.5, "range": [36, 96] },
     { "id": "arp", "stem": "arp", "kind": "notes", "label": "Arp", "prefix": "a", "engine": 8, "editable": false, "velocity": 0.5, "range": [48, 108] }
   ],
-  "originKinds": ["edit", "paste", "humanize", "variation", "scene"]
+  "originKinds": ["edit", "paste", "humanize", "variation", "scene", "harmony", "melody"]
 }
