@@ -36,6 +36,7 @@ export const ARRANGEMENT_LOAD_REFUSAL: Record<number, string> = {
   1: 'the engine refused the compiled arrangement',
   2: "the engine's track has no such fill",
   3: 'an arrangement is already playing',
+  4: "its scenes' pattern lanes land too often to copy (more than 64 MiB)",
 };
 
 /** A scene mix as the engine is sent it: every scene parameter, every stem. */

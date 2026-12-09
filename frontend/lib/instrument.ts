@@ -2037,8 +2037,11 @@ export function useInstrument() {
   // cue player on the live deck. The engine keeps the time; the host only sets the start,
   // follows what lands on screen, and says how it ended.
   const [playback, setPlayback] = useState<ArrangementPlayback>(IDLE_PLAYBACK);
-  /** The document, compile and scene slots being played, to name what lands. */
-  const playingDoc = useRef<{ doc: Arrangement; compiled: CompiledArrangement; slots: Scenes['slots'] } | null>(null);
+  /**
+   * The document, compile and scene slots being played, to name what lands, and the deck
+   * and its load generation: a landing from before a track or project load is ignored.
+   */
+  const playingDoc = useRef<{ doc: Arrangement; compiled: CompiledArrangement; slots: Scenes['slots']; deck: DeckId; generation: number } | null>(null);
   useEffect(
     () =>
       engine.subscribe((t) => {
@@ -2059,7 +2062,9 @@ export function useInstrument() {
           // What the arrangement lands shows on the faders, and in the pattern editor, as
           // a launch's does: the slots as they were compiled, which is what the engine plays.
           if (e.requestId < ARRANGEMENT_ID_BASE || (e.kind !== EVENT.sceneApplied && e.kind !== EVENT.buildApplied)) continue;
-          const playingNow = playingDoc.current;
+          const current = playingDoc.current;
+          // Posted before a track or project load, delivered after it: not this run's.
+          const playingNow = current && generations.current[current.deck] === current.generation ? current : null;
           const ev = playingNow?.doc.events[(e.requestId - ARRANGEMENT_ID_BASE) >>> 1];
           const slot = ev?.kind === 'scene' || ev?.kind === 'rise' ? ev.slot : ev?.kind === 'fill' ? ev.into : undefined;
           const scene = slot ? playingNow?.slots[SCENE_SLOTS.indexOf(slot)] : undefined;
@@ -2114,7 +2119,7 @@ export function useInstrument() {
       const mix = start.mix as SceneMix;
       sendMix(mix);
       showMix(mix);
-      playingDoc.current = { doc, compiled, slots: scenes.slots };
+      playingDoc.current = { doc, compiled, slots: scenes.slots, deck: liveDeck, generation: generations.current[liveDeck] };
       setPlayback({ status: 'playing', step: -1, lengthSteps: compiled.lengthSteps, seconds: compiled.seconds, notes: compiled.notes, endedBy: null, message: null });
       try {
         engine.clearError();

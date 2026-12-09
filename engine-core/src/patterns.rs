@@ -144,6 +144,25 @@ impl PatternSet {
         (k == data.len()).then_some(set)
     }
 
+    /// The heap memory a copy of this set takes, near enough: what an arrangement's
+    /// per-cue copies are budgeted by (`arrange::LANE_COPY_BYTES`).
+    pub fn heap_bytes(&self) -> usize {
+        self.lanes
+            .iter()
+            .flatten()
+            .map(|l| match l {
+                LaneData::Drum(v) => std::mem::size_of_val(v.as_slice()),
+                LaneData::Notes(v) => {
+                    std::mem::size_of_val(v.as_slice())
+                        + v.iter()
+                            .flatten()
+                            .map(|e| std::mem::size_of_val(e.notes.as_slice()))
+                            .sum::<usize>()
+                }
+            })
+            .sum()
+    }
+
     /// Whether the revision replaces lane `index`.
     #[cfg(test)]
     pub fn has(&self, index: usize) -> bool {

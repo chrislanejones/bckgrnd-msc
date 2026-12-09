@@ -90,7 +90,11 @@ before. The slot-naming risk in the pre-mortem stands: the lanes are the session
 slots', as the mixes are.
 
 - Memory: each landing cue holds its own copy of its slot's lanes while loaded (a drum
-  lane is 1 KiB; a note lane is its events). Real arrangements land tens of scenes; the
-  contract's 10,000-cue limit would make it tens of MiB at worst.
+  lane is 1 KiB; a note lane is about 10 KiB plus its pitches). The load adds the copies
+  up and refuses with 4 past 64 MiB (`LANE_COPY_BYTES`), before Play makes any: about 800
+  landings of the largest possible slot, or every cue the contract allows for a slot
+  with a kick lane.
+- Landings the host hears after a track or project load (posted before it) are ignored:
+  the host keeps the deck's load generation with what it plays.
 - The host adopts the landed lanes into the pattern editor as a launch's are, so the
   screen and the engine agree during and after playback.

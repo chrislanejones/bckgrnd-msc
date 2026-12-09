@@ -531,3 +531,50 @@ fn load_refuses_malformed_lanes_and_keeps_what_it_had() {
         assert_eq!(e.arrangement_length(), LEN, "{name}: the earlier one stays");
     }
 }
+
+#[test]
+fn load_refuses_lane_copies_past_the_budget_before_play_makes_them() {
+    use crate::arrange::LANE_COPY_BYTES;
+    use crate::patterns::{PatternSet, LANES, NOTE_WIDTH};
+    // The biggest slot there is: every note lane full, six pitches on every step.
+    let mut big = vec![(LANES - 4) as f32];
+    for index in 4..LANES {
+        big.extend([index as f32, 1.0, STEPS as f32]);
+        for step in 0..STEPS {
+            let mut e = vec![step as f32, 1.0, 0.8, 0.0, 6.0];
+            e.extend([60.0, 62.0, 64.0, 65.0, 67.0, 69.0]);
+            assert_eq!(e.len(), NOTE_WIDTH);
+            big.extend(e);
+        }
+    }
+    let per_copy = PatternSet::parse(&big).expect("valid").heap_bytes();
+    let over = LANE_COPY_BYTES / per_copy + 1;
+    let wire = |payload: &[f32]| -> Vec<f32> {
+        let mut out = vec![0.0, payload.len() as f32];
+        out.extend_from_slice(payload);
+        out.extend([0.0, 0.0]);
+        out
+    };
+    let cues: Vec<f32> = (0..over)
+        .flat_map(|i| c(&[cue::SCENE as f32, i as f32, 1.0, 0.0]))
+        .collect();
+    let len = over as u32 + 16;
+    let mut e = Engine::new(48_000.0);
+    e.load_track(fill_track());
+    assert_eq!(
+        e.arrangement_load(&all_kinds(), &scenes(), LEN),
+        refusal::OK
+    );
+    assert_eq!(
+        e.arrangement_load_lanes(&cues, &scenes(), &wire(&big), len),
+        refusal::LANES,
+        "{over} copies of {per_copy} B"
+    );
+    assert_eq!(e.arrangement_length(), LEN, "the earlier one stays");
+    // The same cues landing a kick lane are nowhere near it.
+    let kick = drum(0, &[(0, 0.8)]);
+    assert_eq!(
+        e.arrangement_load_lanes(&cues, &scenes(), &wire(&kick), len),
+        refusal::OK
+    );
+}

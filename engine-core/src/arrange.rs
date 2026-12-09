@@ -57,6 +57,11 @@ pub const MAX_STEPS: u32 = 1024 * 16;
 /// The most cues one arrangement holds (`contracts/arrangement.json`, `maxItems`).
 pub const MAX_CUES: usize = 10_000;
 
+/// The most memory the landing cues' own copies of their slots' lanes may take, all
+/// together (Night 17). A slot's kick lane is 1 KiB, so real arrangements are far under
+/// it; one that would go over is refused at load ([`refusal::LANES`]), before Play copies.
+pub const LANE_COPY_BYTES: usize = 64 << 20;
+
 /// Request ids and gesture tokens the player uses: this base plus twice the cue's
 /// index (plus one for a linked fill). A host counts up from 1, so these never meet
 /// its own, and it can tell the arrangement's events from its own by the id.
@@ -88,6 +93,9 @@ pub mod refusal {
     pub const FILL: u8 = 2;
     /// Already playing an arrangement: Stop first.
     pub const BUSY: u8 = 3;
+    /// Its cues land the slots' lanes so often that the copies would pass
+    /// [`LANE_COPY_BYTES`](super::LANE_COPY_BYTES).
+    pub const LANES: u8 = 4;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -384,6 +392,18 @@ impl Engine {
                 return refusal::FILL;
             }
             parsed.push(cue);
+        }
+        // Every landing cue gets its own copy at Play: refuse here what that would make too big.
+        let sizes = lanes
+            .each_ref()
+            .map(|l| l.as_ref().map_or(0, PatternSet::heap_bytes));
+        let copies: usize = parsed
+            .iter()
+            .filter_map(landing_slot)
+            .map(|s| sizes[s as usize])
+            .sum();
+        if copies > LANE_COPY_BYTES {
+            return refusal::LANES;
         }
         let p = &mut self.arrangement;
         p.cues = parsed;
