@@ -987,4 +987,6 @@ interruptions, locking and touch remain open until the Pixel 5 run.
     arrangement was created with, or it renders against the factory scenes. (MCP docs)
 - **MCP #6's CI** failed once on a timeout (`test/beats.test.ts` took 6.3 s against
   vitest's 5 s default on Node 22); #7, which contains it, passed on Node 22 and 24, and
-  all 105 tests pass locally. Give that test an explicit timeout. (QA, MCP)
+  all 105 tests pass locally. After the merges, MCP `main`'s CI failed the same way on
+  `db3e33ac` (5,009 ms, Node 24; Node 22 cancelled) while `d6556f28` passed. It needs a
+  re-run, and that test needs an explicit timeout so `main` stops flaking. (QA, MCP)
