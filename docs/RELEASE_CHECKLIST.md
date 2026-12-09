@@ -151,3 +151,34 @@ Details: [NIGHT16_SPEC.md](NIGHT16_SPEC.md). Nothing published or deployed.
 - [ ] An interactive MCP client renders a v5 project.
 - [ ] Fix the bridge-guard finding on PR #24 before it merges.
 
+
+## Night 17 — integration, security and release consolidation (12-09-2026)
+
+App candidate `claude/intelligent-babbage-3cl0xt` (#24 + #26 + #27 + Night 17). MCP
+candidate: MCP PR #7 `f7cf8781` (on #6), unchanged; no resync needed. Details:
+[NIGHT17_SPEC.md](NIGHT17_SPEC.md). Nothing merged, closed, published or deployed.
+
+- [x] Bridge guard (CodeRabbit Critical on #24) fixed fail-closed: `84a457e`, `340a353`.
+  8 regression tests on NativePHP's `FakeBridge`; mobile PHPUnit 49/49 on PHP 8.4.28;
+  independent review, 6,930 requests through `BridgeDispatcher`, 0 bridge calls.
+- [x] `presetsWritable` on the phone's health check (#27) merged into the candidate;
+  `ShellTest` pins `true` for the phone. The root health check reads the same config.
+- [x] One platform adapter (`frontend/lib/platform.ts`) for storage, file access and export;
+  behaviour unchanged. `verify:desktop` 16/16 steps (`ui` 1,156/1,156, editor 76,
+  audio 33, projects incl. v1/v3 → v5 and recovery, chords 44).
+- [x] Rust 386 passed; PHPUnit root 331 (1 skipped, root user) on PHP 8.4.28.
+- [x] MCP: typecheck, lint, vitest 105/105; `verify-parity` against the app candidate
+  58/58 byte-identical.
+- [x] v1–v4 migrate to v5 and v6 is refused (`check-contract`, `ContractTest`,
+  `ProjectFilesTest`, `verify-projects`).
+- [ ] Owner: merge the candidate (closes #24, #26, #27) and MCP #6 → #7; close #25, #22,
+  #19, #17, MCP #4.
+- [ ] Owner: ADR-036 (draft) accepted or changed.
+- [ ] Installed NativePHP Desktop: build, install, menu launch, offline playback, v5
+  save/reopen, older migrations, Save As, `.bak`, moved-file warning, arrangement
+  playback, WAV export, close/cancel, remove/reinstall. **Not done tonight** (see spec D).
+- [ ] Pixel 5 with `PIXEL5_ACCEPTANCE.md`. **Blocked**: no device attached to this session.
+- [ ] Listening: original and edited harmony, transitions, arrangement, WAV, on hardware.
+  **Blocked**: no audio hardware in the cloud session.
+- [ ] Interactive Claude Code/Codex MCP client: create, validate, edit, render.
+- [ ] Set `NATIVEPHP_EVENTS_SIGNED=1` in the phone build (parking lot) and check on device.

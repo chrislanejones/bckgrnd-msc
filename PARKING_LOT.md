@@ -902,7 +902,8 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 
 ## Found on Night 16: chord editing and melodic controls (12-08-2026)
 
-- **Bridge guard fails open (CodeRabbit, Critical, on PR #24).**
+- **Bridge guard fails open (CodeRabbit, Critical, on PR #24).** *Fixed on Night 17
+  (`84a457e`, `340a353`) with regression tests and an independent review; see below.*
   `mobile/app/Http/Middleware/GuardNativeBridge.php:67`: `isBridgeCall` fails open when
   the HTTP method override is malformed, which reopens the bridge the guard exists to
   close. Fix before PR #24 merges. Not touched tonight because it's PR #24's code.
@@ -940,3 +941,30 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   (`tools/verify-ui.mjs`, the `.catch(() => {})` after `fill('800')`) swallows a timeout, so
   a slow machine reads the knob too early. Make that wait fail loudly, or wait on the
   rendered knob. (QA)
+
+## Found on Night 17: integration, security and release consolidation (12-09-2026)
+
+- **`/_native/api/events` accepts unsigned events unless `NATIVEPHP_EVENTS_SIGNED=1`.**
+  Found by the independent review of the bridge guard. A page script could post a forged
+  device event. The app registers no listeners for them today, so nothing acts on one.
+  Set the flag in the phone build and check `mobile-shell.js` still gets its events, on
+  the Pixel 5. (security, mobile)
+- **An old binaryen builds an engine that doesn't load.** binaryen 108 (Ubuntu 24.04)
+  turns wasm-bindgen 0.2.129's output into a module that fails
+  `WebAssembly.Table.grow()` at instantiation. binaryen 132 is fine; so is the raw output.
+  `scripts/build-engine.mjs` only checks that `wasm-opt` exists. Pin a minimum version
+  there, and check the Dockerfile's Debian binaryen (see NIGHT17_SPEC E). (build)
+- **The phone app's own phone layout** (`workspaces = mobileShell && phone`, the
+  `[data-shell="mobile"]` rules) is still a second layout. Converging is a design choice:
+  it changes what phone-browser users see. Owner decision before any code. (ADR-035, UI)
+- **Takes and arrangement documents still leave through `<a download>`**, not the new
+  `Platform.saveFile`. They work on every shell. Move them when the installed desktop app
+  can be tested in the same session. (adapters)
+- **`nativephp/mobile-ui` is still compiled into the phone build and unused.** Removing it
+  needs an APK build and the WebView check before and after. (mobile, packaging)
+- **The lockfile's Playwright wants a newer headless shell than this cloud image has.**
+  The browser checks take `PLAYWRIGHT_CHROMIUM`; tonight they ran on
+  `/opt/pw-browsers/chromium`. (environment)
+- **PRs to close once the owner agrees:** app #25 (same head as #26, based on `main`),
+  #22 (fully contained in #24), #17 and #19 (the competing player), MCP #4 (superseded
+  sync). None closed tonight. (process)
