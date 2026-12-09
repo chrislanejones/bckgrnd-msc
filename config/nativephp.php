@@ -96,6 +96,9 @@ return [
         '*/tests',
         'old',
         '.git',
+        // A package Composer installed from source (a git clone) carries its own .git;
+        // VCS metadata never ships (Night 18).
+        '*/.git',
         '.netlify',
         'engine-core/target',
         'docs',
