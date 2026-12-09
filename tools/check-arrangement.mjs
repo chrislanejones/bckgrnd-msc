@@ -300,6 +300,72 @@ async function runChecks(a, check) {
     })());
   }
 
+  // Duplicate in a long arrangement (CodeRabbit on MCP #6): each place it tries is an
+  // indexed check, not two whole validations, and that check is validate's own answer.
+  {
+    // Seeded, so a failure repeats.
+    let seed = 17;
+    // mulberry32: a toy LCG's low bits repeat, which hid whole cases.
+    const rnd = (n) => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n);
+    };
+    const slots = ['full', 'sparse', 'build', 'drop'];
+    const randomEvent = (id, bars) => {
+      const at = rnd(bars * 16 + 4);
+      switch (rnd(4)) {
+        case 0: return { id, kind: 'scene', at, slot: slots[rnd(4)], crash: false };
+        case 1: {
+          const length = rnd(2) ? 'beat' : 'bar';
+          const into = rnd(2) ? { into: slots[rnd(4)], crash: false } : {};
+          return { id, kind: 'fill', at, style: null, length, ...into };
+        }
+        case 2: return { id, kind: 'rise', at, slot: slots[rnd(4)], bars: [2, 4, 8][rnd(3)], withFill: rnd(2) === 1, crash: false };
+        default: return { id, kind: 'repeat', at, division: [4, 8, 16][rnd(3)], length: 1 + rnd(12) };
+      }
+    };
+    const key = (c) => `${[...c.ids].sort().join(',')}|${c.message}`;
+    let disagree = null;
+    let clashing = 0;
+    for (let t = 0; t < 4000 && !disagree; t += 1) {
+      const bars = 2 + rnd(10);
+      const doc = { ...empty, lengthBars: bars, events: Array.from({ length: rnd(7) }, (_, i) => randomEvent(`r${i}`, bars)) };
+      doc.events.sort((x, y) => x.at - y.at);
+      const x = randomEvent('copy', bars);
+      const had = new Set(a.validate(doc).map(key));
+      const adds = a.validate({ ...doc, events: [...doc.events, x] }).some((c) => !had.has(key(c)));
+      if (adds) clashing += 1;
+      if (a.clashTester(doc)(x) !== adds) disagree = { doc: doc.events, x, adds };
+    }
+    check('duplicate: the indexed check agrees with validate on 4,000 random places', !disagree && clashing > 500 && clashing < 3500,
+      disagree ? JSON.stringify(disagree) : `${clashing} clash`);
+
+    // An opened file can hold overlaps already: a long repeat over a short one still
+    // blocks a place past the short one's end.
+    const overlapped = { ...empty, lengthBars: 2, events: [
+      { id: 'long', kind: 'repeat', at: 0, division: 16, length: 12 },
+      { id: 'short', kind: 'repeat', at: 2, division: 16, length: 2 },
+    ] };
+    check('duplicate: the indexed check sees a long span past a shorter later one', a.clashTester(overlapped)({ id: 'copy', kind: 'repeat', at: 6, division: 16, length: 2 }) === true);
+
+    // 1,024 bars of eight-step repeats with one gap at the very end: the copy goes there.
+    const steps = 1024 * 16;
+    const long = { ...empty, lengthBars: 1024, events: [] };
+    for (let at = 0; at < steps - 8; at += 8) long.events.push({ id: `p${at}`, kind: 'repeat', at, division: 8, length: 8 });
+    const ed = editor(long);
+    const t0 = performance.now();
+    const d = ed.duplicate('p0');
+    const ms = performance.now() - t0;
+    check('duplicate: 1,024 bars of eight-step repeats find the last free place, fast', d.ok && ed.working.events.find((e) => e.id === d.id)?.at === steps - 8 && ms < 2000,
+      `${JSON.stringify(d)} in ${ms.toFixed(0)} ms`);
+    const t1 = performance.now();
+    const full = ed.duplicate('p0');
+    const ms1 = performance.now() - t1;
+    check('duplicate: and, with no place left, says so as fast', !full.ok && /No free place/.test(full.reason) && ms1 < 2000, `${full.reason} in ${ms1.toFixed(0)} ms`);
+  }
+
   // Save → open.
   {
     const ed = editor(arr);
@@ -370,7 +436,12 @@ const MUTANTS = [
   ['fromTake ignores Fill into', 'if (into && isSlot(into.slot)) {', 'if (false) {'],
   ['recaptures not chained', "if (e.endedBy === 'recapture') openChain.set(e.token, current);", "if (false) openChain.set(e.token, current);"],
   ['bar 1 not the first bar line', 'const x = (onset: number) => onset + lead;', 'const x = (onset: number) => onset;'],
-  ['duplicate does not skip conflicts', 'if (added(doc, next).length === 0) return this.commit(next, copyId, \'\');', 'return this.commit(next, copyId, \'\');'],
+  ['duplicate does not skip conflicts', 'if (!clashes(copy)) return', 'return'],
+  ['the indexed check misses changes inside a new Rise', 'if (k < changes.length && changes[k]! < landing!) return true;', ''],
+  ['the indexed check misses a landing inside a Rise', 'if (changeSet.has(landing) || riseSpans(landing, landing + 1)) return true;', 'if (changeSet.has(landing)) return true;'],
+  ['the indexed check misses overlapping repeats', "return x.kind === 'repeat' && repeatSpans(from, to);", 'return false;'],
+  ['the indexed check misses the end', "if (x.kind !== 'scene' && to > end) return true;", ''],
+  ['the index forgets the furthest end', 'reach.push((far = Math.max(far, end)));', 'reach.push((far = end));'],
   ['undo forgets the selection', 'this.entry = this.past.pop()!;', 'this.entry = { ...this.past.pop()!, selection: [] };'],
   ['length ignores landings', 'end = Math.max(end, spanOf(e)[1], landing === null ? 0 : landing + 1);', 'end = Math.max(end, e.at + 1);'],
   ['length is not checked', 'if (bars < min) return', 'if (bars < 0) return'],

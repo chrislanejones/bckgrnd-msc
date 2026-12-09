@@ -135,7 +135,7 @@ restore the selection with the document. A refused edit adds no step.
 | `move(id, at)` | Moves it to `at`, snapped. |
 | `nudge(id, dir, by?)` | One grid place earlier (-1) or later (1), by the snap or `by`. |
 | `remove(id)` | Removes it; the selection moves to its neighbor. |
-| `duplicate(id)` | A copy at the next free place after it on its grid, or refused if none before the end. |
+| `duplicate(id)` | A copy at the next free place after it on its grid, or refused if none before the end. Each place is tested with `clashTester(doc)`: `validate`'s rules for the one new event, against sorted indexes built once, so a 1,024-bar search stays fast. |
 | `insert(kind, at, props?)` | A `scene` (the slot after the one sounding there, so Full, then Sparse...) or a `fill` (the current Fill style and length), snapped. |
 | `update(id, props)` | Changes its own fields: a scene's `slot`, `crash`; a fill's `style`, `length`, `into` (null removes it, and its crash), `crash`; a Rise's `slot`, `bars`, `withFill`, `crash`; a repeat's `division`, `length`; anything's `at`. A change of grid snaps. |
 | `nudgeSelection(dir, by?)` | Every selected event one place earlier or later, together, by the **coarsest** grid among them, so each stays on its own grid. One at the start refuses them all. |
@@ -218,6 +218,7 @@ console and the checks.
 ## Checks
 
 `node tools/check-arrangement.mjs` covers the conversion, snapping, every conflict rule,
-duplicate, undo and redo, the length, the selection and its group edits, and save → open
-with its refusals. With `--mutants` (as `verify-suite` runs it) it also runs every check
-against 29 broken copies of the module and fails unless each one is caught.
+duplicate (its indexed check against `validate` on 4,000 random places, and 1,024 bars of
+eight-step repeats in under 2 s), undo and redo, the length, the selection and its group
+edits, and save → open with its refusals. With `--mutants` (as `verify-suite` runs it) it
+also runs every check against 33 broken copies of the module and fails unless each one is caught.

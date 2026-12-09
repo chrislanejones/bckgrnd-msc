@@ -978,9 +978,9 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   - ~~Arrangement playback applies a scene slot's mix vector but not its custom lane
     patterns.~~ Fixed 12-09-2026 in the app's shared player and engine (ADR-030
     addendum), then resynced to the MCP. (music, runtime)
-  - Duplicating in a very long arrangement (1,024 bars of eight-step repeats) revalidates
-    every pair for each candidate position: billions of checks. Fine at real sizes;
-    bound the search before it matters. `vendor/shared/runtime.js:2204`. (performance)
+  - ~~Duplicating in a very long arrangement revalidates every pair for each candidate
+    position.~~ Fixed 12-09-2026: each place is an indexed check (`clashTester`), O(log n);
+    1,024 bars of eight-step repeats now take 66 ms where 256 bars took 7.8 s. (performance)
   - `skills/background-music/SKILL.md:180` (MCP): render with the same `project_path` the
     arrangement was created with, or it renders against the factory scenes. (MCP docs)
 - **MCP #6's CI** failed once on a timeout (`test/beats.test.ts` took 6.3 s against
