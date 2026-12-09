@@ -1036,3 +1036,63 @@ because this container's toolchain builds different bytes.
 2. Close #17 and #19.
 3. Listening pass on the presets and generated melodies.
 4. Night 17: NativePHP adapters; the chord editor on the phone and installed desktop.
+
+# Night 17: NativePHP integration, security and release consolidation (12-09-2026)
+
+Branch `claude/intelligent-babbage-3cl0xt`: PR #26's head `d680361` (which holds #24), plus
+#27, plus tonight. MCP: no new commits; MCP PR #7 `f7cf8781` stays the MCP candidate.
+Spec and full results: [NIGHT17_SPEC.md](docs/NIGHT17_SPEC.md). Nothing merged, closed,
+published or deployed.
+
+| Commit | What |
+|---|---|
+| `956b68a` | Merge #27 (`a9239d1`): the phone's `/api/health` reports `presetsWritable` |
+| `84a457e` | **The bridge guard fails closed** on a malformed method override (CodeRabbit Critical on #24, reproduced with `FakeBridge`); 7 regression tests |
+| `340a353` | The guard also recognises NativePHP's bridge URI (from the independent review); 1 more test |
+| `78569cf` | One platform adapter (`frontend/lib/platform.ts`) for storage, file access and export; ADR-035's four `isDesktop()` branches gone from `projects.ts` |
+| `14a6640` | **The hosting image shipped an engine that doesn't load** (bookworm binaryen 108). Dockerfile takes binaryen 132 from npm; `build-engine.mjs` refuses an engine that doesn't instantiate |
+| docs | Spec, this log, parking lots, release checklist, ADR-035 re-audit, HOSTING.md |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| One candidate branch instead of fixing #24 in place | Only this session's branch can be pushed. Merging it lands #24, #26 and #27 together, so `main` never holds the open guard |
+| The guard ignores the HTTP method when it matches the bridge path | Method overrides, other verbs and router-answered OPTIONS can't be told apart safely; refusing them all costs nothing (the page never calls the bridge) |
+| An unreadable request is 400, on every route | The guard can't decide on it, and Laravel would refuse it anyway |
+| Keep `ALLOWED` empty | No legitimate page-side bridge call exists |
+| #25, #22, #17, #19, MCP #4: recommend closing, not closed | Verified redundant or superseded; closing is the owner's call |
+| No MCP resync | Since `3f58721` only docs and `mobile/` changed; parity 58/58 against the candidate |
+| Phone layout convergence deferred | A design choice for the owner (what phone-browser users see), not a refactor |
+| Installed desktop build deferred to Night 18 | No desktop session or OS menu here; an unexecuted package proves nothing |
+| ADR-036 stays draft | The owner accepts ADRs |
+
+## Results
+
+- Rust 386 passed (1 ignored). PHPUnit root 331 (1 skipped, root), mobile 49, on PHP 8.4.28.
+- `verify:desktop` 16/16 steps (ui 1,156/1,156 alone, Rise knob included).
+- MCP: typecheck, lint, vitest 105/105, `verify-parity` 58/58 byte-identical against the
+  candidate.
+- Hosting image: 23/23 checks on `14a6640`; the engine loads in Chromium.
+- Responsive emulation at 375/393/412/landscape/1440 in both shells.
+- Independent review of the guard: 6,930 requests through `BridgeDispatcher`, 0 bridge calls.
+- `verify:web` 14/14 steps after a PHP 8.4 `build:static`; no library drift.
+- MCP `test:package` pass.
+- Not done: installed NativePHP desktop, Pixel 5, listening, an interactive MCP client,
+  the MCP app round trip.
+
+## Environment
+
+The host has PHP 8.3; every PHP run used `php:8.4-cli` (8.4.28) through Docker, with a `php`
+shim on `PATH` for the suites. The engine was built from source with Rust 1.98.1 and
+binaryen 132 (npm); Ubuntu's binaryen 108 builds an engine that doesn't load (that's how
+F1 was found). Browser checks used `/opt/pw-browsers/chromium` (`PLAYWRIGHT_CHROMIUM`).
+The container restarted twice; no work was lost (everything committed was pushed first).
+The environment's allowlist gained `deb.debian.org` and `sh.rustup.rs`, approved by the owner.
+
+## Next
+
+1. Owner: merge the candidate PR, then MCP #6 → #7; close #25, #22, #19, #17, MCP #4.
+2. Owner: ADR-036, and the phone-layout choice (ADR-035).
+3. Night 18: `native:build linux x64` and the installed checks, the Pixel 5 pass with
+   `NATIVEPHP_EVENTS_SIGNED=1`, a listening pass, `wasm-opt --version` before any `dist/`.

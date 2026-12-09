@@ -122,6 +122,22 @@ Chosen once per page from markers the server renders (`bckgrnd-native-token`,
 business logic moved into a shell. `isDesktop()`/`isMobileShell()` now appear only in
 `native-projects.ts` (their definitions), `platform.ts` and `app.tsx`'s phone layout.
 
+Responsive pass after the change (Chromium emulation, **not device evidence**), web page
+(`artisan serve`, root) and phone-shell page (`mobile/`, synced), PHP 8.4.28. Script:
+the Night 17 session's `responsive-check.mjs` (kept out of the repo; `verify-ui` already
+covers 320–1440 px and passed 1,156/1,156):
+
+| Viewport | Overflow | Keyboard (Tab) | Page errors | 44 px touch targets |
+|---|---|---|---|---|
+| 375 × 812, 393 × 851, 412 × 915 portrait | none | 11 controls in 12 presses | none | all but the 8 mixer faders (pre-existing, below) |
+| 915 × 412 landscape (rotation) | none | pass | none | n/a (≥ 900 px) |
+| 1440 × 900 desktop | none | pass | none | n/a |
+
+The 8 vertical mixer faders (`.vfader-input`) are 35 px wide and 170 px tall on phones,
+in both shells. That's on `main` since `37f27cb`, untouched tonight; parked. Safe areas:
+the phone layout pads with `env(safe-area-inset-*)` (`frontend/styles.css`); only a
+device shows the insets.
+
 **Deferred, on purpose:**
 - The phone app's own layout (`workspaces = mobileShell && phone`, ~86 `[data-shell]`
   rules). Converging changes what phone-browser users see: a design decision for the
@@ -132,7 +148,79 @@ business logic moved into a shell. `isDesktop()`/`isMobileShell()` now appear on
 
 ## D. Installed NativePHP candidate
 
+**Not done tonight. Blocked for the installed half, not attempted for the build half.**
+
+- *Installed checks* (menu launch, offline playback, v5 save/reopen, older migrations,
+  Save As, `.bak`, moved-file warning, arrangement playback, WAV export, close/cancel,
+  remove/reinstall on a disposable profile, listening): **blocked**. This cloud session
+  has no desktop session, OS menu, audio device or package manager install to test
+  with. Xvfb could drive `tools/verify-native.mjs`, but that isn't the OS-menu install
+  the checklist asks for.
+- *The build itself* (`php artisan native:build linux x64`): not attempted. The hosts it
+  needs answer through this session's proxy (npm, Electron releases, `bin.nativephp.com`),
+  but the time went to the security fix and the hosting-image finding (E), and an
+  unexecuted package is no evidence. Night 18 (packaging) owns it.
+- *Pixel 5* (`docs/mobile/PIXEL5_ACCEPTANCE.md`): **blocked**, no device or `adb` here.
+
+On the laptop, from the candidate branch (PHP 8.4, the existing runbook in `docs/GUIDE.md`
+and `docs/mobile/MOBILE_BUILD.md`):
+
+```
+git fetch origin claude/intelligent-babbage-3cl0xt && git checkout FETCH_HEAD
+php -v                                   # 8.4.x
+wasm-opt --version                       # 132 known good; build-engine now refuses a broken engine
+composer install && pnpm install
+pnpm run build:engine && pnpm run build
+composer native:install
+php artisan native:build linux x64
+sha256sum nativephp/electron/dist/*      # record with the source commit
+sh scripts/install-linux.sh /path/to/archive.tar.xz     # or the .deb via apt
+VERIFY_NATIVE=1 pnpm run verify:desktop  # then the RELEASE_CHECKLIST Section 2 hands-on list
+cd mobile && composer install && composer test && node tools/verify-webview.mjs
+```
+
 ## E. PHP hosting (Docker)
+
+The image was built from an exact `git archive` of the commit (no working-tree files),
+`BCKGRND_APP_COMMIT` set, and run locally on `127.0.0.1` only. **Not deployed.** Docker had
+to be started in this container. Three local-only adaptations, in a scratch copy of the
+Dockerfile, never committed: trust the session proxy's CA; Debian apt over HTTPS; and
+`vendor/` installed on the host from the same `composer.lock` (`--no-dev`), because the
+container can't fetch GitHub dist zips through the proxy. Base images came from
+`mirror.gcr.io` (Docker Hub answered 429). The environment's allowlist gained
+`deb.debian.org` and `sh.rustup.rs` (approved by the owner tonight).
+
+**Finding F1, fixed (`14a6640`).** The image from `78569cf` served an engine
+(`95756d93…`) that doesn't load: `WebAssembly.Table.grow(): failed to grow table by 4`,
+in Node and in Chromium against the running container. The Dockerfile installed
+bookworm's binaryen **108**. The hosted site would have loaded with no engine. Fix:
+binaryen from npm pinned to `132.0.0`, and `build-engine.mjs` now loads the built
+engine and fails the build if it doesn't instantiate (negative test: with 108 the build
+stops with the reason; with 132 it passes, same bytes as the parity build, `5e72ddaa…`).
+
+| Check | `78569cf` | `14a6640` |
+|---|---|---|
+| `/api/health` ok, 20 tracks, `presetsWritable: false` | pass | pass |
+| Runs as uid 1000, not root | pass | pass |
+| Presets read-only: GET 200, POST 403, DELETE 403/404 | pass | pass |
+| Static assets: `/`, `/build/assets/app.js`, worklet `/build/engine-worklet.js` | pass | pass |
+| `/wasm/*.wasm` as `application/wasm` | pass | pass |
+| **The served engine instantiates** | **FAIL (F1)** | **pass** (Node and Chromium) |
+| Desktop bridge off: `/api/native/projects/*` 404, with a forged token too | pass | pass |
+| No phone routes, no `/_native/api/call`; the page carries no native token | pass | pass |
+| No `.env`, no `APP_KEY` in the image config or the logs | pass | pass |
+| Build manifest carries the source commit | pass | pass |
+
+The served engine's bytes differ from the local build's (another toolchain environment),
+so its audio was checked too: with the image's engine in `public/wasm`, MCP
+`verify-parity` is **58/58 byte-identical** (the report's build label is the unchanged
+manifest's; the swapped engine is what rendered). `public/wasm` was restored afterwards.
+
+Images: `78569cf` `sha256:63529eea7cd4…` (local tag only); `14a6640`
+`sha256:e618d259116d…`, served engine `bb584109…`.
+
+PHP 8.4 is canonical for the library: the image is PHP 8.4 (FrankenPHP), and no
+`public/library` drift was generated or committed tonight.
 
 ## F. Regression
 
@@ -143,14 +231,22 @@ business logic moved into a shell. `isDesktop()`/`isMobileShell()` now appear on
 | PHPUnit mobile (PHP 8.4.28) | **49 passed** |
 | MCP typecheck, lint | pass |
 | MCP unit tests | **105/105** |
+| `verify:desktop` (PHP 8.4.28 shim, pre-installed Chromium) | **16/16 steps**: contract 58, scenes 175, recording 128, arrangement 164 (`--mutants`), editing 39, harmony, arrangement render, harmony render 30, typecheck, lint (0 errors, 5 existing warnings), PHPUnit 331, **ui 1,156/1,156** (Rise knob 0.800 vs 0.800, run alone), editor 76, audio 33, projects (v1/v3 → v5, recovery, failed save, export cancel, WAV), chords 44 |
+| `verify:web` (after `build:static` on PHP 8.4.28) | **14/14 steps**, incl. `check:dist` and the static library, projects and chords browser checks. No `public/library` drift |
+| MCP `test:package` | pass: packed package outside the repo, stdio handshake, 15 tools, project validate/render, arrangement create/validate/edit/render |
+| Responsive pass (C) | No overflow, keyboard focus and no page errors at 375/393/412/landscape/1440 in both shells; 8 mixer faders 35 px wide (pre-existing) |
 | MCP `verify-parity` vs the candidate build | **58/58 byte-identical** (app `340a353` + adapter, build `251444ba`; MCP bundle `3f58721`, build `2c6d9390`) |
 
 ## G. Findings
 
-- **F1. An old binaryen breaks the engine.** binaryen 108 (Ubuntu 24.04 apt) optimises
-  the wasm-bindgen 0.2.129 output into a module that fails `WebAssembly.Table.grow()`
-  at instantiation. A/B on the same raw wasm: unoptimised OK, binaryen 108 fails,
-  binaryen 132 OK. `build-engine.mjs` checks only that `wasm-opt` exists.
+- **F1. An old binaryen breaks the engine (fixed, `14a6640`).** binaryen 108 (Ubuntu 24.04
+  and Debian bookworm apt) optimises wasm-bindgen 0.2.129's output into a module that
+  fails `WebAssembly.Table.grow()` at instantiation. A/B on the same raw wasm:
+  unoptimised OK, 108 fails, 132 OK. The hosting image shipped it (E). Netlify publishes a
+  laptop-built `dist/`, so it's only as safe as the laptop's binaryen; the build now
+  refuses an engine that doesn't load, wherever it runs.
+- **F2. Unsigned device events** on the phone (`NATIVEPHP_EVENTS_SIGNED`), parked.
+- **F3. Mixer faders 35 px wide on phones**, pre-existing, parked.
 
 ## For the owner
 
@@ -164,3 +260,14 @@ business logic moved into a shell. `isDesktop()`/`isMobileShell()` now appear on
    - App and MCP must release v5 together.
 3. The phone layout convergence (ADR-035): choose one phone layout for both the phone app
    and phone browsers, or keep the two.
+
+## Not done, and why
+
+| Item | Status |
+|---|---|
+| Installed NativePHP Desktop build and checks | Not attempted / blocked (D) |
+| Pixel 5 acceptance | Blocked: no device |
+| Listening (original and edited harmony, transitions, arrangement, WAV) | Blocked: no audio hardware |
+| Interactive Claude Code or Codex MCP client | Not run. `test:package` drives the packed server over stdio from a script, which isn't the same as an interactive client |
+| MCP `verify-app-roundtrip` | Not run (time) |
+| Phone layout convergence, audio and sharing adapters, `FileSaver` for takes | Deferred (C) |

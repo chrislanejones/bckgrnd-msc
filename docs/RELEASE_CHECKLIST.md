@@ -167,10 +167,20 @@ candidate: MCP PR #7 `f7cf8781` (on #6), unchanged; no resync needed. Details:
   behaviour unchanged. `verify:desktop` 16/16 steps (`ui` 1,156/1,156, editor 76,
   audio 33, projects incl. v1/v3 → v5 and recovery, chords 44).
 - [x] Rust 386 passed; PHPUnit root 331 (1 skipped, root user) on PHP 8.4.28.
-- [x] MCP: typecheck, lint, vitest 105/105; `verify-parity` against the app candidate
-  58/58 byte-identical.
+- [x] MCP: typecheck, lint, vitest 105/105, `test:package`; `verify-parity` against the app
+  candidate 58/58 byte-identical, and against the hosting image's engine 58/58.
+- [x] `verify:web` 14/14 steps (PHP 8.4 `build:static`, no library drift).
 - [x] v1–v4 migrate to v5 and v6 is refused (`check-contract`, `ContractTest`,
   `ProjectFilesTest`, `verify-projects`).
+- [x] Hosting image built from the commit and run locally (not deployed): health,
+  `presetsWritable: false`, presets read-only (POST 403, DELETE 403/404), static assets,
+  worklet, `application/wasm`, desktop and phone bridges off, uid 1000, no `.env` or
+  `APP_KEY` in the image or logs. The image from `78569cf` **served an engine that
+  doesn't load** (binaryen 108); fixed in `14a6640`, whose image passes 23/23 and loads
+  the engine in Chromium.
+- [x] Responsive pass at 375/393/412 px, landscape and 1440 px in both shells (emulation):
+  no overflow, keyboard focus, no page errors. Mixer faders 35 px wide (pre-existing, parked).
+- [ ] Before the next Netlify `dist/`: `wasm-opt --version` on the laptop (132 known good).
 - [ ] Owner: merge the candidate (closes #24, #26, #27) and MCP #6 → #7; close #25, #22,
   #19, #17, MCP #4.
 - [ ] Owner: ADR-036 (draft) accepted or changed.

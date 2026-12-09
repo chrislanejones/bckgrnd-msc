@@ -133,3 +133,17 @@ a fix belongs in the shared app or behind a shared adapter, not in phone-only co
 - Two root `TrackApiTest` cases fail on PHP 8.3 (rounding); both pass on 8.4.
 - ~~`ProjectFilesTest::test_failed_write_keeps_previous_bytes` fails when run as root.~~
   Mobile Night 4: it skips with the reason under root, and passes as a normal user.
+
+## Night 17 (12-09-2026)
+
+- **Bridge guard fixed fail-closed** (`84a457e`, `340a353`): a malformed method override
+  (`?_method=POST1`) no longer reaches `NativeCallController`. Any verb on
+  `_native/api/call` is 403; an unreadable method is 400 `AMBIGUOUS_REQUEST`. On the
+  Pixel 5, confirm the picker, Save to device and Share still work (they're in-process
+  PHP calls, which the guard doesn't see) and `/diagnostics` still loads.
+- **Unsigned device events**: `/_native/api/events` checks signatures only with
+  `NATIVEPHP_EVENTS_SIGNED=1`. Set it in the phone build and confirm `mobile-shell.js`
+  still receives its events on the device.
+- The phone's `/api/health` now reports `presetsWritable: true` (#27).
+- Not run tonight: any APK build, the WebView check on a device, `PIXEL5_ACCEPTANCE.md`.
+  No device was attached to the cloud session.

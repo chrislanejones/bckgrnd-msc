@@ -949,11 +949,12 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   device event. The app registers no listeners for them today, so nothing acts on one.
   Set the flag in the phone build and check `mobile-shell.js` still gets its events, on
   the Pixel 5. (security, mobile)
-- **An old binaryen builds an engine that doesn't load.** binaryen 108 (Ubuntu 24.04)
-  turns wasm-bindgen 0.2.129's output into a module that fails
-  `WebAssembly.Table.grow()` at instantiation. binaryen 132 is fine; so is the raw output.
-  `scripts/build-engine.mjs` only checks that `wasm-opt` exists. Pin a minimum version
-  there, and check the Dockerfile's Debian binaryen (see NIGHT17_SPEC E). (build)
+- **An old binaryen builds an engine that doesn't load.** *Fixed on Night 17
+  (`14a6640`): the hosting image had shipped one.* binaryen 108 (Ubuntu 24.04, Debian
+  bookworm) turns wasm-bindgen 0.2.129's output into a module that fails
+  `WebAssembly.Table.grow()`. The Dockerfile now takes binaryen 132 from npm, and
+  `build-engine.mjs` refuses an engine that doesn't load. Still open: check the laptop's
+  `wasm-opt --version` before the next Netlify `dist/`. (build)
 - **The phone app's own phone layout** (`workspaces = mobileShell && phone`, the
   `[data-shell="mobile"]` rules) is still a second layout. Converging is a design choice:
   it changes what phone-browser users see. Owner decision before any code. (ADR-035, UI)
@@ -968,3 +969,7 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **PRs to close once the owner agrees:** app #25 (same head as #26, based on `main`),
   #22 (fully contained in #24), #17 and #19 (the competing player), MCP #4 (superseded
   sync). None closed tonight. (process)
+- **Mixer faders are 35 px wide on phones**, under the 44 px touch target the phone
+  layout uses elsewhere (170 px along the throw). Both shells, every phone width; on
+  `main` since `37f27cb`. Eight faders at 44 px plus gaps don't fit 375 px in one row,
+  so it's a layout choice (scroll the bank, or two rows), not a CSS tweak. (UI, mobile)

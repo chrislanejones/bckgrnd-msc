@@ -55,6 +55,19 @@ implementation. Four findings, one fixed tonight:
 | `nativephp/mobile-ui` (^0.11, not pinned) is compiled into the phone build (`NativeServiceProvider::plugins()`), but nothing uses a Native UI component | **Candidate for removal** (Night 17): one less plugin with native code in the APK. Needs an APK build and the WebView check before and after |
 | The `NATIVEPHP_ARCHITECTURE.md` named in the Night 15B plan doesn't exist | `AGENTS.md` and this ADR are the architecture document; no second copy |
 
+## Night 17 re-audit (12-09-2026)
+
+Decision unchanged. Two of the Night 17 items done, one left for the owner:
+
+| Item | Result |
+|---|---|
+| The four `isDesktop()` branches in `projects.ts` | **Done** (`78569cf`): storage, file access and export go through one adapter, `frontend/lib/platform.ts` (`Platform`, per shell, chosen from server-rendered markers, with explicit capabilities). Behaviour unchanged; `verify:desktop` 16/16. `isDesktop()`/`isMobileShell()` now appear only in `native-projects.ts`, `platform.ts` and `app.tsx`'s phone layout |
+| `GuardNativeBridge` | Fixed fail-closed (`84a457e`, `340a353`) after CodeRabbit's critical finding; still shell security, still keep |
+| The phone app's own layout | **Not converged.** It changes what phone-browser users see, so it waits for the owner's choice of one phone layout |
+| Audio lifecycle and sharing adapters | Still only in `mobile-shell.js` (the phone needs them; desktop and web don't yet). A shared interface waits for device testing (Night 18) |
+| `FileSaver` for takes and arrangement files | Not moved; they still use `<a download>`, which works on every shell. Needs the installed desktop app to test |
+| Native code of our own | None added. No Kotlin, Swift, Java, Flutter or React Native |
+
 ## Consequences
 + A feature is built once and reaches the browser, the desktop and the phone together.
   Tonight's arrangement export reached the phone with no mobile code (Mobile Night 3).
