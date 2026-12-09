@@ -1,24 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchTrack } from './api';
 import type { Instrument } from './instrument';
-import { BrowserProjectStore, type ProjectRecord, type ProjectStore } from './project-store';
+import type { ProjectRecord } from './project-store';
 import { asCurrentVersion, canonical, readSnapshot, snapshotOf, type Snapshot } from './snapshot';
 import { DEFAULT_RENDER } from './project-renderer';
 import { exportArrangementWav, exportProject } from './export';
 import { DEFAULT_ARRANGEMENT_RENDER, formatDuration, type ArrangementRenderSettings } from './arrangement-renderer';
 import { isPending } from './scenes';
-import { isDesktop, isMobileShell, MobileProjectStore, NativeProjectStore, nativeAction } from './native-projects';
+import { nativeAction } from './native-projects';
+import { detectPlatform, download, type Platform } from './platform';
 
-export function download(data: BlobPart, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([data], { type }));
-  const a = document.createElement('a'); a.href = url; a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
+export { download };
 
 const RECOVERY_DELAY_MS = 400;
 
 export function useProjects(inst: Instrument) {
-  const store = useRef<ProjectStore>(isDesktop() ? new NativeProjectStore() : isMobileShell() ? new MobileProjectStore() : new BrowserProjectStore());
+  // The shell's adapter (platform.ts), chosen once. Shared code below asks it, not the shell.
+  const [platform] = useState<Platform>(detectPlatform);
+  const store = useRef(platform.store);
   // `pristine` is a track nobody has touched: nothing to save, recover or warn about.
   const state = useRef({ id: crypto.randomUUID() as string, trackId: '', source: null as unknown, name: '', revision: 1, saved: 0, pristine: true, content: '' });
   const isDirty = () => !state.current.pristine && state.current.saved !== state.current.revision;
@@ -95,11 +94,11 @@ export function useProjects(inst: Instrument) {
 
   /** The store is the app's copy. A project saved as a file keeps that file current too. */
   async function updateLinkedFile(s: Snapshot): Promise<string> {
-    if (!isDesktop()) return '';
     try {
-      const { path } = await nativeAction('update-file', { snapshot: s });
+      const linked = await platform.updateLinkedFile(s);
+      if (!linked) return '';
       fileBehind.current = false;
-      return path ? ` · ${path}` : '';
+      return linked.path ? ` · ${linked.path}` : '';
     } catch (e) {
       fileBehind.current = true;
       return ` in the app. The project file was not updated: ${(e as Error).message}`;
@@ -123,8 +122,8 @@ export function useProjects(inst: Instrument) {
       const s = await snapshot();
       if (as) { s.id = crypto.randomUUID(); s.revision = 1; }
       let chosenFile = '';
-      if (as && isDesktop()) {
-        const out = await nativeAction('save-file', { snapshot: s });
+      if (as) {
+        const out = await platform.chooseProjectFile(s);
         if (out.cancelled) return null;
         chosenFile = out.path ? ` · ${out.path}` : '';
       }
@@ -187,10 +186,8 @@ export function useProjects(inst: Instrument) {
       const source = structuredClone(latest.current.track!);
       const s = await snapshot();
       const result = await exportProject(s, source, { ...DEFAULT_RENDER, seconds: seconds ?? 64 * 60 / s.project.params['transport.bpm'] }, controller.signal, setExportProgress);
-      if (isDesktop()) {
-        const out = await nativeAction('export', result.wav.buffer as ArrayBuffer);
-        if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
-      } else download(result.wav.buffer as ArrayBuffer, `${s.project.name}-r${s.revision}.wav`, 'audio/wav');
+      const out = await platform.saveFile(result.wav.buffer as ArrayBuffer, `${s.project.name}-r${s.revision}.wav`, 'audio/wav');
+      if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
       setNotice(`Exported ${s.project.name} · r${s.revision} · ${result.frames} frames`);
     } catch (e) { setNotice(controller.signal.aborted ? 'Export cancelled; project unchanged' : `Export failed: ${(e as Error).message}`); }
     finally { exportJob.current = null; setExportProgress(null); finish(); exportFinished.current = null; }
@@ -218,10 +215,8 @@ export function useProjects(inst: Instrument) {
       const s = await snapshot();
       const { blob, result } = await exportArrangementWav({ snapshot: s, source, fillStyles, beatFills, arrangement }, settings, controller.signal, setExportProgress);
       const name = `${s.project.name}-arrangement-r${s.revision}.wav`;
-      if (isDesktop()) {
-        const out = await nativeAction('export', await blob.arrayBuffer());
-        if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
-      } else download(blob, name, 'audio/wav');
+      const out = await platform.saveFile(blob, name, 'audio/wav');
+      if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
       setNotice(`Exported arrangement · ${result.lengthBars} bars · ${formatDuration(result.seconds)} · ${result.sampleRate / 1000} kHz · ${result.frames} frames${result.notes.length ? ` · ${result.notes[0]}` : ''}`);
     } catch (e) { setNotice(controller.signal.aborted ? 'Export cancelled; project unchanged' : `Export failed: ${(e as Error).message}`); }
     finally { exportJob.current = null; setExportProgress(null); finish(); exportFinished.current = null; }
@@ -275,7 +270,7 @@ export function useProjects(inst: Instrument) {
       const next = name.trim().slice(0, 80);
       if (next && next !== current.name) { current.name = next; current.revision++; current.pristine = false; refresh((v) => v + 1); }
     },
-    native: isDesktop(), nativeOpen,
+    native: platform.capabilities.nativeFileDialogs, nativeOpen,
     async reveal() { try { await nativeAction('reveal'); } catch (e) { setNotice((e as Error).message); } },
     async recoveryFolder() { try { await nativeAction('recovery-folder'); } catch (e) { setNotice((e as Error).message); } },
     save, open, list, exportWav, exportArrangement,
