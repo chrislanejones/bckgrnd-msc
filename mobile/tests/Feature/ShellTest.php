@@ -58,7 +58,7 @@ final class ShellTest extends TestCase
 
     public function test_health_reports_the_mobile_shell_and_the_library(): void
     {
-        $this->getJson('/api/health')->assertOk()->assertJson(['ok' => true, 'shell' => 'mobile'])
+        $this->getJson('/api/health')->assertOk()->assertJson(['ok' => true, 'shell' => 'mobile', 'presetsWritable' => true])
             ->assertJsonPath('tracks', fn ($n) => $n > 0);
     }
 }
