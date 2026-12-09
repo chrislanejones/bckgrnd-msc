@@ -36,6 +36,9 @@ final class GuardNativeBridge
     /** Bridge methods the page may call itself. None today. */
     public const ALLOWED = [];
 
+    /** NativePHP Mobile's bridge route (vendor/nativephp/mobile/routes/api.php). */
+    private const BRIDGE_URI = '_native/api/call';
+
     public function handle(Request $request, Closure $next): Response
     {
         // Read the method once, before anything else does. Symfony caches POST and
@@ -81,8 +84,15 @@ final class GuardNativeBridge
         return false;
     }
 
+    /**
+     * By controller class, or by NativePHP's URI for it, so a renamed or wrapped
+     * controller in a later NativePHP release is still the guard's (Night 17 review).
+     */
     private function routesToTheBridge(Route $route): bool
     {
+        if (trim($route->uri(), '/') === self::BRIDGE_URI) {
+            return true;
+        }
         $uses = $route->getAction('uses');
         $class = is_string($uses) ? explode('@', $uses)[0] : (string) $route->getAction('controller');
 

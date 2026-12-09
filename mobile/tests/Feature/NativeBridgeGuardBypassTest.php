@@ -97,6 +97,19 @@ final class NativeBridgeGuardBypassTest extends TestCase
         }
     }
 
+    /** A later NativePHP that renames or wraps the controller keeps the same URI: still guarded. */
+    public function test_the_bridge_uri_is_guarded_whatever_handles_it(): void
+    {
+        $reached = false;
+        \Illuminate\Support\Facades\Route::post('_native/api/call', function () use (&$reached) {
+            $reached = true;
+
+            return response()->json(['status' => 'success']);
+        });
+        $this->postJson('/_native/api/call', self::EXFILTRATE)->assertForbidden();
+        $this->assertFalse($reached);
+    }
+
     /** The method name can't be smuggled through the query while the body says something else. */
     public function test_a_query_string_method_is_refused_too(): void
     {
