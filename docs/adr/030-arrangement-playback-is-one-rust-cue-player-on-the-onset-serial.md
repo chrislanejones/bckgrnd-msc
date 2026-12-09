@@ -52,7 +52,7 @@ copies them in. Live, offline and MCP all hand the same cues to the same engine.
 - An arrangement names slots, not mixes. The same file can sound different in another
   session with other scene slots.
 - Scene pattern lanes don't play yet (parked). A scene with pattern changes doesn't
-  sound like it did live.
+  sound like it did live. *Fixed on Night 17: see the addendum below.*
 - Playback isn't locked. A performer's scene, fill or effect still plays over it
   through the same request slots, and the latest one wins.
 - A user scene pending for exactly the end onset is canceled by the end, because end of
@@ -76,3 +76,25 @@ phrase rule in `queue_fill_at`, say) quietly moved arrangement cues off their st
 because the player borrows those paths.
 Early warning sign to watch for: an offline render or MCP render of a file that doesn't
 match the live play of it, or a request to "save the scenes with the arrangement."
+
+## Addendum, Night 17 (12-09-2026): scene lanes play
+
+A scene slot's pattern lanes now land with the arrangement's scene cues, Fill into
+landings and Rise landings, where a launch's land, live and offline alike (CodeRabbit's
+Major finding on MCP #6). The compiler sends each landed slot's lanes once
+(`arrangement_load_lanes`); `arrangement_play` gives each landing cue its own copy,
+because lanes move into the track when they land; when it lands, the lanes it replaces
+take the copy's place, so the audio path still neither allocates nor frees. An
+arrangement whose landed slots set no lanes sends none and plays sample for sample as
+before. The slot-naming risk in the pre-mortem stands: the lanes are the session's
+slots', as the mixes are.
+
+- Memory: each landing cue holds its own copy of its slot's lanes while loaded (a drum
+  lane is 1 KiB; a note lane is about 10 KiB plus its pitches). The load adds the copies
+  up and refuses with 4 past 64 MiB (`LANE_COPY_BYTES`), before Play makes any: about 800
+  landings of the largest possible slot, or every cue the contract allows for a slot
+  with a kick lane.
+- Landings the host hears after a track or project load (posted before it) are ignored:
+  the host keeps the deck's load generation with what it plays.
+- The host adopts the landed lanes into the pattern editor as a launch's are, so the
+  screen and the engine agree during and after playback.

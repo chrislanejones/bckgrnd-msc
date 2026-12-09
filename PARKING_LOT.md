@@ -720,9 +720,8 @@ not. Things to settle before or while building it:
 - **WAV export of an arrangement is deferred to Night 14.** Playback came first, as the
   brief asked. The plan, Chris's mockup and the memory cap are in `docs/NIGHT14_SPEC.md`.
   (Night 14)
-- **A scene's pattern lanes don't play in an arrangement.** Cues carry the slot's mix and
-  crash only. Lanes are moved into the track when they land, so each scene cue would need
-  its own copy made at load time. Said in the compiler's notes. (Silas)
+- ~~**A scene's pattern lanes don't play in an arrangement.**~~ Fixed 12-09-2026 (Night 17):
+  each landing cue gets its own copy at Play (ADR-030 addendum).
 - **An arrangement names slots, not mixes.** It plays this session's slots as they are
   now, so the same file can sound different in another session or headless (ADR-030's
   pre-mortem). A Night 15 headless render must say whose slots it used. (Dara, Night 15)
@@ -976,10 +975,9 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   so it's a layout choice (scroll the bank, or two rows), not a CSS tweak. (UI, mobile)
 - **CodeRabbit's three Major findings on MCP #6**, merged without a fix (none critical; two
   are in the shared runtime the MCP vendors, so the fix belongs in the app, then a resync):
-  - Arrangement playback applies a scene slot's mix vector but not its custom lane
-    patterns (a Sparse slot's own kick pattern keeps the project's kick after the cue).
-    `vendor/shared/runtime.js:2493`. Check against ADR-030/033 and decide, then fix in
-    the app's shared player. Parity can't catch it: both sides share the code. (music, runtime)
+  - ~~Arrangement playback applies a scene slot's mix vector but not its custom lane
+    patterns.~~ Fixed 12-09-2026 in the app's shared player and engine (ADR-030
+    addendum), then resynced to the MCP. (music, runtime)
   - Duplicating in a very long arrangement (1,024 bars of eight-step repeats) revalidates
     every pair for each candidate position: billions of checks. Fine at real sizes;
     bound the search before it matters. `vendor/shared/runtime.js:2204`. (performance)

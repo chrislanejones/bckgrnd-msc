@@ -43,7 +43,8 @@ becomes a `Blob`'s parts. Up to 30 minutes of music; 44.1 or 48 kHz, 16-bit ster
   nominal; the file's own length is exact.
 - Scenes render as the project's slots have them, without their pattern changes, as
   live arrangement playback plays them (ADR-030). PR #19's player sent scene lanes; main's
-  doesn't, so neither does the export.
+  doesn't, so neither does the export. *Night 17: both now play them (ADR-030's
+  addendum); the render's context passes the source track so factory lanes resolve.*
 - The main thread still holds the finished file (as Blob parts), and the desktop and the
   phone each pass it on whole: the 30-minute cap bounds that at about 346 MB.
 

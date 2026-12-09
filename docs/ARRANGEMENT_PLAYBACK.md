@@ -9,9 +9,9 @@ own.
 
 ```
 arrangement JSON ──► compileArrangement (frontend/lib/arrangement-playback.ts, no DOM)
-                         │  cues + four scene vectors + length + start state + notes
+                         │  cues + four scene vectors + slot lanes + length + start + notes
                          ▼
-                  Engine::arrangement_load / arrangement_play (engine-core/src/arrange.rs)
+                  Engine::arrangement_load_lanes / arrangement_play (engine-core/src/arrange.rs)
                          │  the onset serial is the clock
                  ┌───────┴────────┐
           live (worklet)    offline render (Night 14: same engine, same cues)
@@ -33,6 +33,15 @@ arrangement's bar lines are the song's bar lines.
 | Fill (bar or beat) | `queue_fill_at` right after onset `at - 1`, as a press would; the engine starts it on the next eligible onset. | `at` |
 | Fill into | `queue_fill_into`, the same way: the fill at `at`, the scene on the next bar line. | `at`, landing at the bar line |
 | Rise (+ Fill) | `queue_build_with_length`, the same way. A Rise has no landing vector: it rises to the slot's mix, as a live Rise does. | `at`, landing at `at + bars * 16` |
+
+**A scene's pattern lanes** (Night 17) land with it, where a launch's land: a scene
+cue's and a Fill into's after the scene's targets and before `scene applied`, a Rise's
+on the onset it lands, before `build applied`. Each posts `patterns applied` (32) with
+the scene's (or build's) request id. Lanes move into the track when they land, so
+`arrangement_play` gives every cue that lands a slot with lanes its own copy (a message,
+not the audio path). When it lands, the lanes it replaces take the copy's place, so
+nothing is allocated or freed while it plays. What landed stays after the end, as a
+launch's lanes do.
 | Beat Repeat | `set_repeat_division` and `gesture_begin` right after onset `at - 1`, under the player's own token, renewed on every onset it holds; let go on onset `at + length`, before the stutter would capture again. | `at` to `at + length` |
 
 Step 0's fills, Rise and repeat are asked for by `arrangement_play` itself, after Play
@@ -79,8 +88,8 @@ Beat Repeat's division, and the mix (every scene parameter and every stem).
 
 ## What the compiler decides
 
-`compileArrangement(doc, context)` returns `{ cues, scenes, lengthSteps, start, seconds,
-notes }`, or a refusal in plain English:
+`compileArrangement(doc, context)` returns `{ cues, scenes, lanes, lengthSteps, start,
+seconds, notes }`, or a refusal in plain English:
 
 | Refused when | Says |
 |---|---|
@@ -91,9 +100,12 @@ notes }`, or a refusal in plain English:
 
 And it decides, with a note:
 
-- **Scenes play as this session's slots have them now**, without their pattern lanes.
-  An arrangement names slots, not mixes; a scene's pattern changes don't travel with
-  it yet (PARKING_LOT).
+- **Scenes play as this session's slots have them now**, their pattern lanes included
+  (Night 17). An arrangement names slots, not mixes, so the same file can sound
+  different with other slots (ADR-030). The lanes are compiled as a launch compiles
+  them (`scenePayload`): a `{ factory: true }` lane is the track's own, which needs the
+  context's `track`. Without it the compiler sends no lanes and its note says
+  "without their pattern changes".
 - **A fill with no style, and a Rise's fill** (the arrangement records none), play the
   style the take started with, when that was a style, else Classic. Random and Rotate
   are never used: they would make the same arrangement play differently each time. A
@@ -111,16 +123,23 @@ Eight numbers per cue (`CUE_WIDTH`), sorted by step:
 | Repeat | 4 | at | division 4/8/16 | length (steps) | | | |
 
 Slots are full, sparse, build, drop (0-3). `scenes` is the four slots' 44-value vectors
-in that order. `arrangement_load` checks every cue again (grid, span, landing before the
+in that order. `lanes` (Night 17) is, for each slot in that order, a count `n` then `n`
+numbers of pattern payload (`docs/NIGHT4_PROTOCOL.md`), 0 for a slot that sets no lanes
+or that no event lands; it is empty when none does, and then the engine is sent exactly
+what it was before Night 17. `arrangement_load` checks every cue again (grid, span, landing before the
 end, sorted, fill index on the loaded track) and refuses the whole load with 1 (malformed),
-2 (no such fill) or 3 (one is playing); what was loaded stays.
+2 (no such fill) or 3 (one is playing); `arrangement_load_lanes` also refuses with 4 when
+the landing cues' copies of their slots' lanes would pass 64 MiB (`LANE_COPY_BYTES`). What
+was loaded stays. The worklet refuses with 5, before the engine sees it, an arrangement
+compiled for the deck's previous track: a track or project loaded while Play was starting.
 
 ## Engine API
 
 | Call | Does |
 |---|---|
-| `arrangement_load(cues, scenes, length_steps) -> u8` | Copies it in (a message; the only allocation). |
-| `arrangement_play() -> bool` | Play from song step 0, then step 0's requests. `arrangement started` (70, `a` = length). |
+| `arrangement_load(cues, scenes, length_steps) -> u8` | Copies it in (a message). The same as `arrangement_load_lanes` with no lanes. |
+| `arrangement_load_lanes(cues, scenes, lanes, length_steps) -> u8` | With the slots' lanes (Night 17). Malformed lanes refuse the whole load with 1; copies past 64 MiB with 4. |
+| `arrangement_play() -> bool` | Play from song step 0, then step 0's requests. `arrangement started` (70, `a` = length). Makes each landing cue's copy of its lanes. |
 | `arrangement_playing() -> bool` | |
 | `arrangement_step() -> f64` | The step of the last onset, -1 before the first or when none plays. |
 | `arrangement_length() -> u32` | 0 when none is loaded. |
@@ -136,7 +155,8 @@ swing, loop, division, mix, on screen too), and plays it on the live deck.
 `inst.arrangement.stopPlayback()` is an ordinary Stop. `inst.arrangement.playback` is
 `{ status: 'idle' | 'playing' | 'ended', step, lengthSteps, seconds, notes, endedBy,
 message }`. A scene or Rise the arrangement lands shows on the faders and as
-"<scene> active (arrangement)".
+"<scene> active (arrangement)", and its lanes are adopted into the pattern editor as a
+launch's are (one undoable step, not sent again).
 
 The drawer's edit toolbar starts with **Play** (Stop while playing) and draws a playhead
 across the ruler and lanes.
@@ -145,13 +165,14 @@ across the ruler and lanes.
 
 | Check | Covers |
 |---|---|
-| `cargo test arrange_tests` (10) | Every kind on its own step at 44.1, 48 and 96 kHz; past the song's end; around a one-bar loop; step 0; a repeat longer than the 3 s lease; the end plays nothing of its step; Stop, Panic, seek, Play, a track load and a brake end it with their reason; load refusals; the same render sample for sample twice and in 128- or 37-frame blocks. |
-| `tests/no_alloc.rs` | A whole arrangement of every kind, to its end, allocates and frees nothing. |
+| `cargo test arrange_tests` (15) | Every kind on its own step at 44.1, 48 and 96 kHz; past the song's end; around a one-bar loop; step 0; a repeat longer than the 3 s lease; the end plays nothing of its step; Stop, Panic, seek, Play, a track load and a brake end it with their reason; load refusals; the same render sample for sample twice and in 128- or 37-frame blocks. Night 17: a slot's lanes land with the scene, Fill into and Rise on their steps, before the scene; the same slot lands them every time and again on the next Play; `arrangement_load` and empty or all-zero lanes render the same samples (two renders of
+this engine; the MCP's `verify-parity` compares against the previous bundle); malformed lanes are refused; copies past the budget are refused at load. |
+| `tests/no_alloc.rs` | A whole arrangement of every kind, to its end, allocates and frees nothing; so does one landing a drum and a note lane with every landing kind, played twice. |
+| `check:arrangement-render` | Night 17: live and offline compile the same lanes; Sparse's own kick and Drop's factory kick land on their steps in the WAV; the samples are the same up to the first landing. |
 | `verify-ui-arrangement` (8) | Play, the playhead, the scene on the status line, six bars to the end in real time, Stop, a refusal, no page errors. |
 
 ## Not yet
 
 - Offline WAV render of an arrangement (Night 14, `docs/NIGHT14_SPEC.md`).
-- A scene's pattern lanes.
 - Starting from a bar other than 1, and following the playhead while editing.
 - MCP tools that compile and render an arrangement (Night 15).

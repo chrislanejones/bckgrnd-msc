@@ -20,7 +20,7 @@
  * | Memory | Constant: the file comes out in 64 Ki-frame chunks; nothing grows with its length but the chunks the caller keeps |
  * | Limit | 30 minutes of music |
  *
- * Scenes play as the project's slots have them, without their pattern changes, exactly
+ * Scenes play as the project's slots have them, their pattern lanes included, exactly
  * as live arrangement playback plays them (docs/ARRANGEMENT_PLAYBACK.md).
  *
  * Pure: no DOM, no files. The browser runs it in the export worker; the MCP can run it
@@ -58,6 +58,7 @@ export interface ArrangementEngine extends RenderEngine {
   set_loop(bars: number): void;
   set_repeat_division(division: number): void;
   arrangement_load(cues: Float32Array, scenes: Float32Array, lengthSteps: number): number;
+  arrangement_load_lanes(cues: Float32Array, scenes: Float32Array, lanes: Float32Array, lengthSteps: number): number;
   arrangement_play(): boolean;
   arrangement_playing(): boolean;
   arrangement_end_offset(): number;
@@ -85,6 +86,7 @@ export function renderContext(project: Project, source: TrackArrangement, fillSt
     trackId: project.trackId,
     live: { params: project.params, stems: project.stems, swing: project.params['transport.swing'] },
     scenes: project.scenes.slots,
+    track: source,
     fillStyles,
     beatFills,
     fillCount: withFillStyles(source, fillStyles, beatFills).fills?.length ?? 0,
@@ -271,7 +273,9 @@ export async function renderArrangement(
     applyProject(engine, { ...input.snapshot, project }, withFillStyles(input.source, input.fillStyles, input.beatFills));
     engine.set_loop(compiled.start.loopBars);
     engine.set_repeat_division(compiled.start.repeatDivision);
-    const refused = engine.arrangement_load(compiled.cues, compiled.scenes, compiled.lengthSteps);
+    const refused = compiled.lanes.length
+      ? engine.arrangement_load_lanes(compiled.cues, compiled.scenes, compiled.lanes, compiled.lengthSteps)
+      : engine.arrangement_load(compiled.cues, compiled.scenes, compiled.lengthSteps);
     if (refused !== 0) throw new Error(`The engine refused the arrangement (refusal ${refused}).`);
     // Every render starts the noise where a fresh worker does: byte-for-byte repeatable.
     engine.reset_noise();

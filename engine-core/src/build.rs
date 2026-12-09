@@ -726,6 +726,8 @@ impl Engine {
                     debug_assert_eq!(lanes.link, b.request_id);
                     self.apply_patterns(lanes, step as i32);
                 }
+                // An arrangement's Rise lands its slot's lanes the same way (Night 17).
+                self.arrangement_lanes(b.request_id, step as i32);
                 if b.accent {
                     self.accent_due = Some(b.request_id);
                 }
