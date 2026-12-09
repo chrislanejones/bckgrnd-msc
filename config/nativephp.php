@@ -130,6 +130,16 @@ return [
         'netlify.toml',
         'start.sh',
         'screenshots',
+        // The phone shell is its own app (ADR-031); on a developer machine mobile/ also
+        // holds its vendor/ and the Android build tree, none of which the desktop reads (Night 19).
+        'mobile',
+        // Repository and web-hosting files, not app runtime (Night 19).
+        'AGENTS.md',
+        'CLAUDE.md',
+        'Dockerfile',
+        'docker',
+        'render.yaml',
+        'eslint.config.js',
     ],
 
     // Disabled until a real, tested update feed is configured.
