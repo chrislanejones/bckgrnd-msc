@@ -46,7 +46,12 @@ The regular roadmap resumes after the Pixel 5 test.
 
 ## Quick start
 
-Build environment: PHP ≥8.4.1, Node ≥22, pnpm 10.26, Rust, wasm-pack and wasm-opt.
+Build environment: PHP ≥8.4.1, Node ≥22, pnpm 10.26, and the pinned engine toolchain:
+Rust 1.98.1 (`engine-core/rust-toolchain.toml`; rustup installs it), wasm-pack 0.15.0
+(`cargo install wasm-pack --version 0.15.0 --locked`) and wasm-opt 132
+(`npm install --global binaryen@132.0.0`). `pnpm run build:engine` refuses other versions
+and prints the engine's sha256: the same source and toolchain give the same bytes on any
+machine.
 The installed desktop app includes PHP and all audio assets; playback and WAV
 export need none of these developer tools.
 

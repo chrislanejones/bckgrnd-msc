@@ -1,0 +1,9 @@
+# The Rust the engine is built and tested with (Night 18). rustup installs it on first use,
+# so `cargo test` and `pnpm run build:engine` use the same compiler everywhere: the laptop,
+# the hosting image (Dockerfile) and a cloud session. Change it together with the
+# Dockerfile, and rebuild and compare the engine (`scripts/build-engine.mjs` prints its hash).
+[toolchain]
+channel = "1.98.1"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"
+components = ["rustfmt", "clippy"]
