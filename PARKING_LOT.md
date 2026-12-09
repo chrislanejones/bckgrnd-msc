@@ -966,10 +966,25 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **The lockfile's Playwright wants a newer headless shell than this cloud image has.**
   The browser checks take `PLAYWRIGHT_CHROMIUM`; tonight they ran on
   `/opt/pw-browsers/chromium`. (environment)
-- **PRs to close once the owner agrees:** app #25 (same head as #26, based on `main`),
-  #22 (fully contained in #24), #17 and #19 (the competing player), MCP #4 (superseded
-  sync). None closed tonight. (process)
+- ~~**PRs to close once the owner agrees.**~~ Done 12-09-2026 with the owner's approval:
+  app #28 merged (`c31627cb`; GitHub marked #24, #27 and #22 merged with it), #26 and
+  #19 closed, #25 and #17 closed by the owner; MCP #6 (`d6556f28`) and #7 (`db3e33ac`)
+  merged, MCP #4 closed. (process)
 - **Mixer faders are 35 px wide on phones**, under the 44 px touch target the phone
   layout uses elsewhere (170 px along the throw). Both shells, every phone width; on
   `main` since `37f27cb`. Eight faders at 44 px plus gaps don't fit 375 px in one row,
   so it's a layout choice (scroll the bank, or two rows), not a CSS tweak. (UI, mobile)
+- **CodeRabbit's three Major findings on MCP #6**, merged without a fix (none critical; two
+  are in the shared runtime the MCP vendors, so the fix belongs in the app, then a resync):
+  - Arrangement playback applies a scene slot's mix vector but not its custom lane
+    patterns (a Sparse slot's own kick pattern keeps the project's kick after the cue).
+    `vendor/shared/runtime.js:2493`. Check against ADR-030/033 and decide, then fix in
+    the app's shared player. Parity can't catch it: both sides share the code. (music, runtime)
+  - Duplicating in a very long arrangement (1,024 bars of eight-step repeats) revalidates
+    every pair for each candidate position: billions of checks. Fine at real sizes;
+    bound the search before it matters. `vendor/shared/runtime.js:2204`. (performance)
+  - `skills/background-music/SKILL.md:180` (MCP): render with the same `project_path` the
+    arrangement was created with, or it renders against the factory scenes. (MCP docs)
+- **MCP #6's CI** failed once on a timeout (`test/beats.test.ts` took 6.3 s against
+  vitest's 5 s default on Node 22); #7, which contains it, passed on Node 22 and 24, and
+  all 105 tests pass locally. Give that test an explicit timeout. (QA, MCP)

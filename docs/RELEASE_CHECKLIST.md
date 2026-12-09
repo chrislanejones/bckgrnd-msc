@@ -181,8 +181,9 @@ candidate: MCP PR #7 `f7cf8781` (on #6), unchanged; no resync needed. Details:
 - [x] Responsive pass at 375/393/412 px, landscape and 1440 px in both shells (emulation):
   no overflow, keyboard focus, no page errors. Mixer faders 35 px wide (pre-existing, parked).
 - [ ] Before the next Netlify `dist/`: `wasm-opt --version` on the laptop (132 known good).
-- [ ] Owner: merge the candidate (closes #24, #26, #27) and MCP #6 → #7; close #25, #22,
-  #19, #17, MCP #4.
+- [x] Owner approved, 12-09-2026: app #28 merged (`c31627cb`); MCP #6 (`d6556f28`) and #7
+  (`db3e33ac`) merged; #26, #19 and MCP #4 closed; #25 and #17 closed by the owner;
+  #24, #27 and #22 marked merged by GitHub.
 - [ ] Owner: ADR-036 (draft) accepted or changed.
 - [ ] Installed NativePHP Desktop: build, install, menu launch, offline playback, v5
   save/reopen, older migrations, Save As, `.bak`, moved-file warning, arrangement
