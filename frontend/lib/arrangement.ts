@@ -333,6 +333,74 @@ function added(before: Arrangement, next: Arrangement): Conflict[] {
   return validate(next).filter((c) => !had.has(conflictKey(c)));
 }
 
+/**
+ * Whether intervals overlap `[s, e)`, over `spans` sorted once: the starts before `e`,
+ * and the furthest end among them. O(log n) a query, so a search can ask at every place.
+ */
+function overlapIndex(spans: [number, number][]): (s: number, e: number) => boolean {
+  const sorted = [...spans].sort((x, y) => x[0] - y[0]);
+  const starts = sorted.map((x) => x[0]);
+  const reach: number[] = [];
+  let far = -Infinity;
+  for (const [, end] of sorted) reach.push((far = Math.max(far, end)));
+  return (s, e) => {
+    const k = firstAtOrAfter(starts, e);
+    return k > 0 && reach[k - 1]! > s;
+  };
+}
+
+/** The first index of sorted `xs` holding `v` or more (`xs.length` if none). */
+function firstAtOrAfter(xs: readonly number[], v: number): number {
+  let lo = 0;
+  let hi = xs.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (xs[mid]! < v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * Whether `x`, added to `a` under a new id, would add a conflict: exactly the conflicts
+ * `validate` finds that involve `x` (its grid and the end, a scene change on its step, a
+ * change inside a Rise, overlapping Rises, fills or repeats), with `a`'s indexed once.
+ * `duplicate` asks it at every place it tries, instead of validating the whole document
+ * twice a place (billions of pairs in a long arrangement of short events). `commit`
+ * still validates the result.
+ */
+export function clashTester(a: Arrangement): (x: ArrangementEvent) => boolean {
+  const end = a.lengthBars * STEPS_PER_BAR;
+  const changes = sceneChanges(a).map((c) => c.at);
+  const changeSet = new Set(changes);
+  const riseSpans = overlapIndex(a.events.filter((e) => e.kind === 'rise').map(spanOf));
+  const fillSpans = overlapIndex(a.events.flatMap((e) => {
+    const span = fillSpanOf(e);
+    return span ? [span] : [];
+  }));
+  const repeatSpans = overlapIndex(a.events.filter((e) => e.kind === 'repeat').map(spanOf));
+  return (x) => {
+    if (!onGrid(x) || x.at >= end) return true;
+    const [from, to] = spanOf(x);
+    if (x.kind !== 'scene' && to > end) return true;
+    const landing = landingOf(x);
+    if (landing !== null) {
+      if (x.kind !== 'scene' && landing >= end) return true;
+      // On another change's step, or inside a Rise (start included, landing not).
+      if (changeSet.has(landing) || riseSpans(landing, landing + 1)) return true;
+    }
+    if (x.kind === 'rise') {
+      if (riseSpans(from, to)) return true;
+      // A change between its start and its landing.
+      const k = firstAtOrAfter(changes, x.at);
+      if (k < changes.length && changes[k]! < landing!) return true;
+    }
+    const fill = fillSpanOf(x);
+    if (fill && fillSpans(fill[0], fill[1])) return true;
+    return x.kind === 'repeat' && repeatSpans(from, to);
+  };
+}
+
 // ---- Making one -----------------------------------------------------------------------
 
 const sortEvents = (events: ArrangementEvent[]) =>
@@ -806,9 +874,10 @@ export class ArrangementEditor {
     const g = effectiveGrid(e, this.snap);
     const end = doc.lengthBars * STEPS_PER_BAR;
     const copyId = this.newId();
+    const clashes = clashTester(doc);
     for (let at = e.at + g.step; at < end; at += g.step) {
-      const next = { ...doc, events: sortEvents([...doc.events, { ...e, id: copyId, at }]) };
-      if (added(doc, next).length === 0) return this.commit(next, copyId, '');
+      const copy = { ...e, id: copyId, at };
+      if (!clashes(copy)) return this.commit({ ...doc, events: sortEvents([...doc.events, copy]) }, copyId, '');
     }
     return { ok: false, reason: `No free place after the ${eventName(e)} before the end.` };
   }
