@@ -6,6 +6,7 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Native\Mobile\Http\Controllers\NativeCallController;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -37,35 +38,60 @@ final class GuardNativeBridge
 
     public function handle(Request $request, Closure $next): Response
     {
-        if (! $this->isBridgeCall($request)) {
+        // Read the method once, before anything else does. Symfony caches POST and
+        // only then throws on a malformed override (`_method=POST1`), so a later
+        // read would see POST and route to the bridge. An unreadable request is
+        // refused here, never passed on (Night 17, CodeRabbit on PR #24).
+        try {
+            $request->getMethod();
+            $isBridgeCall = $this->isBridgeCall($request);
+        } catch (\Throwable) {
+            return $this->refuse(400, 'AMBIGUOUS_REQUEST', 'bckgrnd-msc refuses a request it cannot read unambiguously.');
+        }
+
+        if (! $isBridgeCall) {
             return $next($request);
         }
 
         $method = $request->input('method');
-        if (is_string($method) && in_array($method, self::ALLOWED, true)) {
+        if (is_string($method) && in_array($method, self::ALLOWED, true) && $request->isMethod('POST')) {
             return $next($request);
         }
 
-        return response()->json([
-            'status' => 'error',
-            'code' => 'NOT_FROM_THE_PAGE',
-            'message' => 'bckgrnd-msc does not let the page call native functions directly.',
-        ], 403);
+        return $this->refuse(403, 'NOT_FROM_THE_PAGE', 'bckgrnd-msc does not let the page call native functions directly.');
     }
 
     /**
-     * Whether the router would send this request to NativePHP's call controller. The
-     * router decides, not a string compare, so percent-encoding, doubled slashes or
-     * case can't route to it past this check.
+     * Whether any route to NativePHP's call controller matches this request's path,
+     * whatever its HTTP method. The router's own validators decide (URI, host,
+     * scheme), not a string compare, so percent-encoding, doubled slashes or case
+     * can't reach the controller past this check. Ignoring the method means a
+     * method override, a verb the route doesn't list or one the router answers
+     * itself (OPTIONS) is still the guard's to refuse. Errors propagate to handle(),
+     * which refuses: the guard fails closed.
      */
     private function isBridgeCall(Request $request): bool
     {
-        try {
-            $route = app('router')->getRoutes()->match($request);
-        } catch (\Throwable) {
-            return false; // 404 or 405: the router won't reach the controller either.
+        foreach (app('router')->getRoutes()->getRoutes() as $route) {
+            if ($this->routesToTheBridge($route) && $route->matches($request, false)) {
+                return true;
+            }
         }
 
-        return ltrim((string) $route->getControllerClass(), '\\') === NativeCallController::class;
+        return false;
+    }
+
+    private function routesToTheBridge(Route $route): bool
+    {
+        $uses = $route->getAction('uses');
+        $class = is_string($uses) ? explode('@', $uses)[0] : (string) $route->getAction('controller');
+
+        return ltrim($class, '\\') === NativeCallController::class
+            || ltrim((string) $route->getControllerClass(), '\\') === NativeCallController::class;
+    }
+
+    private function refuse(int $status, string $code, string $message): Response
+    {
+        return response()->json(['status' => 'error', 'code' => $code, 'message' => $message], $status);
     }
 }
