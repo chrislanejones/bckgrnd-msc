@@ -29,7 +29,7 @@ desktop app, so nothing else on a web host writes files.
 
 | Stage | Base | Does |
 |---|---|---|
-| build | `node:24-bookworm` + Rust 1.98.1, wasm-pack 0.15.0, binaryen | `pnpm run build:engine && pnpm run build` |
+| build | `node:24-bookworm` + Rust 1.98.1, wasm-pack 0.15.0, binaryen 132 (npm; bookworm's 108 breaks the engine) | `pnpm run build:engine && pnpm run build` |
 | run | `dunglas/frankenphp:1-php8.4-bookworm` | Composer without dev packages, the built `public/`, Caddy on **:8080**, as user `app` |
 
 - **No `.git` in the build:** pass the commit as `BCKGRND_APP_COMMIT` (a build arg) for the
