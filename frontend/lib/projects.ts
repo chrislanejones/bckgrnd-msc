@@ -61,16 +61,16 @@ export function useProjects(inst: Instrument) {
   }
   async function list() {
     try { setRecords(await store.current.list()); }
-    catch (e) { setNotice(`Storage unavailable: ${(e as Error).message}`); }
+    catch (e) { setNotice(storageUnavailable(e)); }
   }
-  useEffect(() => { void list().catch((e: Error) => setNotice(`Storage unavailable: ${e.message}`)); }, []);
+  useEffect(() => { void list().catch((e: Error) => setNotice(storageUnavailable(e))); }, []);
   const flushRecovery = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!p || !dirty || loading.current || blocked) return;
     // A fader drag is a revision per tick; hash and write once it settles.
     flushRecovery.current = () => {
       flushRecovery.current = null;
-      void snapshot().then((s) => store.current.recover(s)).catch((e: Error) => setNotice(`Recovery write failed: ${e.message}`));
+      void snapshot().then((s) => store.current.recover(s)).catch((e: Error) => setNotice(`Couldn't write the recovery copy (${e.message}). Save, or Download project file, to keep this work.`));
     };
     const timer = window.setTimeout(() => flushRecovery.current?.(), RECOVERY_DELAY_MS);
     return () => { window.clearTimeout(timer); flushRecovery.current = null; };
@@ -188,7 +188,7 @@ export function useProjects(inst: Instrument) {
       const result = await exportProject(s, source, { ...DEFAULT_RENDER, seconds: seconds ?? 64 * 60 / s.project.params['transport.bpm'] }, controller.signal, setExportProgress);
       const out = await platform.saveFile(result.wav.buffer as ArrayBuffer, `${s.project.name}-r${s.revision}.wav`, 'audio/wav');
       if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
-      setNotice(`Exported ${s.project.name} · r${s.revision} · ${result.frames} frames`);
+      setNotice(`Exported ${s.project.name} · r${s.revision} · ${formatDuration(result.frames / DEFAULT_RENDER.sampleRate)} WAV`);
     } catch (e) { setNotice(controller.signal.aborted ? 'Export cancelled; project unchanged' : `Export failed: ${(e as Error).message}`); }
     finally { exportJob.current = null; setExportProgress(null); finish(); exportFinished.current = null; }
   }
@@ -217,7 +217,7 @@ export function useProjects(inst: Instrument) {
       const name = `${s.project.name}-arrangement-r${s.revision}.wav`;
       const out = await platform.saveFile(blob, name, 'audio/wav');
       if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
-      setNotice(`Exported arrangement · ${result.lengthBars} bars · ${formatDuration(result.seconds)} · ${result.sampleRate / 1000} kHz · ${result.frames} frames${result.notes.length ? ` · ${result.notes[0]}` : ''}`);
+      setNotice(`Exported arrangement · ${result.lengthBars} bars · ${formatDuration(result.seconds)} · ${result.sampleRate / 1000} kHz WAV${result.notes.length ? ` · ${result.notes[0]}` : ''}`);
     } catch (e) { setNotice(controller.signal.aborted ? 'Export cancelled; project unchanged' : `Export failed: ${(e as Error).message}`); }
     finally { exportJob.current = null; setExportProgress(null); finish(); exportFinished.current = null; }
   }
@@ -305,4 +305,9 @@ function reasonOf(e: unknown): string {
   if (err?.message) return err.message;
   if (err?.name === 'AbortError') return 'it was interrupted before it finished.';
   return 'no reason was given.';
+}
+
+/** Project storage refused (a private window, a full disk, a blocked IndexedDB): say what still works. */
+function storageUnavailable(e: unknown): string {
+  return `Projects can't be saved here (${reasonOf(e)}). You can keep playing; Download project file keeps a copy of your work.`;
 }

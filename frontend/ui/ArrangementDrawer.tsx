@@ -990,7 +990,13 @@ export function ArrangementDrawer({
 
       {empty && !editing ? (
         <div className="arrangement-empty">
-          <p>{take ? 'Nothing in this take yet: scenes, fills, Rises and repeats show here as they apply.' : 'No take yet: press Rec, then perform.'}</p>
+          <p>
+            {take
+              ? 'Nothing in this take yet: scenes, fills, Rises and repeats show here as they apply.'
+              : editor && !working
+                ? 'An arrangement places scenes, fills and Rises along the bars. Start an empty one, or press Rec and perform to arrange a take.'
+                : 'No take yet: press Rec, then perform.'}
+          </p>
           {editor && !working ? (
             <button type="button" className="arrangement-action tap" onClick={() => act(editor.startEmpty(), { select: null })}>
               Start an empty arrangement
