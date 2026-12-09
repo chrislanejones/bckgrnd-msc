@@ -10,8 +10,9 @@
 import { validate, SCENE_SLOTS, type Arrangement, type ArrangementEvent, type SceneSlot } from './arrangement';
 import { sceneVector, SCENE_VECTOR_LENGTH } from './scenes';
 import { FILL_STYLES, fillIndex, type FillLength, type FillStyle } from './fills';
-import type { Fill } from './types';
+import type { Fill, TrackArrangement } from './types';
 import type { StemSettings } from './contract';
+import { compileLanes, factoryPattern, isFactoryRef, type LaneId, type ScenePatterns } from './patterns';
 
 /** Numbers per cue (`CUE_WIDTH` in arrange.rs). */
 export const CUE_WIDTH = 8;
@@ -39,6 +40,8 @@ export const ARRANGEMENT_LOAD_REFUSAL: Record<number, string> = {
 
 /** A scene mix as the engine is sent it: every scene parameter, every stem. */
 export type PlaybackMix = { params: Record<string, number>; stems: Record<string, StemSettings> };
+/** A scene slot: its mix, and the pattern lanes it sets, as a launch sets them. */
+export type PlaybackScene = PlaybackMix & { patterns?: ScenePatterns };
 
 /** What the deck is set to before step 0: the arrangement's start. */
 export type PlaybackStart = {
@@ -54,6 +57,12 @@ export type CompiledArrangement = {
   cues: Float32Array;
   /** The four slots' scene vectors, full, sparse, build, drop. */
   scenes: Float32Array;
+  /**
+   * The lanes each slot sets, for `arrangement_load_lanes`: per slot, a count `n` then
+   * `n` numbers of pattern payload (`compileLanes`), 0 for none. Empty when no slot an
+   * event lands sets any, so the engine plays it exactly as before Night 17.
+   */
+  lanes: Float32Array;
   lengthSteps: number;
   start: PlaybackStart;
   /** Seconds from step 0 to the end, at the start tempo and swing (swing evens out per pair). */
@@ -68,8 +77,13 @@ export type PlaybackContext = {
   trackId: string;
   /** The mix as it is now: a missing start value plays as this. */
   live: PlaybackMix & { swing: number };
-  /** The four scene slots, in `SCENE_SLOTS` order (the open session's). */
-  scenes: readonly PlaybackMix[];
+  /** The four scene slots, in `SCENE_SLOTS` order (the open session's), with their lanes. */
+  scenes: readonly PlaybackScene[];
+  /**
+   * The track as arranged (before fills are added), for a slot that puts a lane back to
+   * the track's own (`{ factory: true }`). Without it, no slot's lanes play.
+   */
+  track?: TrackArrangement;
   /** The bar fills the engine was sent, then the beat fills (`withFillStyles`). */
   fillStyles: readonly Fill[] | undefined;
   beatFills: readonly Fill[] | undefined;
@@ -132,6 +146,36 @@ export function playbackStart(a: Arrangement, live: PlaybackContext['live'], not
 
 /** Seconds a run of `steps` sixteenths takes at `bpm`: swing moves steps within a pair, never the pair. */
 export const stepsToSeconds = (steps: number, bpm: number): number => (steps * 60) / bpm / 4;
+
+/**
+ * The lanes of the slots in `landed`, framed for `arrangement_load_lanes`: per slot, in
+ * `SCENE_SLOTS` order, a count then that many numbers of `compileLanes` payload, 0 for a
+ * slot that sets none or that nothing lands. Compiled as a launch compiles them
+ * (`scenePayload` in workspace.ts): a factory marker is the track's own lane. Empty when
+ * none sets any.
+ */
+export function slotLanes(slots: readonly PlaybackScene[], landed: ReadonlySet<SceneSlot>, track: TrackArrangement): Float32Array {
+  const payloads = SCENE_SLOTS.map((s, i) => {
+    const set = slots[i]?.patterns ?? {};
+    const ids = Object.keys(set) as LaneId[];
+    if (!landed.has(s) || ids.length === 0) return null;
+    return compileLanes(ids.map((l) => {
+      const v = set[l]!;
+      return isFactoryRef(v) ? factoryPattern(track, l) : v;
+    }));
+  });
+  if (payloads.every((p) => p === null)) return new Float32Array(0);
+  const out = new Float32Array(payloads.reduce((n, p) => n + 1 + (p?.length ?? 0), 0));
+  let k = 0;
+  for (const p of payloads) {
+    out[k++] = p?.length ?? 0;
+    if (p) {
+      out.set(p, k);
+      k += p.length;
+    }
+  }
+  return out;
+}
 
 /**
  * Compile `a` for the engine. Refused, in plain English, when it has conflicts, is for
@@ -199,12 +243,23 @@ export function compileArrangement(a: Arrangement, ctx: PlaybackContext): Compil
   }
   const scenes = new Float32Array(SCENE_SLOTS.length * SCENE_VECTOR_LENGTH);
   ctx.scenes.forEach((s, i) => scenes.set(sceneVector(s as Parameters<typeof sceneVector>[0]), i * SCENE_VECTOR_LENGTH));
-  if (a.events.some((e: ArrangementEvent) => e.kind === 'scene' || e.kind === 'rise' || (e.kind === 'fill' && e.into))) {
-    notes.push("Scenes play as this session's slots have them now, without their pattern changes.");
+  const landed = new Set<SceneSlot>();
+  for (const e of a.events as ArrangementEvent[]) {
+    if (e.kind === 'scene' || e.kind === 'rise') landed.add(e.slot);
+    else if (e.kind === 'fill' && e.into) landed.add(e.into);
+  }
+  const withLanes = [...landed].filter((s) => Object.keys(ctx.scenes[slot(s)]?.patterns ?? {}).length > 0);
+  const lanes = ctx.track ? slotLanes(ctx.scenes, landed, ctx.track) : new Float32Array(0);
+  if (landed.size) {
+    notes.push(
+      withLanes.length && !ctx.track
+        ? "Scenes play as this session's slots have them now, without their pattern changes."
+        : "Scenes play as this session's slots have them now.",
+    );
   }
   const lengthSteps = a.lengthBars * 16;
   return {
     ok: true,
-    compiled: { cues, scenes, lengthSteps, start, seconds: stepsToSeconds(lengthSteps, start.bpm), notes },
+    compiled: { cues, scenes, lanes, lengthSteps, start, seconds: stepsToSeconds(lengthSteps, start.bpm), notes },
   };
 }

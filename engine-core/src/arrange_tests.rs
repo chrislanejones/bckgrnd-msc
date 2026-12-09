@@ -6,6 +6,7 @@
 use super::*;
 use crate::arrange::{cue, refusal, COMPLETE, CUE_WIDTH, ID_BASE};
 use crate::fill_tests::fill_track;
+use crate::pattern_tests::drum;
 use crate::scene_tests::{events_with_serial, render, scene, RATES};
 use crate::scheduler::{event, EVENT_WIDTH};
 
@@ -365,4 +366,168 @@ fn a_render_is_the_same_sample_for_sample_however_it_is_cut_up() {
     // Up to the end of the shorter one, every sample is the same.
     assert!(a[..n] == c[..n], "128-frame and 37-frame blocks differ");
     assert!(a.iter().any(|v| v.abs() > 0.01), "it is not silence");
+}
+
+// ---- Night 17: a scene's pattern lanes ------------------------------------------------
+
+/// The four slots' lanes on the wire: each slot that sets any, a kick lane with one hit
+/// on its own step; `None` sets none.
+fn lanes(kicks: [Option<usize>; 4]) -> Vec<f32> {
+    kicks
+        .iter()
+        .flat_map(|k| match k {
+            Some(step) => {
+                let p = drum(0, &[(*step, 0.8)]);
+                let mut out = vec![p.len() as f32];
+                out.extend(p);
+                out
+            }
+            None => vec![0.0],
+        })
+        .collect()
+}
+
+/// The steps the engine's kick lane hits on.
+fn kicks(e: &Engine) -> Vec<usize> {
+    (0..e.track.kick.len())
+        .filter(|&s| e.track.kick[s] > 0.0)
+        .collect()
+}
+
+fn index_of(seen: &[Seen], kind: u8, id: u32) -> usize {
+    seen.iter()
+        .position(|s| s.kind == kind && s.id == id)
+        .unwrap_or_else(|| panic!("no event {kind} for id {id:#x}: {seen:?}"))
+}
+
+#[test]
+fn a_slots_lanes_land_with_every_cue_that_lands_it() {
+    // Sparse, Build and Drop set the kick; Full sets nothing.
+    let mut e = Engine::new(48_000.0);
+    e.load_track(fill_track());
+    let wire = lanes([None, Some(3), Some(7), Some(5)]);
+    assert_eq!(
+        e.arrangement_load_lanes(&all_kinds(), &scenes(), &wire, LEN),
+        refusal::OK
+    );
+    let before = kicks(&e);
+    let seen = play(&mut e, 128, 48_000 * 60);
+    // The scene cue, the Fill into's landing and the Rise's landing, on their steps,
+    // each just before the scene (or build) it comes with, as a launch's lanes.
+    for (id, step, then) in [
+        (B, 4, event::SCENE_APPLIED),
+        (B + 6, 80, event::SCENE_APPLIED),
+        (B + 8, 128, event::BUILD_APPLIED),
+    ] {
+        assert_eq!(step_of(&seen, event::PATTERNS_APPLIED, id), step, "{id:#x}");
+        assert!(
+            index_of(&seen, event::PATTERNS_APPLIED, id) < index_of(&seen, then, id),
+            "{id:#x}: lanes before the scene"
+        );
+    }
+    // Full sets none: its cue lands its mix only.
+    assert!(!seen
+        .iter()
+        .any(|s| s.kind == event::PATTERNS_APPLIED && s.id == B + 12));
+    assert_ne!(before, vec![7]);
+    assert_eq!(
+        kicks(&e),
+        vec![7],
+        "Build's kick, the last lanes to land, stays"
+    );
+}
+
+#[test]
+fn the_same_slot_lands_its_lanes_every_time_and_again_on_the_next_play() {
+    let cues = [
+        c(&[cue::SCENE as f32, 0.0, 1.0, 0.0]),
+        c(&[cue::SCENE as f32, 16.0, 3.0, 0.0]),
+        c(&[cue::SCENE as f32, 32.0, 1.0, 0.0]),
+    ]
+    .concat();
+    let mut e = Engine::new(48_000.0);
+    e.load_track(fill_track());
+    let wire = lanes([None, Some(3), None, Some(5)]);
+    assert_eq!(
+        e.arrangement_load_lanes(&cues, &scenes(), &wire, 40),
+        refusal::OK
+    );
+    for round in 0..2 {
+        let base = e.onset_serial() as u64;
+        assert!(e.arrangement_play());
+        let (mut l, mut r) = ([0.0f32; 1], [0.0f32; 1]);
+        for (step, want) in [(0u64, 3usize), (16, 5), (32, 3)] {
+            while e.scheduler.serial() < base + step + 2 {
+                e.process(&mut l, &mut r);
+            }
+            assert_eq!(kicks(&e), vec![want], "round {round}, step {step}");
+        }
+        while e.arrangement_playing() {
+            e.process(&mut l, &mut r);
+        }
+    }
+}
+
+#[test]
+fn no_lanes_plays_exactly_as_before() {
+    // `arrangement_load` is `arrangement_load_lanes` with none; all-zero counts are none too.
+    let render = |wire: Option<Vec<f32>>| {
+        let mut e = Engine::new(48_000.0);
+        e.load_track(fill_track());
+        let ok = match wire {
+            None => e.arrangement_load(&all_kinds(), &scenes(), LEN),
+            Some(w) => e.arrangement_load_lanes(&all_kinds(), &scenes(), &w, LEN),
+        };
+        assert_eq!(ok, refusal::OK);
+        e.reset_noise();
+        assert!(e.arrangement_play());
+        let mut out = Vec::new();
+        let (mut l, mut r) = ([0.0f32; 128], [0.0f32; 128]);
+        while e.arrangement_playing() {
+            e.process(&mut l, &mut r);
+            out.extend_from_slice(&l);
+            out.extend_from_slice(&r);
+        }
+        out
+    };
+    let plain = render(None);
+    assert_eq!(plain, render(Some(Vec::new())));
+    assert_eq!(plain, render(Some(vec![0.0; 4])));
+}
+
+#[test]
+fn load_refuses_malformed_lanes_and_keeps_what_it_had() {
+    let mut e = Engine::new(48_000.0);
+    e.load_track(fill_track());
+    let s = scenes();
+    let good = lanes([None, Some(3), None, None]);
+    assert_eq!(
+        e.arrangement_load_lanes(&all_kinds(), &s, &good, LEN),
+        refusal::OK
+    );
+    let mut trailing = good.clone();
+    trailing.push(0.0);
+    let mut short = good.clone();
+    short.pop();
+    let mut bad_payload = good.clone();
+    bad_payload[2] = 99.0; // the lane count inside Sparse's payload
+    let bad: [(&str, Vec<f32>); 6] = [
+        ("three slots", vec![0.0; 3]),
+        ("five slots", vec![0.0; 5]),
+        ("a count past the end", vec![0.0, 9.0, 0.0, 0.0]),
+        ("a negative count", vec![0.0, -1.0, 0.0, 0.0]),
+        ("trailing numbers", trailing),
+        ("a short payload", short),
+    ];
+    for (name, wire) in bad
+        .into_iter()
+        .chain([("a malformed payload", bad_payload)])
+    {
+        assert_eq!(
+            e.arrangement_load_lanes(&c(&[1.0, 0.0, 0.0, 0.0]), &s, &wire, 16),
+            refusal::INVALID,
+            "{name}"
+        );
+        assert_eq!(e.arrangement_length(), LEN, "{name}: the earlier one stays");
+    }
 }

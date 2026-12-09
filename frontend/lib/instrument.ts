@@ -2037,8 +2037,8 @@ export function useInstrument() {
   // cue player on the live deck. The engine keeps the time; the host only sets the start,
   // follows what lands on screen, and says how it ended.
   const [playback, setPlayback] = useState<ArrangementPlayback>(IDLE_PLAYBACK);
-  /** The document and compile being played, to name what lands. */
-  const playingDoc = useRef<{ doc: Arrangement; compiled: CompiledArrangement } | null>(null);
+  /** The document, compile and scene slots being played, to name what lands. */
+  const playingDoc = useRef<{ doc: Arrangement; compiled: CompiledArrangement; slots: Scenes['slots'] } | null>(null);
   useEffect(
     () =>
       engine.subscribe((t) => {
@@ -2056,22 +2056,23 @@ export function useInstrument() {
             if (e.a === 0) setPlaying(false);
             continue;
           }
-          // What the arrangement lands shows on the faders, as a launch's does.
+          // What the arrangement lands shows on the faders, and in the pattern editor, as
+          // a launch's does: the slots as they were compiled, which is what the engine plays.
           if (e.requestId < ARRANGEMENT_ID_BASE || (e.kind !== EVENT.sceneApplied && e.kind !== EVENT.buildApplied)) continue;
           const playingNow = playingDoc.current;
           const ev = playingNow?.doc.events[(e.requestId - ARRANGEMENT_ID_BASE) >>> 1];
           const slot = ev?.kind === 'scene' || ev?.kind === 'rise' ? ev.slot : ev?.kind === 'fill' ? ev.into : undefined;
-          const scene = slot ? scenesRef.current?.slots[SCENE_SLOTS.indexOf(slot)] : undefined;
+          const scene = slot ? playingNow?.slots[SCENE_SLOTS.indexOf(slot)] : undefined;
           if (scene) {
             showMixRef.current(scene);
+            // Its lanes landed with it (arrange.rs): adopt them without sending them again.
+            if (playingNow!.compiled.lanes.length && Object.keys(scene.patterns).length) patternsRef.current.adoptScene(scene.name, scene.patterns);
             setSceneStatus(`${scene.name} active (arrangement)`);
           }
         }
       }),
     [],
   );
-  const scenesRef = useRef(scenes);
-  scenesRef.current = scenes;
 
   const arrangementActions = useStable({
     /**
@@ -2090,6 +2091,7 @@ export function useInstrument() {
         trackId: track.id,
         live: { params: project.params, stems: project.stems, swing },
         scenes: scenes.slots,
+        track,
         fillStyles: fillStylesCache.current.get(track.id),
         beatFills: beatFillsCache.current.get(track.id),
         fillCount: sent.fills?.length ?? 0,
@@ -2112,7 +2114,7 @@ export function useInstrument() {
       const mix = start.mix as SceneMix;
       sendMix(mix);
       showMix(mix);
-      playingDoc.current = { doc, compiled };
+      playingDoc.current = { doc, compiled, slots: scenes.slots };
       setPlayback({ status: 'playing', step: -1, lengthSteps: compiled.lengthSteps, seconds: compiled.seconds, notes: compiled.notes, endedBy: null, message: null });
       try {
         engine.clearError();

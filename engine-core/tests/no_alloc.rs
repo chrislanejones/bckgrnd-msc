@@ -595,3 +595,64 @@ fn an_arrangement_playing_to_its_end_allocates_and_frees_nothing() {
     assert!(rig.saw(event::REPEAT_STARTED, 0xA000_000A));
     assert!(rig.saw(event::BUILD_APPLIED, 0xA000_0008));
 }
+
+/// Night 17: the same arrangement with every slot setting lanes (a drum lane, and a note
+/// lane over notes that are sounding), played to its end twice: the lanes land with the
+/// scene cue, the Fill into and the Rise, and the audio path allocates and frees nothing.
+/// Each cue's own copy is made by Play, a message.
+#[test]
+fn an_arrangement_landing_scene_lanes_allocates_and_frees_nothing() {
+    let mut rig = Rig::with_track(warehouse());
+    let scenes: Vec<f32> = [0.2, 0.4, 0.6, 0.9]
+        .iter()
+        .flat_map(|&k| a_scene(&rig.e, k))
+        .collect();
+    let cue = |v: &[f32]| {
+        let mut a = [0.0f32; 8];
+        a[..v.len()].copy_from_slice(v);
+        a
+    };
+    let cues = [
+        cue(&[1.0, 4.0, 1.0, 1.0]),
+        cue(&[2.0, 16.0, 0.0, 0.0, -1.0, 0.0]),
+        cue(&[2.0, 64.0, 0.0, 0.0, 3.0, 1.0]),
+        cue(&[3.0, 96.0, 2.0, 2.0, 0.0, 1.0, 0.0]),
+        cue(&[1.0, 160.0, 1.0, 0.0]),
+        cue(&[1.0, 300.0, 0.0, 0.0]),
+    ]
+    .concat();
+    // Each slot: its own kick hit and a one-note bass lane (lane 4).
+    let slot = |step: usize, pitch: f32| -> Vec<f32> {
+        let mut payload = drum(0, step, 0.8);
+        payload[0] = 2.0;
+        payload.extend([4.0, 1.0, 1.0, 0.0, 8.0, 0.9, 0.0, 1.0, pitch]);
+        payload.extend([-1.0; 5]);
+        let mut out = vec![payload.len() as f32];
+        out.extend(payload);
+        out
+    };
+    let lanes: Vec<f32> = [slot(1, 36.0), slot(3, 38.0), slot(5, 40.0), slot(7, 41.0)].concat();
+    assert_eq!(rig.e.arrangement_load_lanes(&cues, &scenes, &lanes, 352), 0);
+    for _ in 0..2 {
+        assert!(rig.e.arrangement_play());
+        let mut blocks = 0;
+        while rig.e.arrangement_playing() {
+            rig.block();
+            blocks += 1;
+            assert!(blocks < 48_000 * 120 / 128, "never ended");
+        }
+        for _ in 0..200 {
+            rig.block();
+        }
+    }
+    assert!(rig.allocs.is_empty(), "allocated: {:?}", rig.allocs);
+    for id in [
+        0xA000_0000,
+        0xA000_0004,
+        0xA000_0006,
+        0xA000_0008,
+        0xA000_000A,
+    ] {
+        assert!(rig.saw(event::PATTERNS_APPLIED, id), "{id:#x}");
+    }
+}

@@ -160,7 +160,7 @@ type Inbound =
    * load it, then play. The host has already sent the start's tempo, swing, loop, repeat
    * division and mix. A transport command (`serial`).
    */
-  | { type: 'arrangement'; deck: DeckId; cues: Float32Array; scenes: Float32Array; length: number };
+  | { type: 'arrangement'; deck: DeckId; cues: Float32Array; scenes: Float32Array; lanes?: Float32Array; length: number };
 
 type DeckId = 'a' | 'b';
 
@@ -406,7 +406,9 @@ class EngineProcessor extends AudioWorkletProcessor {
         const engine = this.engines[message.deck];
         const refused = !engine
           ? 1
-          : engine.arrangement_load(message.cues, message.scenes, message.length >>> 0);
+          : message.lanes?.length
+            ? engine.arrangement_load_lanes(message.cues, message.scenes, message.lanes, message.length >>> 0)
+            : engine.arrangement_load(message.cues, message.scenes, message.length >>> 0);
         const played = refused === 0 && engine!.arrangement_play();
         this.port.postMessage({ type: 'arrangementResult', deck: message.deck, refused: played ? 0 : refused || 1 });
         this.drainEvents(message.deck, engine);

@@ -14,6 +14,8 @@
  * - Streaming: chunks of at most 64 Ki frames, none kept, the header matching.
  * - Cancellation: an abort mid-render rejects with AbortError.
  * - Refusals: conflicts, another track, too long, an unsupported rate.
+ * - Scene lanes (Night 17): a slot's own patterns land with its scene, Fill into and Rise,
+ *   live and offline compile the same lanes, and nothing changes before the first lands.
  *
  * Usage: node tools/check-arrangement-render.mjs   (build the engine first)
  */
@@ -98,6 +100,7 @@ const id = (cue) => R.ARRANGEMENT_ID_BASE + 2 * cue;
   };
   const live = R.compileArrangement(demo(), liveCtx);
   const offline = R.compileForRender(input(demo()));
+  check('context: no slot sets lanes, so none are sent (the engine plays it as before Night 17)', live.ok && offline.ok && live.compiled.lanes.length === 0 && offline.compiled.lanes.length === 0);
   const same = (a, b) => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
   check('context: a saved project compiles to the cues live Play compiles', live.ok && offline.ok && same(live.compiled.cues, offline.compiled.cues));
   check('context: and the same scene vectors and start', live.ok && offline.ok && same(live.compiled.scenes, offline.compiled.scenes)
@@ -201,6 +204,50 @@ const refused = async (arrangement, settings = { sampleRate: 48000, tail: true }
   check('refusal: a rate other than 44.1 or 48 kHz', /44\.1 or 48/.test(m4 ?? ''), m4);
   const est = R.estimateArrangement(demo(), { sampleRate: 48000, tail: true });
   check('estimate: the frames the render makes, to within a step', Math.abs(est.frames - r48.frames) <= 128 && est.refusal === null, `${est.frames} vs ${r48.frames}`);
+}
+
+// ---- Scene lanes (Night 17) -----------------------------------------------------------
+// Sparse carries its own kick (one hit a bar), Drop puts the track's own kick back, Build
+// sets none. Each lands with its cue, as a launch's lanes land with the launch.
+{
+  const withLanes = structuredClone(project);
+  const kick = { id: 'sparse-kick', revision: 1, lane: 'kick', length: 256, events: Array.from({ length: 16 }, (_, b) => ({ id: `k${b}`, step: b * 16, vel: 1 })) };
+  withLanes.scenes.slots[1].patterns = { kick };
+  withLanes.scenes.slots[3].patterns = { kick: { factory: true } };
+  const laneInput = { ...input(demo()), snapshot: { ...snapshot, project: withLanes } };
+  const sent = R.withFillStyles(source, lib.fillStyles, lib.beatFillStyles);
+  const liveCtx = {
+    trackId: 'warehouse',
+    live: { params: withLanes.params, stems: withLanes.stems, swing: withLanes.params['transport.swing'] },
+    scenes: withLanes.scenes.slots, track: source,
+    fillStyles: lib.fillStyles, beatFills: lib.beatFillStyles,
+    fillCount: sent.fills?.length ?? 0,
+  };
+  const live = R.compileArrangement(demo(), liveCtx);
+  const offline = R.compileForRender(laneInput);
+  const lanes = live.ok ? live.compiled.lanes : new Float32Array(0);
+  check('lanes: live and offline compile the same slot lanes', live.ok && offline.ok && lanes.length > 0
+    && lanes.length === offline.compiled.lanes.length && lanes.every((v, i) => Object.is(v, offline.compiled.lanes[i])));
+  check('lanes: Full and Build set none (count 0)', lanes[0] === 0 && lanes[1 + lanes[1] + 1] === 0, `${lanes[0]}, ${lanes[1 + lanes[1] + 1]}`);
+  check('lanes: the note no longer says pattern changes are left out', live.ok && !live.compiled.notes.some((n) => /pattern/.test(n)), live.ok ? live.compiled.notes.join(' / ') : '');
+  const noTrack = R.compileArrangement(demo(), { ...liveCtx, track: undefined });
+  check('lanes: without the track, none are sent and the note says so', noTrack.ok && noTrack.compiled.lanes.length === 0 && noTrack.compiled.notes.some((n) => /without their pattern changes/.test(n)));
+
+  const seen = [];
+  const res = await R.renderArrangement(wasm.Engine, laneInput, { sampleRate: 48000, tail: true }, { events: rows(seen) });
+  const started = seen.find((x) => x[0] === E.started);
+  const base = started ? started[4] : NaN;
+  const at = (kind, rid) => { const x = seen.find((v) => v[0] === kind && v[1] === rid); return x ? x[4] - base - 1 : null; };
+  const PATTERNS_APPLIED = 32;
+  check("lanes: Sparse's kick lands with its scene on step 4", at(PATTERNS_APPLIED, id(0)) === 4, String(at(PATTERNS_APPLIED, id(0))));
+  check("lanes: Drop's factory kick lands with the Fill into on step 48", at(PATTERNS_APPLIED, id(2)) === 48, String(at(PATTERNS_APPLIED, id(2))));
+  check('lanes: the Rise into Build lands none', at(PATTERNS_APPLIED, id(3)) === null);
+  const before = pcm(r48), after = pcm(res);
+  const step4 = Math.floor(4 * 15 / 126 * 48000) * 4;
+  check('lanes: the same samples up to step 4', before.subarray(0, step4).equals(after.subarray(0, step4)));
+  check('lanes: and a different render after it', sha(res) !== sha(r48) && res.frames === r48.frames);
+  const twice = await R.renderArrangement(wasm.Engine, laneInput, { sampleRate: 48000, tail: true });
+  check('lanes: the same bytes twice', sha(twice) === sha(res));
 }
 
 console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');

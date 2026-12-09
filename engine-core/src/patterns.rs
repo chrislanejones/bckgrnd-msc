@@ -30,6 +30,7 @@ pub const MAX_NOTES: usize = 6;
 pub const NOTE_WIDTH: usize = 5 + MAX_NOTES;
 
 /// One staged lane.
+#[derive(Clone)]
 pub enum LaneData {
     Drum(Vec<Hit>),
     Notes(Vec<Option<NoteEvent>>),
@@ -37,7 +38,7 @@ pub enum LaneData {
 
 /// The lanes one revision replaces. A lane not in the revision is `None` and is left
 /// as it is.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct PatternSet {
     pub lanes: [Option<LaneData>; LANES],
 }

@@ -27,9 +27,18 @@
 //! The cues and the four scene vectors are copied in once by
 //! [`Engine::arrangement_load`] (a message, not the audio path). On the audio path the
 //! player only reads them and moves two cursors: nothing here allocates.
+//!
+//! **A scene's pattern lanes** (Night 17) come in with the cues through
+//! [`Engine::arrangement_load_lanes`] and land with the scene, as a launch's do: a
+//! scene cue's after its targets, a Fill into's on its landing, a Rise's on the onset it
+//! lands. Lanes move into the track when they land, so every cue that lands a slot with
+//! lanes gets its own copy, made by [`Engine::arrangement_play`] (a message). When it
+//! lands, the lanes it replaces take its copy's place, so the audio path neither
+//! allocates nor frees; the next Play or load drops them.
 
 use crate::build::BUILD_BARS;
 use crate::gesture;
+use crate::patterns::PatternSet;
 use crate::scheduler::{self, event, reason, SCENE_LEN};
 use crate::Engine;
 
@@ -221,10 +230,22 @@ impl Cue {
     }
 }
 
+/// One cue's own copy of the lanes its scene sets.
+pub(crate) struct CueLanes {
+    /// The slot's lanes until they land; then the lanes they replaced.
+    set: PatternSet,
+    landed: bool,
+}
+
 /// The loaded arrangement and where playback has got to.
 pub(crate) struct Player {
     pub cues: Vec<Cue>,
     pub scenes: [[f32; SCENE_LEN]; SLOTS],
+    /// The lanes each slot sets, `None` for a slot that sets none.
+    lanes: [Option<PatternSet>; SLOTS],
+    /// Per cue, in cue order: its own copy of its slot's lanes, for a cue that lands a
+    /// slot with lanes (a scene, a Fill into, a Rise). Made by Play.
+    cue_lanes: Vec<Option<CueLanes>>,
     /// The length in steps: the onset at this step ends it.
     pub len: u32,
     /// Playing: the onset serial just before its step 0, so step `k` is serial
@@ -250,6 +271,8 @@ impl Player {
         Self {
             cues: Vec::new(),
             scenes: [[0.0; SCENE_LEN]; SLOTS],
+            lanes: Default::default(),
+            cue_lanes: Vec::new(),
             len: 0,
             base: None,
             lead: 0,
@@ -266,6 +289,39 @@ fn id_for(index: usize) -> u32 {
     ID_BASE + 2 * index as u32
 }
 
+/// The slot whose scene cue `c` lands, if it lands one.
+fn landing_slot(c: &Cue) -> Option<u8> {
+    match c.kind {
+        Kind::Scene { slot, .. } | Kind::Rise { slot, .. } => Some(slot),
+        Kind::Fill { into, .. } => into,
+        Kind::Repeat { .. } => None,
+    }
+}
+
+/// The four slots' lanes off the wire: for each slot in order, a count `n` then `n`
+/// numbers of pattern payload (`docs/NIGHT4_PROTOCOL.md`), `n` = 0 for a slot that sets
+/// no lanes. Empty: no slot sets any. `None` when malformed.
+fn parse_lanes(data: &[f32]) -> Option<[Option<PatternSet>; SLOTS]> {
+    let mut out: [Option<PatternSet>; SLOTS] = Default::default();
+    if data.is_empty() {
+        return Some(out);
+    }
+    let mut k = 0usize;
+    for slot in out.iter_mut() {
+        let n = *data.get(k)?;
+        if !n.is_finite() || n.fract() != 0.0 || n < 0.0 || n as usize > data.len() {
+            return None;
+        }
+        let n = n as usize;
+        k += 1;
+        if n > 0 {
+            *slot = Some(PatternSet::parse(data.get(k..k + n)?)?);
+            k += n;
+        }
+    }
+    (k == data.len()).then_some(out)
+}
+
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 impl Engine {
     /// Load a compiled arrangement (`docs/ARRANGEMENT_PLAYBACK.md`): `cues`, [`CUE_WIDTH`]
@@ -276,9 +332,26 @@ impl Engine {
     ///
     /// Message handler only: this copies the cues in, the one allocation.
     pub fn arrangement_load(&mut self, cues: &[f32], scenes: &[f32], length_steps: u32) -> u8 {
+        self.arrangement_load_lanes(cues, scenes, &[], length_steps)
+    }
+
+    /// [`Engine::arrangement_load`] with the lanes each slot's scene sets (Night 17):
+    /// for each slot, full to drop, a count `n` then `n` numbers of pattern payload
+    /// (`docs/NIGHT4_PROTOCOL.md`), 0 for a slot that sets none; empty when none does.
+    /// They land with the scene, as a launch's do. Refused as invalid (1) when malformed.
+    pub fn arrangement_load_lanes(
+        &mut self,
+        cues: &[f32],
+        scenes: &[f32],
+        lanes: &[f32],
+        length_steps: u32,
+    ) -> u8 {
         if self.arrangement.base.is_some() {
             return refusal::BUSY;
         }
+        let Some(lanes) = parse_lanes(lanes) else {
+            return refusal::INVALID;
+        };
         if length_steps == 0
             || length_steps > MAX_STEPS
             || !cues.len().is_multiple_of(CUE_WIDTH)
@@ -315,6 +388,8 @@ impl Engine {
         let p = &mut self.arrangement;
         p.cues = parsed;
         p.scenes = vectors;
+        p.lanes = lanes;
+        p.cue_lanes = Vec::new();
         p.len = length_steps;
         p.step = -1;
         refusal::OK
@@ -332,6 +407,19 @@ impl Engine {
         // Play interrupts whatever was playing, this arrangement included, first.
         self.play();
         let p = &mut self.arrangement;
+        // Every cue that lands a slot with lanes gets its own copy: the lanes move into
+        // the track when they land. Made here, a message, never on the audio path.
+        p.cue_lanes = if p.lanes.iter().any(Option::is_some) {
+            p.cues
+                .iter()
+                .map(|c| {
+                    let set = p.lanes[landing_slot(c)? as usize].clone()?;
+                    Some(CueLanes { set, landed: false })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         p.base = Some(self.scheduler.serial());
         p.lead = 0;
         p.on = 0;
@@ -423,6 +511,36 @@ impl Engine {
             }
         }
         Some(k)
+    }
+
+    /// The lanes the arrangement's request `request_id` lands, if it has any: a scene
+    /// cue's or a Fill into's scene, or a Rise's build, as it applies on `step`. Called
+    /// where a launch's lanes land, so they follow the same order. Swaps them into the
+    /// track; the lanes they replace stay in the cue's copy, so nothing is freed.
+    pub(crate) fn arrangement_lanes(&mut self, request_id: u32, step: i32) {
+        let Some(offset) = request_id.checked_sub(ID_BASE) else {
+            return;
+        };
+        if offset % 2 != 0 {
+            return;
+        }
+        let index = (offset / 2) as usize;
+        let Some(mut lanes) = self
+            .arrangement
+            .cue_lanes
+            .get_mut(index)
+            .and_then(Option::take)
+        else {
+            return;
+        };
+        if !lanes.landed {
+            lanes.landed = true;
+            self.swap_lanes(&mut lanes.set);
+            self.scheduler
+                .events
+                .push(event::PATTERNS_APPLIED, request_id, step as f64, 0.0);
+        }
+        self.arrangement.cue_lanes[index] = Some(lanes);
     }
 
     /// The scenes due on arrangement step `k` (onset `step`), committed whole where a due

@@ -1680,22 +1680,42 @@ impl Engine {
     /// different, so a shortened or deleted note never hangs on and an untouched one
     /// keeps ringing. Drum voices are short and are left to finish.
     fn apply_patterns(&mut self, mut pending: PendingPatterns, step: i32) {
+        self.swap_lanes(&mut pending.set);
+        for lane in pending.set.lanes.iter_mut() {
+            if let Some(old) = lane.take() {
+                self.retired.push(old);
+            }
+        }
+        self.scheduler.events.push(
+            scheduler::event::PATTERNS_APPLIED,
+            pending.request_id,
+            step as f64,
+            0.0,
+        );
+        #[cfg(test)]
+        self.trace
+            .push(Trace::Patterns(pending.request_id, self.clock));
+    }
+
+    /// Swap every lane `set` holds into the track: afterwards `set` holds the lanes
+    /// they replaced, in the same places. Allocation-free (pointers move). Releases the
+    /// notes a replaced note lane no longer plays the same way (see `apply_patterns`).
+    pub(crate) fn swap_lanes(&mut self, set: &mut patterns::PatternSet) {
         for index in 0..patterns::LANES {
-            let Some(data) = pending.set.lanes[index].take() else {
+            let Some(data) = set.lanes[index].as_mut() else {
                 continue;
             };
             match data {
-                patterns::LaneData::Drum(mut v) => {
+                patterns::LaneData::Drum(v) => {
                     let lane = match index {
                         0 => &mut self.track.kick,
                         1 => &mut self.track.clap,
                         2 => &mut self.track.hat,
                         _ => &mut self.track.hat_open,
                     };
-                    std::mem::swap(lane, &mut v);
-                    self.retired.push(patterns::LaneData::Drum(v));
+                    std::mem::swap(lane, v);
                 }
-                patterns::LaneData::Notes(mut v) => {
+                patterns::LaneData::Notes(v) => {
                     let Some(stem) = patterns::note_stem(index) else {
                         continue;
                     };
@@ -1706,7 +1726,7 @@ impl Engine {
                         Stem::Pad => &mut self.track.pad,
                         _ => &mut self.track.arp,
                     };
-                    std::mem::swap(lane, &mut v);
+                    std::mem::swap(lane, v);
                     // `v` now holds the old lane.
                     for slot in self.voices.iter_mut() {
                         let Some(Voice::Tone(t)) = slot.as_mut() else {
@@ -1727,19 +1747,9 @@ impl Engine {
                             t.release_now();
                         }
                     }
-                    self.retired.push(patterns::LaneData::Notes(v));
                 }
             }
         }
-        self.scheduler.events.push(
-            scheduler::event::PATTERNS_APPLIED,
-            pending.request_id,
-            step as f64,
-            0.0,
-        );
-        #[cfg(test)]
-        self.trace
-            .push(Trace::Patterns(pending.request_id, self.clock));
     }
 
     /// Whether the pending edit is due on this onset (`step`), the serial already
@@ -1978,6 +1988,8 @@ impl Engine {
                 self.apply_patterns(l, step);
             }
         }
+        // An arrangement's scene lands its slot's lanes here too (Night 17).
+        self.arrangement_lanes(request_id, step);
         self.scheduler.events.push(
             scheduler::event::SCENE_APPLIED,
             request_id,
