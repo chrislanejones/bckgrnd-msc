@@ -2123,7 +2123,8 @@ export function useInstrument() {
       setPlayback({ status: 'playing', step: -1, lengthSteps: compiled.lengthSteps, seconds: compiled.seconds, notes: compiled.notes, endedBy: null, message: null });
       try {
         engine.clearError();
-        const refused = await engine.playArrangement(liveDeck, compiled);
+        // The worklet refuses it if a track or project loads on this deck first.
+        const refused = await engine.playArrangement(liveDeck, compiled, playingDoc.current.generation);
         if (refused) {
           const reason = `The arrangement didn't start: ${ARRANGEMENT_LOAD_REFUSAL[refused] ?? `refusal ${refused}`}.`;
           setPlayback({ ...IDLE_PLAYBACK, message: reason });

@@ -697,7 +697,7 @@ export class EngineHost {
    * `arrangement started` (70) and `ended` (71), and those of the requests it makes (ids
    * from `ARRANGEMENT_ID_BASE`), arrive through `onSceneEvents`.
    */
-  async playArrangement(deck: Deck, compiled: { cues: Float32Array; scenes: Float32Array; lanes?: Float32Array; lengthSteps: number }): Promise<number> {
+  async playArrangement(deck: Deck, compiled: { cues: Float32Array; scenes: Float32Array; lanes?: Float32Array; lengthSteps: number }, generation?: number): Promise<number> {
     await this.boot();
     await this.resume();
     return new Promise((resolve) => {
@@ -709,6 +709,7 @@ export class EngineHost {
         scenes: compiled.scenes,
         ...(compiled.lanes?.length ? { lanes: compiled.lanes } : {}),
         length: compiled.lengthSteps,
+        ...(generation === undefined ? {} : { generation }),
         serial: this.transportCommand(),
       });
     });

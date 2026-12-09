@@ -128,8 +128,10 @@ numbers of pattern payload (`docs/NIGHT4_PROTOCOL.md`), 0 for a slot that sets n
 or that no event lands; it is empty when none does, and then the engine is sent exactly
 what it was before Night 17. `arrangement_load` checks every cue again (grid, span, landing before the
 end, sorted, fill index on the loaded track) and refuses the whole load with 1 (malformed),
-2 (no such fill), 3 (one is playing) or 4 (the landing cues' copies of their slots' lanes
-would pass 64 MiB, `LANE_COPY_BYTES`); what was loaded stays.
+2 (no such fill) or 3 (one is playing); `arrangement_load_lanes` also refuses with 4 when
+the landing cues' copies of their slots' lanes would pass 64 MiB (`LANE_COPY_BYTES`). What
+was loaded stays. The worklet refuses with 5, before the engine sees it, an arrangement
+compiled for the deck's previous track: a track or project loaded while Play was starting.
 
 ## Engine API
 
@@ -163,7 +165,8 @@ across the ruler and lanes.
 
 | Check | Covers |
 |---|---|
-| `cargo test arrange_tests` (15) | Every kind on its own step at 44.1, 48 and 96 kHz; past the song's end; around a one-bar loop; step 0; a repeat longer than the 3 s lease; the end plays nothing of its step; Stop, Panic, seek, Play, a track load and a brake end it with their reason; load refusals; the same render sample for sample twice and in 128- or 37-frame blocks. Night 17: a slot's lanes land with the scene, Fill into and Rise on their steps, before the scene; the same slot lands them every time and again on the next Play; no lanes plays sample for sample as before; malformed lanes are refused; copies past the budget are refused at load. |
+| `cargo test arrange_tests` (15) | Every kind on its own step at 44.1, 48 and 96 kHz; past the song's end; around a one-bar loop; step 0; a repeat longer than the 3 s lease; the end plays nothing of its step; Stop, Panic, seek, Play, a track load and a brake end it with their reason; load refusals; the same render sample for sample twice and in 128- or 37-frame blocks. Night 17: a slot's lanes land with the scene, Fill into and Rise on their steps, before the scene; the same slot lands them every time and again on the next Play; `arrangement_load` and empty or all-zero lanes render the same samples (two renders of
+this engine; the MCP's `verify-parity` compares against the previous bundle); malformed lanes are refused; copies past the budget are refused at load. |
 | `tests/no_alloc.rs` | A whole arrangement of every kind, to its end, allocates and frees nothing; so does one landing a drum and a note lane with every landing kind, played twice. |
 | `check:arrangement-render` | Night 17: live and offline compile the same lanes; Sparse's own kick and Drop's factory kick land on their steps in the WAV; the samples are the same up to the first landing. |
 | `verify-ui-arrangement` (8) | Play, the playhead, the scene on the status line, six bars to the end in real time, Stop, a refusal, no page errors. |
