@@ -25,7 +25,8 @@ export function useProjects(inst: Instrument) {
   const [noticeText, setNoticeText] = useState('');
   // A notice describes one revision. "Saved" must not outlive the next edit.
   const noticeAt = useRef(0);
-  const setNotice = (text: string) => { noticeAt.current = state.current.revision; setNoticeText(text); };
+  // `at` is the revision the notice is about; it shows only while that is the current one.
+  const setNotice = (text: string, at = state.current.revision) => { noticeAt.current = at; setNoticeText(text); };
   const saveError = useRef<{ revision: number; reason: string } | null>(null);
   // The project opened against newer library data than it was saved with.
   const [sourceWarning, setSourceWarning] = useState<{ id: string; text: string } | null>(null);
@@ -121,7 +122,7 @@ export function useProjects(inst: Instrument) {
     if (!as && state.current.saved === state.current.revision) {
       const s = await snapshot();
       const fileNote = fileBehind.current ? await updateLinkedFile(s) : '';
-      setNotice(`Saved ${state.current.name} · r${state.current.revision}${fileNote}`);
+      setNotice(`Saved ${s.project.name} · r${s.revision}${fileNote}`, state.current.id === s.id ? s.revision : -1);
       return s;
     }
     saving.current = true;
@@ -145,8 +146,11 @@ export function useProjects(inst: Instrument) {
       // Saved with the library data it was checked against, so there's nothing left to warn about.
       setSourceWarning(null);
       const fileNote = as ? chosenFile : await updateLinkedFile(s);
+      // An edit during the write is a newer revision: "Saved" describes s.revision only, and
+      // none at all if another project was opened meanwhile.
+      const savedAt = state.current.id === s.id ? s.revision : -1;
       const done = `Saved ${s.project.name} · r${s.revision}${fileNote}`;
-      setNotice(done); await list(done); refresh((v) => v + 1);
+      setNotice(done, savedAt); await list(savedAt === state.current.revision ? done : ''); refresh((v) => v + 1);
       return s;
     } catch (e) {
       saveError.current = { revision: state.current.revision, reason: (e as Error).message };
