@@ -47,7 +47,7 @@ read `netlify.toml`.
 |---|---|
 | `cargo fmt --check --manifest-path engine-core/Cargo.toml` | Formatting. |
 | `cargo clippy --all-targets --manifest-path engine-core/Cargo.toml -- -D warnings` | Must be clean. |
-| `cargo test --release --manifest-path engine-core/Cargo.toml` | The engine. |
+| `(cd engine-core && cargo test --release)` | The engine, on the Rust that `engine-core/rust-toolchain.toml` pins (rustup reads it from the current folder, not from `--manifest-path`). |
 | `cargo bench --bench render --manifest-path engine-core/Cargo.toml` | 60 s of Warehouse, plain, under back-to-back builds, and with build lanes. Best of 7, in ms. Compare cases from the same run. |
 | `pnpm run typecheck` | `tsc --noEmit`. |
 | `pnpm run lint` | ESLint over the front end and the tools. Errors fail; hook-dependency warnings don't. |

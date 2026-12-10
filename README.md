@@ -23,30 +23,35 @@ One React UI, one Rust/WASM engine and one PHP music library, in every shell.
 
 | Platform | Shell | Status |
 |---|---|---|
-| Web | Static build on Netlify, no PHP at runtime | Live |
-| Desktop | NativePHP Desktop 2.4 (Linux) | Night 6 release candidate |
-| Android | NativePHP Mobile 4.9, embedded PHP 8.4 (`mobile/`) | Mobile Night 2: four phone workspaces, native file open/save/share; debug APK builds. Checked in an emulated Pixel 5 browser only; the phone test is pending. See [docs/mobile/](docs/mobile/README.md) |
-| iOS | NativePHP Mobile (`mobile/`) | Not built yet; secure-context question open ([why](docs/mobile/README.md#ios)) |
-| MCP companion | Renders saved projects with the same engine | Saved-project rendering |
+| Web | Static build on Netlify, no PHP at runtime | Live; the 1.0 candidate is built and checked, not deployed |
+| Linux desktop | NativePHP Desktop 2.4 | **1.0.0-rc.1 candidate**: tar and `.deb` built, installed and driven in a virtual display; the hands-on menu install and listening pass are pending |
+| PHP hosting | `Dockerfile` (FrankenPHP, PHP 8.4), presets read-only | Image built and checked locally; not deployed ([HOSTING.md](docs/HOSTING.md)) |
+| Android | NativePHP Mobile 4.9, embedded PHP 8.4 (`mobile/`) | **Preview.** Debug APK builds; checked only in an emulated Pixel 5 browser, never on a phone ([docs/mobile/](docs/mobile/README.md)) |
+| iOS | NativePHP Mobile (`mobile/`) | Not built ([why](docs/mobile/README.md#ios)) |
+| Windows, macOS | NativePHP Desktop | Not built or tested |
+| MCP companion | [bckgrnd-msc-mcp](https://github.com/chrislanejones/bckgrnd-msc-mcp) 1.0.0-rc.1, the same engine in Node | Candidate: saved projects, beat maps and arrangements; not on npm yet |
 
 ## Status
 
-**Night 6 candidate:** browser projects, recovery, unified undo and WAV export;
-NativePHP Desktop 2.4 on Linux; saved-project rendering in MCP. Release evidence
-and remaining acceptance gates are in [NIGHT6_PROTOCOL.md](docs/NIGHT6_PROTOCOL.md)
-and the [release checklist](docs/RELEASE_CHECKLIST.md). Production build `885e516519d1`
-was verified in fresh and previously cached sessions. Windows, macOS and real
-phones are untested. Pushed source is not deployment evidence.
-
-Two mobile nights ran on a branch: Mobile Night 1 (make it run on an Android phone)
-and Mobile Night 2 (make it usable there). Building it:
-[docs/mobile/MOBILE_BUILD.md](docs/mobile/MOBILE_BUILD.md); what Night 2 added and what
-is still unverified: [docs/mobile/MOBILE_NIGHT2_SPEC.md](docs/mobile/MOBILE_NIGHT2_SPEC.md).
-The regular roadmap resumes after the Pixel 5 test.
+**1.0.0-rc.1, a release candidate (12-09-2026).** Features are frozen. The automated
+gates pass on every layer: Rust, PHP, the browser suites, the hosting image, the
+installed Linux package in a virtual display, and the MCP companion, whose renders match
+the app's byte for byte. Version 1.0 waits on a listening pass, an install from the
+desktop menu, and the owner's approval. What's in it, how to install it, project
+migration, known issues and rollback:
+**[docs/releases/1.0.0-rc.1.md](docs/releases/1.0.0-rc.1.md)**. Evidence:
+[NIGHT19_SPEC.md](docs/NIGHT19_SPEC.md) and the [release checklist](docs/RELEASE_CHECKLIST.md).
+Pushed source is not deployment evidence, and no platform counts as verified until it
+has run there.
 
 ## Quick start
 
-Build environment: PHP ≥8.4.1, Node ≥22, pnpm 10.26, Rust, wasm-pack and wasm-opt.
+Build environment: PHP ≥8.4.1, Node ≥22, pnpm 10.26, and the pinned engine toolchain:
+Rust 1.98.1 (`engine-core/rust-toolchain.toml`; rustup installs it), wasm-pack 0.15.0
+(`cargo install wasm-pack --version 0.15.0 --locked`) and wasm-opt 132
+(`npm install --global binaryen@132.0.0`). `pnpm run build:engine` refuses other versions
+and prints the engine's sha256: the same source and toolchain give the same bytes on any
+machine.
 The installed desktop app includes PHP and all audio assets; playback and WAV
 export need none of these developer tools.
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FolderOpen } from 'lucide-react';
 import type { useProjects } from '../lib/projects';
 import type { ProjectRecord } from '../lib/project-store';
+import { PROJECT_VERSION } from '../lib/contract';
 import { StatusIndicator } from './controls';
 import { ExportGroup } from './ExportSource';
 
@@ -69,7 +70,7 @@ export function ProjectPanel({ projects: p }: { projects: ReturnType<typeof useP
       }} />
       {error && <p role="alert">{error}</p>}
       <p className="text-xs text-muted">Saved on this device. Download a project file to move it to the desktop or MCP. A/B captures stay in this session; Keep current or capture a scene to preserve a comparison.</p>
-      <p className="text-xs text-muted">Build <code title={__BUILD_ID__}>{__BUILD_ID__.slice(0, 12)}</code> · project v3 · snapshot v1</p>
+      <p className="text-xs text-muted">Build <code title={__BUILD_ID__}>{__BUILD_ID__.slice(0, 12)}</code> · project v{PROJECT_VERSION} · snapshot v1</p>
       {p.records.length === 0 && <p className="empty-note" data-testid="projects-empty">No saved projects yet. Save project keeps this one on this device.</p>}
       <ul>{[...p.records].sort((x, y) => lastTouched(y) - lastTouched(x)).map((r) => {
         const s = r.current ?? r.recovery!;

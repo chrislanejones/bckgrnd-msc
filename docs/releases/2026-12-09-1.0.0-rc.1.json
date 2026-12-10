@@ -1,0 +1,83 @@
+{
+  "candidate": "1.0.0-rc.1",
+  "releaseSignoff": false,
+  "decision": "release candidate; 1.0.0 not approved (listening pass, OS-menu install and owner approval outstanding)",
+  "date": "2026-12-09",
+  "runtimeAppCommit": "08329d3a9c3ce913408ee6527de498fea92d44ea",
+  "mcpCommit": "c223d031827015d2e1bdb29e9e2cf76293bc7455",
+  "mcpVersion": "1.0.0-rc.1",
+  "desktopVersion": "1.0.0-rc.1",
+  "buildId": "404d8746774113643a3ddd81871909d592d361740cf4fac489685d3f3e0aa7d5",
+  "engineSha256": "9fa823f332f46033ae9bc8cb6c424391a936a4ed46ef36b09bcc5104cff6bec6",
+  "engineReproduced": "host build and the hosting image's build are byte-identical",
+  "renderer": "project-renderer-1",
+  "projectSchema": 5,
+  "snapshotSchema": 1,
+  "runtimes": {
+    "php": "8.4.28 (php:8.4-cli in Docker)",
+    "node": "22.23.5 (host), 24 (build images)",
+    "pnpm": "10.26.0",
+    "rust": "1.98.1",
+    "wasmPack": "0.15.0",
+    "wasmOpt": "132",
+    "nativePhp": "2.4.0"
+  },
+  "lockfiles": {
+    "composer.lock": "89fe27526bed9a7f858ab8dbad2eaa9d025a07ecb0fecad4d817cf2b6cdcb6c3",
+    "pnpm-lock.yaml": "975d3ba9e51a4a914a3c1f6d4c382c5acabc28359d7b56cccaa46d33ff97ee2b",
+    "engine-core/Cargo.lock": "635811d19f56434edf2dece26e09bd76638635d9fd65c219980fa072b9f6ef20",
+    "nativephp/pnpm-lock.yaml": "a4b02f4661f66aeb342cd31ad2876f865b6569dea17b6138dd6d0aab08f172ec"
+  },
+  "artifacts": {
+    "bckgrnd-msc-1.0.0-rc.1.tar.xz": {
+      "sha256": "1dad6661c7f686fec174c52f928fbd1061b798c4d8f3178bbcdd13ca8afd3c7b",
+      "bytes": 150359296
+    },
+    "bckgrnd-msc_1.0.0-rc.1_amd64.deb": {
+      "sha256": "8136af9353c69ecf7aea82b07ba676d263b291c2d5cae1b7ae573408facd1840",
+      "bytes": 182186824
+    },
+    "bckgrnd-msc-static-404d87467741.tar.xz": {
+      "sha256": "07923ec1ec8ed1b04869390ed75fa1e877ee32b8b2bb123e304063b5d06ae50a",
+      "bytes": 599768
+    },
+    "bckgrnd-msc-mcp-1.0.0-rc.1.tgz": {
+      "sha256": "85f620f8917de49dcf0941bf75add672bda54fec4811ab4f623bc669733f0791",
+      "bytes": 579807
+    },
+    "build-manifest.json": {
+      "sha256": "225dfd72431f24215fb77b21e77ac8a5e7c0c18ac0f6221daea39a94eed6a12d",
+      "bytes": 14712
+    },
+    "install-linux.sh": {
+      "sha256": "f03285c8695580d1c84b5ce5e232cc0aa57e4ea09e3ca33bd41c43a6c8123be8",
+      "bytes": 2077
+    }
+  },
+  "artifactLocation": "cloud session scratch folder release-1.0.0-rc.1/ (not durable, not uploaded)",
+  "gates": {
+    "rust": "392 passed, 1 ignored; fmt and clippy -D warnings clean",
+    "phpunitRoot": "331 passed, 1 skipped (root user)",
+    "phpunitMobile": "49/49",
+    "verifyDesktop": "16/16 steps on b1b3480 (ui 1156/1156)",
+    "verifyWeb": "14/14 steps on 08329d3",
+    "hostingImage": "22/22 local checks",
+    "nativeInstalledXvfb": "verify-native 3/3 (one offline), reinstall keeps projects",
+    "mcp": "typecheck, lint, vitest 105/105, verify-parity 58/58, test:package, Claude Code client run",
+    "listening": "not run (no audio hardware)",
+    "osMenuInstallAndDeb": "not run (no desktop session)",
+    "pixel5": "not run (no device)"
+  },
+  "deferred": [
+    "dynamics (Night 17B)",
+    "Windows and macOS desktop",
+    "iOS",
+    "Android release (preview only)"
+  ],
+  "rollback": {
+    "web": "publish the previous production deploy in Netlify (last recorded 6afa88d474abbd321c4f629a, build 073a8e825fb4)",
+    "desktop": "install-linux.sh keeps previous versions; apt install the 0.6.0-rc.3 .deb with --allow-downgrades",
+    "mcp": "clients back on bckgrnd-msc-mcp@0.3.1"
+  },
+  "mcpPackedFrom": "0750f4d482f3583ccd34de134fda924ca890afae (the next commit only adds unpackaged docs)"
+}

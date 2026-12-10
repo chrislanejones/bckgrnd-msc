@@ -25,7 +25,8 @@ export function useProjects(inst: Instrument) {
   const [noticeText, setNoticeText] = useState('');
   // A notice describes one revision. "Saved" must not outlive the next edit.
   const noticeAt = useRef(0);
-  const setNotice = (text: string) => { noticeAt.current = state.current.revision; setNoticeText(text); };
+  // `at` is the revision the notice is about; it shows only while that is the current one.
+  const setNotice = (text: string, at = state.current.revision) => { noticeAt.current = at; setNoticeText(text); };
   const saveError = useRef<{ revision: number; reason: string } | null>(null);
   // The project opened against newer library data than it was saved with.
   const [sourceWarning, setSourceWarning] = useState<{ id: string; text: string } | null>(null);
@@ -59,18 +60,27 @@ export function useProjects(inst: Instrument) {
     if (!i.project || !i.track) throw new Error('No project is open.');
     return snapshotOf({ ...i.project, name: state.current.name }, i.track, state.current.id, state.current.revision);
   }
-  async function list() {
+  /**
+   * `after` is the notice of a write that just succeeded: keep it, and add only that the list
+   * failed. Kept only if nothing changed while the list loaded, or "Saved" would describe an
+   * edit it never saved (setNotice stamps the current revision).
+   */
+  async function list(after = '') {
+    const at = { id: state.current.id, revision: state.current.revision };
     try { setRecords(await store.current.list()); }
-    catch (e) { setNotice(`Storage unavailable: ${(e as Error).message}`); }
+    catch (e) {
+      const same = state.current.id === at.id && state.current.revision === at.revision;
+      setNotice(after && same ? `${after} · the project list couldn't be loaded (${reasonOf(e)}).` : listUnavailable(e));
+    }
   }
-  useEffect(() => { void list().catch((e: Error) => setNotice(`Storage unavailable: ${e.message}`)); }, []);
+  useEffect(() => { void list().catch((e: Error) => setNotice(listUnavailable(e))); }, []);
   const flushRecovery = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!p || !dirty || loading.current || blocked) return;
     // A fader drag is a revision per tick; hash and write once it settles.
     flushRecovery.current = () => {
       flushRecovery.current = null;
-      void snapshot().then((s) => store.current.recover(s)).catch((e: Error) => setNotice(`Recovery write failed: ${e.message}`));
+      void snapshot().then((s) => store.current.recover(s)).catch((e: Error) => setNotice(`Couldn't write the recovery copy (${e.message}). Save, or Download project file, to keep this work.`));
     };
     const timer = window.setTimeout(() => flushRecovery.current?.(), RECOVERY_DELAY_MS);
     return () => { window.clearTimeout(timer); flushRecovery.current = null; };
@@ -112,7 +122,7 @@ export function useProjects(inst: Instrument) {
     if (!as && state.current.saved === state.current.revision) {
       const s = await snapshot();
       const fileNote = fileBehind.current ? await updateLinkedFile(s) : '';
-      setNotice(`Saved ${state.current.name} · r${state.current.revision}${fileNote}`);
+      setNotice(`Saved ${s.project.name} · r${s.revision}${fileNote}`, state.current.id === s.id ? s.revision : -1);
       return s;
     }
     saving.current = true;
@@ -136,7 +146,11 @@ export function useProjects(inst: Instrument) {
       // Saved with the library data it was checked against, so there's nothing left to warn about.
       setSourceWarning(null);
       const fileNote = as ? chosenFile : await updateLinkedFile(s);
-      setNotice(`Saved ${s.project.name} · r${s.revision}${fileNote}`); await list(); refresh((v) => v + 1);
+      // An edit during the write is a newer revision: "Saved" describes s.revision only, and
+      // none at all if another project was opened meanwhile.
+      const savedAt = state.current.id === s.id ? s.revision : -1;
+      const done = `Saved ${s.project.name} · r${s.revision}${fileNote}`;
+      setNotice(done, savedAt); await list(savedAt === state.current.revision ? done : ''); refresh((v) => v + 1);
       return s;
     } catch (e) {
       saveError.current = { revision: state.current.revision, reason: (e as Error).message };
@@ -188,7 +202,7 @@ export function useProjects(inst: Instrument) {
       const result = await exportProject(s, source, { ...DEFAULT_RENDER, seconds: seconds ?? 64 * 60 / s.project.params['transport.bpm'] }, controller.signal, setExportProgress);
       const out = await platform.saveFile(result.wav.buffer as ArrayBuffer, `${s.project.name}-r${s.revision}.wav`, 'audio/wav');
       if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
-      setNotice(`Exported ${s.project.name} · r${s.revision} · ${result.frames} frames`);
+      setNotice(`Exported ${s.project.name} · r${s.revision} · ${formatDuration(result.frames / DEFAULT_RENDER.sampleRate)} WAV`);
     } catch (e) { setNotice(controller.signal.aborted ? 'Export cancelled; project unchanged' : `Export failed: ${(e as Error).message}`); }
     finally { exportJob.current = null; setExportProgress(null); finish(); exportFinished.current = null; }
   }
@@ -217,7 +231,7 @@ export function useProjects(inst: Instrument) {
       const name = `${s.project.name}-arrangement-r${s.revision}.wav`;
       const out = await platform.saveFile(blob, name, 'audio/wav');
       if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
-      setNotice(`Exported arrangement · ${result.lengthBars} bars · ${formatDuration(result.seconds)} · ${result.sampleRate / 1000} kHz · ${result.frames} frames${result.notes.length ? ` · ${result.notes[0]}` : ''}`);
+      setNotice(`Exported arrangement · ${result.lengthBars} bars · ${formatDuration(result.seconds)} · ${result.sampleRate / 1000} kHz WAV${result.notes.length ? ` · ${result.notes[0]}` : ''}`);
     } catch (e) { setNotice(controller.signal.aborted ? 'Export cancelled; project unchanged' : `Export failed: ${(e as Error).message}`); }
     finally { exportJob.current = null; setExportProgress(null); finish(); exportFinished.current = null; }
   }
@@ -305,4 +319,13 @@ function reasonOf(e: unknown): string {
   if (err?.message) return err.message;
   if (err?.name === 'AbortError') return 'it was interrupted before it finished.';
   return 'no reason was given.';
+}
+
+/**
+ * The saved-project list failed to load. That may be storage refusing (a private window, a
+ * blocked IndexedDB) or one unreadable record, so it doesn't claim a Save would fail: it
+ * says what still works.
+ */
+function listUnavailable(e: unknown): string {
+  return `Saved projects couldn't be loaded (${reasonOf(e)}). You can keep playing; Download project file keeps a copy of your work.`;
 }

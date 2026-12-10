@@ -6,7 +6,7 @@ return [
      * It is used to determine if the app needs to be updated.
      * Increment this value every time you release a new version of your app.
      */
-    'version' => env('NATIVEPHP_APP_VERSION', '0.6.0-rc.3'),
+    'version' => env('NATIVEPHP_APP_VERSION', '1.0.0-rc.1'),
 
     /**
      * The ID of your application. This should be a unique identifier
@@ -96,6 +96,9 @@ return [
         '*/tests',
         'old',
         '.git',
+        // A package Composer installed from source (a git clone) carries its own .git;
+        // VCS metadata never ships (Night 18).
+        '*/.git',
         '.netlify',
         'engine-core/target',
         'docs',
@@ -127,6 +130,16 @@ return [
         'netlify.toml',
         'start.sh',
         'screenshots',
+        // The phone shell is its own app (ADR-031); on a developer machine mobile/ also
+        // holds its vendor/ and the Android build tree, none of which the desktop reads (Night 19).
+        'mobile',
+        // Repository and web-hosting files, not app runtime (Night 19).
+        'AGENTS.md',
+        'CLAUDE.md',
+        'Dockerfile',
+        'docker',
+        'render.yaml',
+        'eslint.config.js',
     ],
 
     // Disabled until a real, tested update feed is configured.

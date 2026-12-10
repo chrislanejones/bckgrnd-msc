@@ -74,7 +74,7 @@
             "@test:editor"
         ],
         "test:php": "@php vendor/bin/phpunit",
-        "test:rust": "cargo test --manifest-path engine-core/Cargo.toml",
+        "test:rust": "cd engine-core && cargo test",
         "test:parity": "@php tools/compare-with-original.php tools/reference.json",
         "test:audio": "pnpm run verify:audio",
         "test:ui": "pnpm run verify:ui",
