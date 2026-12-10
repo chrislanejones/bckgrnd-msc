@@ -59,10 +59,18 @@ export function useProjects(inst: Instrument) {
     if (!i.project || !i.track) throw new Error('No project is open.');
     return snapshotOf({ ...i.project, name: state.current.name }, i.track, state.current.id, state.current.revision);
   }
-  /** `after` is the notice of a write that just succeeded: keep it, and add only that the list failed. */
+  /**
+   * `after` is the notice of a write that just succeeded: keep it, and add only that the list
+   * failed. Kept only if nothing changed while the list loaded, or "Saved" would describe an
+   * edit it never saved (setNotice stamps the current revision).
+   */
   async function list(after = '') {
+    const at = { id: state.current.id, revision: state.current.revision };
     try { setRecords(await store.current.list()); }
-    catch (e) { setNotice(after ? `${after} · the project list couldn't be loaded (${reasonOf(e)}).` : listUnavailable(e)); }
+    catch (e) {
+      const same = state.current.id === at.id && state.current.revision === at.revision;
+      setNotice(after && same ? `${after} · the project list couldn't be loaded (${reasonOf(e)}).` : listUnavailable(e));
+    }
   }
   useEffect(() => { void list().catch((e: Error) => setNotice(listUnavailable(e))); }, []);
   const flushRecovery = useRef<(() => void) | null>(null);
