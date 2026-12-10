@@ -1026,12 +1026,16 @@ export function useInstrument() {
   );
   // A write made while a Rise runs is the user's from then on, as the engine's `touch`
   // has it. Kept as written: neither the store (not rendered yet) nor a base (sent
-  // before the write arrived) is sure to hold it when the next base comes.
+  // before the write arrived) is sure to hold it when the next base comes. That holds
+  // until a cancelled Rise's last base is in too: a write after a Panic, before its
+  // reply, must replace the one kept from the Rise (CodeRabbit, PR #33).
   useEffect(
     () =>
       engine.onSceneWrite((slot, value) => {
         const state = buildShown.current;
-        if (bookFind(requestBook.current, state.requestId)?.status === 'building') state.mine.set(slot, value);
+        if (state.requestId === closingBuild.current || bookFind(requestBook.current, state.requestId)?.status === 'building') {
+          state.mine.set(slot, value);
+        }
       }),
     [],
   );

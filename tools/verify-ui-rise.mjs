@@ -749,6 +749,75 @@ export async function riseRequestChecks({ open, check }) {
     await page.close();
   }
 
+  // ---- A turn after a Panic, before its reply (CodeRabbit, PR #33): the knob a Rise's
+  // writes kept must not override a newer turn made while the cancelled Rise is still
+  // closing. The worklet answers a Panic with the Rise's last base and then its cancel
+  // event; a turn in between reaches the screen first, the engine after. Holding every
+  // worklet message from the Panic until after the turn makes that order deterministic.
+  {
+    const { page, errors } = await open(1440, 1000);
+    const k = kit(page);
+    const tag = 'rise panic late write';
+    try {
+      await page.waitForSelector('.scene-slot');
+      // Test-only, before Play boots the engine: hold every worklet message while asked.
+      await page.evaluate(() => {
+        window.__HELD__ = [];
+        window.__HOLD_ALL__ = false;
+        const own = Object.getOwnPropertyDescriptor(MessagePort.prototype, 'onmessage');
+        Object.defineProperty(MessagePort.prototype, 'onmessage', {
+          configurable: true,
+          get() { return own.get.call(this); },
+          set(fn) {
+            if (typeof fn !== 'function') {
+              own.set.call(this, fn);
+              return;
+            }
+            own.set.call(this, (event) => {
+              if (window.__HOLD_ALL__) {
+                window.__HELD__.push(() => fn.call(this, event));
+                return undefined;
+              }
+              return fn.call(this, event);
+            });
+          },
+        });
+      });
+      const filter = () => k.project(() => window.__BCKGRND_PROJECT__().params['fx.filter']);
+      await k.knobFill('Cutoff', 500);
+      await k.play();
+      await k.riseOver(2);
+      await k.nextBar();
+      await k.pad(3).click();
+      await k.waitLine(3, /^Rising · 1 of 2$/);
+      await k.knobFill('Cutoff', 800);
+      await page.waitForFunction(() => Math.abs(window.__BCKGRND_PROJECT__().params['fx.filter'] - 0.8) < 1e-4, null, RT);
+      await page.evaluate(() => {
+        window.__HOLD_ALL__ = true;
+        document.querySelector('button.panic-button').click();
+      });
+      await k.waitStatus(/^Panic: stopped, nothing queued, effects released$/);
+      await k.knobFill('Cutoff', 600);
+      await page.waitForFunction(() => Math.abs(window.__BCKGRND_PROJECT__().params['fx.filter'] - 0.6) < 1e-4, null, RT);
+      // Let the worklet answer the Panic (and take the turn) while its replies are held.
+      await page.waitForTimeout(300);
+      const held = await page.evaluate(() => window.__HELD__.length);
+      await page.evaluate(() => {
+        window.__HOLD_ALL__ = false;
+        for (const deliver of window.__HELD__.splice(0)) deliver();
+      });
+      await page.waitForTimeout(600);
+      const end = await filter();
+      check(`${tag}: a turn made while the Rise closes is kept`, held > 0 && Math.abs(end - 0.6) < 1e-4,
+        `${end.toFixed(3)} (${held} messages held)`);
+      check(`${tag}: no pad is left busy`, (await k.busy()).length === 0, JSON.stringify(await k.busy()));
+    } catch (e) {
+      check(`${tag}: the walk-through ran to the end`, false, String(e.message).split('\n')[0]);
+    }
+    check(`${tag}: no page errors`, errors.length === 0, errors.join('; '));
+    await page.close();
+  }
+
   // ---- Echo time 1/8T through a Rise and its cancel: exact values, never float32. ----
   {
     const { page, errors } = await open(1440, 1000);
