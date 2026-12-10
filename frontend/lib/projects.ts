@@ -59,12 +59,12 @@ export function useProjects(inst: Instrument) {
     if (!i.project || !i.track) throw new Error('No project is open.');
     return snapshotOf({ ...i.project, name: state.current.name }, i.track, state.current.id, state.current.revision);
   }
-  /** `after` is the notice of a write that just succeeded: storage works, only the list failed. */
-  async function list(after?: string) {
+  /** `after` is the notice of a write that just succeeded: keep it, and add only that the list failed. */
+  async function list(after = '') {
     try { setRecords(await store.current.list()); }
-    catch (e) { setNotice(after === undefined ? storageUnavailable(e) : `${after ? `${after} · ` : ''}The project list couldn't be loaded (${reasonOf(e)}).`); }
+    catch (e) { setNotice(after ? `${after} · the project list couldn't be loaded (${reasonOf(e)}).` : listUnavailable(e)); }
   }
-  useEffect(() => { void list().catch((e: Error) => setNotice(storageUnavailable(e))); }, []);
+  useEffect(() => { void list().catch((e: Error) => setNotice(listUnavailable(e))); }, []);
   const flushRecovery = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!p || !dirty || loading.current || blocked) return;
@@ -289,7 +289,7 @@ export function useProjects(inst: Instrument) {
         // The open project lost its saved copy, so it has to say so, and its next Save
         // must not expect a revision that is gone.
         if (id === state.current.id) { Object.assign(state.current, { saved: 0, pristine: false }); refresh((v) => v + 1); }
-        await list('');
+        await list();
       }
       catch (e) { setNotice(`Delete failed: ${(e as Error).message}`); }
     },
@@ -309,7 +309,11 @@ function reasonOf(e: unknown): string {
   return 'no reason was given.';
 }
 
-/** Project storage refused (a private window, a full disk, a blocked IndexedDB): say what still works. */
-function storageUnavailable(e: unknown): string {
-  return `Projects can't be saved here (${reasonOf(e)}). You can keep playing; Download project file keeps a copy of your work.`;
+/**
+ * The saved-project list failed to load. That may be storage refusing (a private window, a
+ * blocked IndexedDB) or one unreadable record, so it doesn't claim a Save would fail: it
+ * says what still works.
+ */
+function listUnavailable(e: unknown): string {
+  return `Saved projects couldn't be loaded (${reasonOf(e)}). You can keep playing; Download project file keeps a copy of your work.`;
 }

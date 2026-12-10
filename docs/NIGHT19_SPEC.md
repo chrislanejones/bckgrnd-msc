@@ -204,16 +204,23 @@ f03285c8695580d1c84b5ce5e232cc0aa57e4ea09e3ca33bd41c43a6c8123be8  install-linux.
 The engine and frontend bytes rebuild identically from the commit with the pinned
 toolchain. The packages embed build timestamps, so rebuilding them on the laptop
 gives new package hashes with the same build id and engine. Candidate tags, **not
-created**: `v1.0.0-rc.1` on app `08329d3` (after its PR merges, on the merge commit), and
+created**: `v1.0.0-rc.1` on app `08329d3`, the commit these artifacts were built from, and
 `v1.0.0-rc.1` on the MCP release commit.
+
+**rc.1 is not the merged head.** The PR's review fixes came after `08329d3`. One is app code:
+Save and Delete no longer say storage failed when only the project list failed to load.
+So `main` after the merge holds a newer app than rc.1. The 1.0 gates below run on that
+merged `main`, and its build id, recorded when you build it, replaces `404d87467741` for 1.0.
+Only to reproduce rc.1 itself, check out `08329d3a9c3c` instead (buildId includes the commit).
 
 On the laptop, to finish the gates:
 
 ```bash
-git fetch origin && git checkout 08329d3a9c3c   # the candidate: buildId includes the commit
+git fetch origin && git checkout origin/main   # what 1.0 would ship; 08329d3a9c3c reproduces rc.1
+rm -rf public/library/variations          # ignored and never pruned: a stale file changes the build id
 wasm-opt --version && rustc --version     # 132; rust-toolchain.toml picks 1.98.1
 pnpm install && pnpm run build:netlify    # engine sha256 must print 9fa823f3…
-pnpm run build                            # again, now the variation catalog exists: build 404d87467741
+pnpm run build                            # again, now the variation catalog exists; record this build id
 composer install && composer native:install && php artisan native:build linux x64
 sudo apt install ./nativephp/electron/dist/bckgrnd-msc_1.0.0-rc.1_amd64.deb
 ```

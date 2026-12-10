@@ -1145,6 +1145,19 @@ The native build image added PHP's zip extension and Composer, both missing on t
 two tries (the build stopped cleanly each time). A throwaway user `tester` ran the
 installed app.
 
+## Review fixes (PR #32, 12-10-2026)
+
+CodeRabbit's findings, each checked against the code before fixing:
+
+- The list failure no longer reads as a failed Save. After a Save it keeps "Saved …" and adds
+  that the project list couldn't be loaded. On first load it says saved projects couldn't be
+  loaded, not that projects can't be saved: one unreadable record also fails the list.
+- `composer test:rust` runs in `engine-core/`. From the root, rustup picked 1.97.0, not the
+  pinned 1.98.1. DEVELOPMENT.md uses a subshell.
+- The laptop recipe clears the ignored `public/library/variations/`, which is never pruned,
+  and builds twice, so the desktop build id includes the catalog. It runs the 1.0 gates on
+  merged `main`: the Save notice fix is app code that rc.1 (`08329d3`) doesn't have.
+
 ## Next
 
 1. Chris: the listening pass and the `.deb`/menu checks (RELEASE_CHECKLIST, Night 19).

@@ -224,6 +224,10 @@ Details: [NIGHT19_SPEC.md](NIGHT19_SPEC.md); notes, checksums and rollback:
   audited; a Claude Code client ran create → validate → inspect → edit → render twice
   (identical WAVs) → render a v3 project.
 - [x] Release notes, install, migration, rollback, checksums, candidate tags (not created).
+- [x] PR review fixes after the candidate (`97ec129` and later): a list failure no longer reads
+  as a failed Save; `composer test:rust` runs on the pinned Rust; the rebuild recipe. One is app
+  code, so merged `main` is newer than rc.1 (`08329d3`): run the hands-on gates below on
+  `main` and record its build id for 1.0.
 - [ ] **Chris: listening pass** on the installed app at comparable loudness: a few tracks in
   their presets, an edited harmony, a Rise and a transition, an arrangement, and its WAV.
 - [ ] **Chris: `.deb` through apt**, launch from the menu, `.bak` and the moved-file warning,
