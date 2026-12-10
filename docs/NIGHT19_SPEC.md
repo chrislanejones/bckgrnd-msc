@@ -210,9 +210,10 @@ created**: `v1.0.0-rc.1` on app `08329d3` (after its PR merges, on the merge com
 On the laptop, to finish the gates:
 
 ```bash
-git fetch origin claude/intelligent-babbage-3cl0xt && git checkout FETCH_HEAD
+git fetch origin && git checkout 08329d3a9c3c   # the candidate: buildId includes the commit
 wasm-opt --version && rustc --version     # 132; rust-toolchain.toml picks 1.98.1
 pnpm install && pnpm run build:netlify    # engine sha256 must print 9fa823f3…
+pnpm run build                            # again, now the variation catalog exists: build 404d87467741
 composer install && composer native:install && php artisan native:build linux x64
 sudo apt install ./nativephp/electron/dist/bckgrnd-msc_1.0.0-rc.1_amd64.deb
 ```

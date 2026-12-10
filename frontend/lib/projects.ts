@@ -59,9 +59,10 @@ export function useProjects(inst: Instrument) {
     if (!i.project || !i.track) throw new Error('No project is open.');
     return snapshotOf({ ...i.project, name: state.current.name }, i.track, state.current.id, state.current.revision);
   }
-  async function list() {
+  /** `after` is the notice of a write that just succeeded: storage works, only the list failed. */
+  async function list(after?: string) {
     try { setRecords(await store.current.list()); }
-    catch (e) { setNotice(storageUnavailable(e)); }
+    catch (e) { setNotice(after === undefined ? storageUnavailable(e) : `${after ? `${after} · ` : ''}The project list couldn't be loaded (${reasonOf(e)}).`); }
   }
   useEffect(() => { void list().catch((e: Error) => setNotice(storageUnavailable(e))); }, []);
   const flushRecovery = useRef<(() => void) | null>(null);
@@ -136,7 +137,8 @@ export function useProjects(inst: Instrument) {
       // Saved with the library data it was checked against, so there's nothing left to warn about.
       setSourceWarning(null);
       const fileNote = as ? chosenFile : await updateLinkedFile(s);
-      setNotice(`Saved ${s.project.name} · r${s.revision}${fileNote}`); await list(); refresh((v) => v + 1);
+      const done = `Saved ${s.project.name} · r${s.revision}${fileNote}`;
+      setNotice(done); await list(done); refresh((v) => v + 1);
       return s;
     } catch (e) {
       saveError.current = { revision: state.current.revision, reason: (e as Error).message };
@@ -287,7 +289,7 @@ export function useProjects(inst: Instrument) {
         // The open project lost its saved copy, so it has to say so, and its next Save
         // must not expect a revision that is gone.
         if (id === state.current.id) { Object.assign(state.current, { saved: 0, pristine: false }); refresh((v) => v + 1); }
-        await list();
+        await list('');
       }
       catch (e) { setNotice(`Delete failed: ${(e as Error).message}`); }
     },
