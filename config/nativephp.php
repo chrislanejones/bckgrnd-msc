@@ -140,6 +140,12 @@ return [
         'docker',
         'render.yaml',
         'eslint.config.js',
+        // A pnpm store pnpm made inside the project (a build in a container, or on
+        // another drive than the home folder): 263 MB of tarballs shipped in rc.1 (Night 20).
+        '.pnpm-store',
+        // Vendor packages' own test fixtures; flysystem's include a private-key-shaped
+        // file that no release package should carry (Night 20).
+        '*/test_files',
     ],
 
     // Disabled until a real, tested update feed is configured.
