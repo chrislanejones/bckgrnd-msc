@@ -208,6 +208,10 @@ assertion while fetching through this session's proxy) and passed on the retry; 
 packages built from `36a576d` were discarded (B). Candidate tags, **not created**:
 `v1.0.0-rc.2` on app `7310383` and MCP `faba6e5`.
 
+The MCP archive was packed at MCP `faba6e5`. The MCP docs commits after it (`9ab046c`,
+`68a4ebd`) change one packaged file, `README.md` (the changelog), so an archive packed from
+the merged MCP branch will have a new hash. The engine, vendor and `dist` don't change.
+
 ## Commits
 
 | Repo | Commit | What |
@@ -218,4 +222,4 @@ packages built from `36a576d` were discarded (B). Candidate tags, **not created*
 | app | docs | This spec, rc.2 notes and record, the hands-on list, checklist, session log, parking lot, README |
 | MCP | `91a98dd` | `1.0.0-rc.2`: version, skill, docs; resync from `36a576d` |
 | MCP | `faba6e5` | Resync from `7310383` (`SOURCE.json` only) |
-| MCP | docs | Release notes, changelog, session log |
+| MCP | `9ab046c`, `68a4ebd` | Release record, changelog, change summary, session log |
