@@ -1163,3 +1163,52 @@ CodeRabbit's findings, each checked against the code before fixing:
 1. Chris: the listening pass and the `.deb`/menu checks (RELEASE_CHECKLIST, Night 19).
 2. Owner: go or no-go on 1.0.0; merge the app and MCP PRs; then tag, deploy and publish.
 3. After 1.0: the Rise follower race, phone fader width, the Pixel 5 pass, dynamics.
+
+# Night 20: release candidate acceptance and hardware verification (12-10-2026)
+
+Branch `claude/intelligent-babbage-3cl0xt`, from merged `main` `a48264e`. MCP branch of the
+same name, from MCP `main` `fe43a6f`. Spec and results: [NIGHT20_SPEC.md](docs/NIGHT20_SPEC.md).
+**Release candidate `1.0.0-rc.2`, not 1.0.** Nothing published, deployed or tagged.
+
+| Commit | What |
+|---|---|
+| `9111596` | The Rise follower keeps knob writes made during a Rise; "rise late telemetry" regression; verify-ui's wait fails loudly |
+| `36a576d` | Desktop version `1.0.0-rc.2` |
+| `7310383` | The desktop package leaves out `.pnpm-store` and `*/test_files`; `DesktopPackageExclusionsTest` |
+| docs | Spec, rc.2 notes and record, hands-on list, checklist, this log, parking lot, README, rc.1 marked superseded |
+| MCP `91a98dd` | `1.0.0-rc.2` (version, skill, docs) |
+| MCP `faba6e5` | Sync from `7310383` (`SOURCE.json` only) |
+| MCP docs | Changelog, release notes, session log |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Treat the Rise flake as an app bug and fix it on a freeze night | Reproduced deterministically; the store (and a Save) could hold the wrong value. The brief calls uncertain user-facing correctness a blocker |
+| Record user writes, don't tune the diff | The follower can't tell a stale base from a user's turn by values alone; the engine already knows which slots are touched |
+| Fix the package exclusions inside rc.2 | rc.2 wasn't recorded or published yet; the `36a576d` packages were discarded and every gate reran on `7310383` |
+| Leave `*/Tests` for later | Excluding it needs its own check that nothing loads from a `Tests` folder; the fixtures aren't secrets |
+| MCP to `1.0.0-rc.2` | Its archive changes (`SOURCE.json`); a new version keeps rc.1's name for rc.1's bytes |
+| NO-GO for 1.0.0 | No real-desktop install or listening pass was possible; the brief makes them GO conditions |
+
+## Results
+
+- Rise: unfixed 0.500, 0.500 (3/3 and in the new check); fixed 0.800, 0.800.
+- Rust 392 (1 ignored), fmt, Clippy. PHPUnit 346 (1 skipped) and phone 49/49.
+- `verify:desktop` 16/16 (ui 1,161), `verify:web` 14/14, phone WebView 55/55, hosting 22/22.
+- Linux tar (install-linux.sh) and `.deb` (apt, container) driven by `verify-native` in Xvfb;
+  remove + reinstall keeps projects. Build id reproduced in a fresh worktree.
+- MCP: vitest 105/105, parity 58/58, `test:package`, the client workflow with one `project_path`.
+- Not done: a real desktop, listening, a phone, Windows/macOS/iOS.
+
+## Environment
+
+As Night 19, plus: the PHP 8.4 Docker wrapper now passes `LARAVEL_STORAGE_PATH` (the WebView
+check needs it); the `.deb` was installed with apt in this container; the first native build
+hit an Electron download crash and the retry built.
+
+## Next
+
+1. Chris: [docs/releases/1.0-hands-on.md](docs/releases/1.0-hands-on.md) B and C on rc.2.
+2. Owner: review and merge tonight's two PRs; GO or keep rc; then tag, deploy and publish.
+3. After 1.0: `*/Tests` exclusion, the `.deb` menu category, phone fader width, the Pixel 5 pass, dynamics (1.1).

@@ -237,3 +237,33 @@ Details: [NIGHT19_SPEC.md](NIGHT19_SPEC.md); notes, checksums and rollback:
 - [ ] Mobile: Pixel 5 with `PIXEL5_ACCEPTANCE.md` and `NATIVEPHP_EVENTS_SIGNED=1`. Until then
   the phone app is a preview.
 - [ ] Owner: ADR-036 (draft).
+
+## Night 20 — release candidate acceptance (12-10-2026)
+
+Candidate `1.0.0-rc.2` (supersedes rc.1): app `7310383`, build `9910b320afb5`, engine
+`9fa823f3…` (unchanged), MCP `1.0.0-rc.2` (`faba6e5`) vendored from it. Details:
+[NIGHT20_SPEC.md](NIGHT20_SPEC.md); notes, checksums and rollback:
+[releases/1.0.0-rc.2.md](releases/1.0.0-rc.2.md); hands-on list:
+[releases/1.0-hands-on.md](releases/1.0-hands-on.md). Nothing published, deployed or tagged.
+
+- [x] Preflight: PR #32 and MCP #11 merged; no open PRs; bridge guard fails closed (phone suite
+  49/49); dynamics deferred to 1.1; ADR-036 reviewed (recommend accept); toolchain verified.
+- [x] Rise 0.500 vs 0.800: reproduced deterministically (held engine bases), an app bug, fixed
+  (`9111596`) with a regression that failed first; verify-ui's wait no longer swallows a timeout.
+- [x] Desktop package: `.pnpm-store` (263 MB, also in rc.1) and `*/test_files` excluded
+  (`7310383`) with a test that failed first.
+- [x] Rust 392 (1 ignored), fmt, Clippy. PHPUnit 346 (1 skipped, root) and phone 49/49.
+- [x] `verify:desktop` 16/16 (ui 1,161), `verify:web` 14/14, phone WebView 55/55 (emulation), all on `7310383`.
+- [x] Hosting image from `7310383`: 22/22 locally. Not deployed.
+- [x] Linux tar and `.deb` from `7310383`: tar via `install-linux.sh`, `.deb` via apt (container),
+  `verify-native` in Xvfb on both (tar 3/3, one offline); remove + reinstall keeps projects.
+- [x] MCP `1.0.0-rc.2`: vitest 105/105, parity 58/58, `test:package`; Claude Code client with one
+  `project_path` for create → validate → render ×2 (`slots_from`: the project's slots; identical WAVs).
+- [x] Checksums for all six artifacts; no secrets or dev trees in them (Symfony `Tests` fixtures parked).
+- [ ] **Chris: real Linux desktop** — hands-on list B on rc.2 (apt, menu, build id, offline,
+  Save As/`.bak`, moved file, migration, cancel, failed save, WAV, quit/reopen, remove/reinstall).
+- [ ] **Chris: listening** — hands-on list C.
+- [ ] Owner: GO or keep rc; then merge tonight's two PRs, tag, `netlify deploy --prod`, `pnpm publish`
+  for the MCP, GitHub releases. None done tonight.
+- [ ] Mobile: Pixel 5 with `PIXEL5_ACCEPTANCE.md` and `NATIVEPHP_EVENTS_SIGNED=1`. Preview until then.
+- [ ] Owner: ADR-036 (draft, recommended for acceptance).
