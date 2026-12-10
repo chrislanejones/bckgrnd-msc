@@ -1168,7 +1168,8 @@ CodeRabbit's findings, each checked against the code before fixing:
 
 Branch `claude/intelligent-babbage-3cl0xt`, from merged `main` `a48264e`. MCP branch of the
 same name, from MCP `main` `fe43a6f`. Spec and results: [NIGHT20_SPEC.md](docs/NIGHT20_SPEC.md).
-**Release candidate `1.0.0-rc.2`, not 1.0.** Nothing published, deployed or tagged.
+**Release candidate `1.0.0-rc.3`, not 1.0** (rc.2, then rc.3 after PR review). Nothing
+published, deployed or tagged.
 
 | Commit | What |
 |---|---|
@@ -1179,6 +1180,11 @@ same name, from MCP `main` `fe43a6f`. Spec and results: [NIGHT20_SPEC.md](docs/N
 | MCP `91a98dd` | `1.0.0-rc.2` (version, skill, docs) |
 | MCP `faba6e5` | Sync from `7310383` (`SOURCE.json` only) |
 | MCP docs | Changelog, release notes, session log |
+| `94b9353` | After review (PR #33): keep a knob turned after Panic while the cancelled Rise closes; "rise panic late write" regression |
+| `8def751` | Desktop version `1.0.0-rc.3` |
+| `0b84910`, `3018880` | Hands-on list fixes from review |
+| docs | rc.3 notes and record; spec R; checklist, parking lot, README, rc.2 marked superseded |
+| MCP `6519400`, `611c74d`, `487c846` | `1.0.0-rc.3`, the tools table's build; sync from `8def751`; changelog |
 
 ## Decisions
 
@@ -1190,6 +1196,8 @@ same name, from MCP `main` `fe43a6f`. Spec and results: [NIGHT20_SPEC.md](docs/N
 | Leave `*/Tests` for later | Excluding it needs its own check that nothing loads from a `Tests` folder; the fixtures aren't secrets |
 | MCP to `1.0.0-rc.2` | Its archive changes (`SOURCE.json`); a new version keeps rc.1's name for rc.1's bytes |
 | NO-GO for 1.0.0 | No real-desktop install or listening pass was possible; the brief makes them GO conditions |
+| rc.3 for the Panic case CodeRabbit found | A real data-integrity bug in rc.2's fix (reproduced 3/3); a code change needs a new identifier and every gate it reaches again |
+| MCP to `1.0.0-rc.3` with it | Its archive changes (`SOURCE.json`); paired versions keep the records simple |
 
 ## Results
 
@@ -1199,6 +1207,10 @@ same name, from MCP `main` `fe43a6f`. Spec and results: [NIGHT20_SPEC.md](docs/N
 - Linux tar (install-linux.sh) and `.deb` (apt, container) driven by `verify-native` in Xvfb;
   remove + reinstall keeps projects. Build id reproduced in a fresh worktree.
 - MCP: vitest 105/105, parity 58/58, `test:package`, the client workflow with one `project_path`.
+- rc.3 (`8def751`): the Panic check failed 3/3 (0.800 for 0.600) before `94b9353`, passes after.
+  PHPUnit 346/49, `verify:desktop` 16/16 (ui 1,164), `verify:web` 14/14, WebView 55/55,
+  hosting 22/22, tar 3/3 and `.deb` in Xvfb, MCP 105/105 and 58/58, client run, checksums.
+  Rust not rerun (`engine-core` unchanged; engine rebuilt byte-identical).
 - Not done: a real desktop, listening, a phone, Windows/macOS/iOS.
 
 ## Environment
@@ -1209,6 +1221,6 @@ hit an Electron download crash and the retry built.
 
 ## Next
 
-1. Chris: [docs/releases/1.0-hands-on.md](docs/releases/1.0-hands-on.md) B and C on rc.2.
+1. Chris: [docs/releases/1.0-hands-on.md](docs/releases/1.0-hands-on.md) B and C on rc.3.
 2. Owner: review and merge tonight's two PRs; GO or keep rc; then tag, deploy and publish.
 3. After 1.0: `*/Tests` exclusion, the `.deb` menu category, phone fader width, the Pixel 5 pass, dynamics (1.1).

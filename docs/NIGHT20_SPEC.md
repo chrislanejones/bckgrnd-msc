@@ -1,9 +1,10 @@
 # Night 20: release candidate acceptance and hardware verification
 
-Night of 12-10-2026. Timebox 2–3 hours. Feature freeze. **Result: `1.0.0-rc.2`, not 1.0.**
-Two code fixes made a new candidate: the Rise knob regression (an app bug, not a slow test)
-and a desktop packaging defect that rc.1 also had. Every software gate passes on the rc.2
-commit. The hardware gates (an installed `.deb` on a real desktop, listening, a phone) can't
+Night of 12-10-2026. Timebox 2–3 hours. Feature freeze. **Result: `1.0.0-rc.3`, not 1.0.**
+Two code fixes made rc.2: the Rise knob regression (an app bug, not a slow test) and a
+desktop packaging defect that rc.1 also had. Review of the rc.2 PR found a case the Rise fix
+missed (a knob turned right after Panic), fixed in rc.3 (R, below). Every software gate passes
+on the rc.3 commit. The hardware gates (an installed `.deb` on a real desktop, listening, a phone) can't
 run in a cloud session and are **not run**. 1.0 waits on them and on the owner. Nothing
 published, deployed, tagged or distributed.
 
@@ -12,12 +13,12 @@ Xvfb and Chromium phone emulation are never counted as hardware.
 
 | | |
 |---|---|
-| Candidate (app) | `73103836e71c` on `claude/intelligent-babbage-3cl0xt` (merged `main` `a48264e` + three commits) |
-| Candidate (MCP) | `bckgrnd-msc-mcp` `1.0.0-rc.2` on its `claude/intelligent-babbage-3cl0xt` (from MCP `main` `fe43a6f`), vendored from app `7310383` (MCP `faba6e5`) |
-| Build id (web and desktop) | `9910b320afb5d6757fa6e65bec9e6a0a44a4d4600ede7a6526cc6b72cfc4fda2` (reproduced in a fresh worktree) |
+| Candidate (app) | `8def7515cac9` on `claude/intelligent-babbage-3cl0xt` (merged `main` `a48264e` + five code commits) |
+| Candidate (MCP) | `bckgrnd-msc-mcp` `1.0.0-rc.3` on its `claude/intelligent-babbage-3cl0xt` (from MCP `main` `fe43a6f`), vendored from app `8def751` (MCP `487c846`) |
+| Build id (web and desktop) | `34f3249ca778caf6c0f21074d78259481cf585c918716654b22d0a1a2806c03f` (reproduced in a fresh worktree, engine rebuilt from source) |
 | Engine | `9fa823f332f46033ae9bc8cb6c424391a936a4ed46ef36b09bcc5104cff6bec6` (unchanged since rc.1; rustc 1.98.1, wasm-pack 0.15.0, wasm-opt 132) |
 | Project / snapshot | v5 / v1, `project-renderer-1` |
-| Release notes | [releases/1.0.0-rc.2.md](releases/1.0.0-rc.2.md); record [releases/2026-12-10-1.0.0-rc.2.json](releases/2026-12-10-1.0.0-rc.2.json); hands-on list [releases/1.0-hands-on.md](releases/1.0-hands-on.md) |
+| Release notes | [releases/1.0.0-rc.3.md](releases/1.0.0-rc.3.md); record [releases/2026-12-10-1.0.0-rc.3.json](releases/2026-12-10-1.0.0-rc.3.json); hands-on list [releases/1.0-hands-on.md](releases/1.0-hands-on.md). rc.2: [notes](releases/1.0.0-rc.2.md), [record](releases/2026-12-10-1.0.0-rc.2.json) |
 
 ## Constraints kept
 
@@ -143,7 +144,7 @@ built from `36a576d` were discarded unpublished; every gate reran on `7310383`.
 
 No separate apps: the phone shell is the same shared app (ADR-035).
 
-## F. Final coordinated gates (rc.2, `7310383`)
+## F. Final coordinated gates (rc.2, `7310383`; superseded by R)
 
 All on one commit, one suite at a time (never two at once), clean tree, PHP 8.4.28.
 
@@ -168,6 +169,40 @@ All on one commit, one suite at a time (never two at once), clean tree, PHP 8.4.
 | Checksums | `SHA256SUMS` verifies all six files; the `.deb` apt installed is byte-identical to the release one |
 | No secrets or dev trees | Packages: see B. Static archive: no `.env`, PHP, source maps, `node_modules` or `vendor`. MCP archive: 180 files, no env, keys, tests, `.git` or logs. Hosting image: no `.env` or `APP_KEY` |
 
+## R. Review of PR #33 (CodeRabbit), and rc.3
+
+| Finding | Verified | Done |
+|---|---|---|
+| A write after Panic, before the cancelled Rise's last base arrives, is not recorded; the earlier write kept from the Rise overrides it (`instrument.ts`) | **Real.** Panic cancels the request in the book, so `onSceneWrite` stopped recording; the worklet posts the Rise's last base before its cancel event, and `followBuild` laid the stale `mine` value over it. The engine (no build after a cancel) took the new value: knob and project said 0.8, the sound 0.6 | New check `rise panic late write` holds every worklet message from the Panic until after a second turn: **failed 3/3 (0.800 for a turn to 0.600)** on rc.2's build. Fix `94b9353`: record writes while the request is the one closing. Passes after |
+| Hands-on backup line reported "no previous data" when `cp` failed; a second backup the same day nested in the first | Real | Fresh, timestamped destination; stops on any failure |
+| Hands-on expected version `1.0.0-rc.2`; dpkg reports `1.0.0~rc.2` | Real | `1.0.0~rc.3` (Debian's spelling) |
+| Failed-save step needs an unsaved edit to test keeping one | Real | Edit first, then check the edit and the unsaved state survive |
+| Panic stops playback, so the new listening step needs Play | Real | Added |
+| The list now names rc.3 while the checklist and records named rc.2 | Real | Records, checklist and notes moved to rc.3 together |
+
+A code change after rc.2 means a new identifier: `8def751` sets `1.0.0-rc.3`. rc.2 was never
+published; its notes are marked superseded and keep its hashes.
+
+### Gates on rc.3 (`8def751`)
+
+Rerun for everything the change can reach, one suite at a time, clean tree, PHP 8.4.28.
+
+| Gate | Result |
+|---|---|
+| Rust | **not rerun**: `engine-core` unchanged since rc.2 (PASS there). The engine rebuilt from source in a fresh worktree is byte-identical (`9fa823f3…`) |
+| PHPUnit, app / phone shell | **PASS**: 346 (1 skipped) / 49 |
+| `verify:desktop` | **PASS**: 16/16 steps; ui 1,164 (rc.2's 1,161 and the three new checks; none dropped) |
+| `verify:web` / phone WebView | **PASS**: 14/14 / 55/55 (emulation, not device evidence) |
+| Build id | `34f3249c…`, not dirty, the same in `public/`, `dist/` and a fresh worktree |
+| Hosting image | **PASS**: 22/22 (`sha256:478e0e2b…`, `BCKGRND_APP_COMMIT=8def751`). Not deployed |
+| Native packages | Built on the second try (the same Electron downloader assertion behind this session's proxy). A first packaging attempt from a worktree built without `build:static` (build `6d0e89f6`, no variation catalog) was stopped before any check and discarded. Audit: build `34f3249c`, engine `9fa823f3`, 20 variation files, `.env` LOG_* only, no `.pnpm-store` or `test_files`; `.deb` version `1.0.0~rc.3`, control scripts as rc.2 |
+| Tar via `install-linux.sh` (over rc.2, as a normal user, Xvfb) | **PASS** 3/3: `verify-native` normal, offline (no outside network), and after remove + reinstall; 22 project files unchanged |
+| `.deb` via apt (upgrade from rc.2, container, Xvfb) | **PASS**: `verify-native` on `/opt/bckgrnd-msc/bckgrnd-msc`; apt remove + install keeps projects; the installed file is the release file |
+| MCP | **PASS**: resync from `8def751` (only `SOURCE.json`), typecheck, lint, vitest 105/105, parity 58/58, `test:package`; `--check` on the packed archive: 1.0.0-rc.3, `8def751`, `34f3249c`, 15 tools |
+| Claude Code client, one `project_path` | **PASS**: create (21 bars, 126 BPM), validate, render ×2, all `slots_from` the project's scene slots (revision 7); renders identical (`31f16137…`, the same as rc.2: the engine didn't change); without a project, "Warehouse's factory scenes". Checked independently: PCM 16-bit stereo 48 kHz 42.005 s; project file unchanged |
+| Checksums | `SHA256SUMS` verifies all six files |
+| Lockfiles | unchanged since rc.2 |
+
 ## G. Signoff
 
 | Gate | Status |
@@ -175,7 +210,7 @@ All on one commit, one suite at a time (never two at once), clean tree, PHP 8.4.
 | Security: bridge guard and its regression tests | **PASS** |
 | Security: open critical issues | **none** (`/_native/api/events` signing is a phone-preview item) |
 | Data integrity: migrations v1–v4 → v5, v6 refused, save/reopen, `.bak`, failed save | **PASS** (automated and in Xvfb); `.bak` and moved file on a real desktop **NOT RUN** |
-| Data integrity: Rise knob store | **PASS** (fixed and regression-tested) |
+| Data integrity: Rise knob store | **PASS** (both cases fixed and regression-tested, rc.3) |
 | Supported platforms: web | **PASS** (not deployed) |
 | Supported platforms: Linux desktop | software **PASS**; real desktop **NOT RUN** |
 | Listening | **NOT RUN** |
@@ -183,34 +218,32 @@ All on one commit, one suite at a time (never two at once), clean tree, PHP 8.4.
 | Windows, macOS, iOS | not built (not 1.0 platforms) |
 | MCP | **PASS** |
 
-**Recommendation: NO-GO for 1.0.0 tonight; keep `1.0.0-rc.2` as the candidate.** Security
+**Recommendation: NO-GO for 1.0.0 tonight; keep `1.0.0-rc.3` as the candidate.** Security
 and data-integrity gates pass, but the brief makes GO conditional on the listening and
 supported-platform gates, and the Linux desktop has never been installed on a real desktop
 or heard. When Chris runs [releases/1.0-hands-on.md](releases/1.0-hands-on.md) B and C on
-rc.2 and they pass, rc.2's commit can become 1.0.0 with only the version strings changed.
+rc.3 and they pass, rc.3's commit can become 1.0.0 with only the version strings changed.
 Publishing (merge, tag, Netlify, npm, GitHub releases) needs the owner's approval.
 
 ## Artifacts
 
-In this session's scratch folder (`release-1.0.0-rc.2/`), not durable and not uploaded:
+rc.3, in this session's scratch folder (`release-1.0.0-rc.3/`), not durable and not uploaded:
 
 ```
-5af73d54ae5c99933c3418705a089df9361a269f8a31addbab115bb9a712a851  bckgrnd-msc-1.0.0-rc.2.tar.xz
-3615bc226cbeb16bd300bdd33616a12bdb461c8079d25b1487340286227223d2  bckgrnd-msc_1.0.0-rc.2_amd64.deb
-02e5bae563423e17128f34582e5f3c415bd7d8c1d778f7d72329b9af6223f44d  bckgrnd-msc-static-9910b320afb5.tar.xz
-c11b8b0397d1444f6655d923c7d1ee3c150aac187a6944cca79357aec17b835d  bckgrnd-msc-mcp-1.0.0-rc.2.tgz
-ae5aa20ec125fb71234dc03f2a4f1f2453482cec7f7748d71812de37a678fa43  build-manifest.json
+d19823e63ef70d58fa19c6e50e840291fd7c9058da1f95c65ffd2a710b69602f  bckgrnd-msc-1.0.0-rc.3.tar.xz
+7a709ba6ba877508f929ae757bb1eaf45b2d05f62de530656490e2c7bb5dc414  bckgrnd-msc_1.0.0-rc.3_amd64.deb
+66aefc2aeaeb4c0341a18c2059e096d77060493ba46d688a706c51a55fcaaeae  bckgrnd-msc-static-34f3249ca778.tar.xz
+1bf3352c05d33dc8b0d171ecdc40efc78ec4feba48c22de441cc7784b333a8fc  bckgrnd-msc-mcp-1.0.0-rc.3.tgz
+c0e0e8ffdc87af05e97e79c5f1212f0dbc0e2c12221106594e773640e705d2c5  build-manifest.json
 f03285c8695580d1c84b5ce5e232cc0aa57e4ea09e3ca33bd41c43a6c8123be8  install-linux.sh
 ```
 
-The first native build attempt crashed inside Electron's downloader (an internal Node
-assertion while fetching through this session's proxy) and passed on the retry; the
-packages built from `36a576d` were discarded (B). Candidate tags, **not created**:
-`v1.0.0-rc.2` on app `7310383` and MCP `faba6e5`.
+Candidate tags, **not created**: `v1.0.0-rc.3` on app `8def751` and MCP `487c846`. The MCP
+archive was packed at `487c846`, after its changelog entry; later MCP commits touch only
+`docs/` and `SESSION_LOG.md`, which the package doesn't include.
 
-The MCP archive was packed at MCP `faba6e5`. The MCP docs commits after it (`9ab046c`,
-`68a4ebd`) change one packaged file, `README.md` (the changelog), so an archive packed from
-the merged MCP branch will have a new hash. The engine, vendor and `dist` don't change.
+rc.2's artifacts (from `7310383`, MCP `faba6e5`) are listed with their hashes in
+[releases/1.0.0-rc.2.md](releases/1.0.0-rc.2.md). They were never published.
 
 ## Commits
 
@@ -219,7 +252,13 @@ the merged MCP branch will have a new hash. The engine, vendor and `dist` don't 
 | app | `9111596` | The Rise follower keeps knob writes made during a Rise; the "rise late telemetry" regression; verify-ui's wait fails loudly |
 | app | `36a576d` | Desktop version `1.0.0-rc.2` |
 | app | `7310383` | Desktop package excludes `.pnpm-store` and `*/test_files`; `DesktopPackageExclusionsTest` |
-| app | docs | This spec, rc.2 notes and record, the hands-on list, checklist, session log, parking lot, README |
+| app | `c51e49c`, `ff863f7` | This spec, rc.2 notes and record, the hands-on list, checklist, session log, parking lot, README |
+| app | `94b9353` | Keep a knob turned after a Panic while the cancelled Rise closes; the "rise panic late write" regression (CodeRabbit, PR #33) |
+| app | `8def751` | Desktop version `1.0.0-rc.3` |
+| app | `0b84910`, `3018880`, docs | Hands-on list fixes from review; rc.3 notes and record; this spec, checklist, log |
 | MCP | `91a98dd` | `1.0.0-rc.2`: version, skill, docs; resync from `36a576d` |
 | MCP | `faba6e5` | Resync from `7310383` (`SOURCE.json` only) |
-| MCP | `9ab046c`, `68a4ebd` | Release record, changelog, change summary, session log |
+| MCP | `9ab046c`, `68a4ebd` | Release record, changelog, change summary, session log (rc.2) |
+| MCP | `6519400` | `1.0.0-rc.3`; the tools table names its build (CodeRabbit, PR #12) |
+| MCP | `611c74d` | Resync from `8def751` (`SOURCE.json` only) |
+| MCP | `487c846`, docs | Changelog v1.0.0-rc.3; release record, change summary, session log |

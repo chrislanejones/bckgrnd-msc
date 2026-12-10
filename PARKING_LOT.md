@@ -1053,9 +1053,17 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   phone WebView check's save landed in `mobile/storage` (38/39). Passing
   `LARAVEL_STORAGE_PATH` fixed it (55/55). Any Docker wrapper for PHP has to pass the
   variables the tools set. (environment)
-- **Electron's downloader crashed once inside the native build** (an internal Node
-  assertion through the session proxy); the retry built. If it recurs, pre-seed the
-  Electron cache. (build)
+- **Electron's downloader crashed inside the native build** (an internal Node assertion
+  through the session proxy) on the first try for rc.2 and again for rc.3; each retry built.
+  It recurs: pre-seed the Electron cache in the build image. (build)
+- ~~**A knob turned right after Panic during a Rise was overwritten.**~~ *Fixed in
+  `94b9353` (rc.3):* rc.2's Rise fix stopped recording writes once Panic cancelled the
+  request, while the Rise's last base was still on its way. Found by CodeRabbit on PR #33;
+  regression "rise panic late write". (app)
+- **A worktree build without `build:static` gets another build id** (no variation catalog),
+  and a native package built from it would ship without the catalog. The rc.3 chain did this
+  once; caught by comparing build ids before any check. The rebuild recipe in
+  `docs/releases/1.0-hands-on.md` (and `build:netlify` then `build`) is the one to use. (build)
 - **PR #32 and MCP #11 merged without CodeRabbit re-reviewing their last heads** (its
   hourly limit). The changes were local-suite and CI green; tonight's PRs get a normal
   review. (process)
