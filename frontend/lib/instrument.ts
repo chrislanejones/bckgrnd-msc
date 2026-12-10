@@ -380,7 +380,13 @@ export function useInstrument() {
     shownAt: number;
     /** The mix the build set out from, in the store's own values (`sceneValues`). */
     start: number[] | null;
-  }>({ requestId: -1, last: null, touched: new Set(), shownAt: 0, start: null });
+    /**
+     * What the setters wrote while it ran, by slot, as they wrote it. A base the
+     * worklet sent before a write reached it still carries the old value, and can
+     * arrive before any base was shown to compare against (Night 20).
+     */
+    mine: Map<number, number>;
+  }>({ requestId: -1, last: null, touched: new Set(), shownAt: 0, start: null, mine: new Map() });
   /**
    * A rise a track load interrupted. The engine cancels it on the Stop that comes
    * before the load and glides back to where it started, but its last base arrives
@@ -1018,8 +1024,19 @@ export function useInstrument() {
       }),
     [],
   );
+  // A write made while a Rise runs is the user's from then on, as the engine's `touch`
+  // has it. Kept as written: neither the store (not rendered yet) nor a base (sent
+  // before the write arrived) is sure to hold it when the next base comes.
+  useEffect(
+    () =>
+      engine.onSceneWrite((slot, value) => {
+        const state = buildShown.current;
+        if (bookFind(requestBook.current, state.requestId)?.status === 'building') state.mine.set(slot, value);
+      }),
+    [],
+  );
 
-  // The subscription above lives for the app; it reads these through refs.
+  // The subscriptions above live for the app; they read these through refs.
   const showMixRef = useRef(showMix);
   showMixRef.current = showMix;
   const showParamsRef = useRef(showParams);
@@ -1031,7 +1048,7 @@ export function useInstrument() {
   function followBuild(requestId: number, values: readonly number[]) {
     const shown = buildShown.current;
     if (shown.requestId !== requestId) {
-      buildShown.current = { requestId, last: null, touched: new Set(), shownAt: 0, start: null };
+      buildShown.current = { requestId, last: null, touched: new Set(), shownAt: 0, start: null, mine: new Map() };
     }
     const state = buildShown.current;
     const held = sceneValues(workingMix());
@@ -1047,7 +1064,8 @@ export function useInstrument() {
         if (working[i] !== state.last[i]) state.touched.add(i);
       }
     }
-    for (const i of state.touched) next[i] = working[i]!;
+    for (const i of state.mine.keys()) state.touched.add(i);
+    for (const i of state.touched) next[i] = state.mine.get(i) ?? working[i]!;
     state.last = next;
     state.shownAt = renders.current;
     // The engine speaks float32. Wherever it is only holding a value the store, the
@@ -1055,7 +1073,9 @@ export function useInstrument() {
     // Rise never leaves a rounded copy behind (an Echo time that is no option at all).
     const request = bookFind(requestBook.current, requestId);
     const target = request ? sceneValues(request.mix) : held;
-    showMix(mixFromVector(exactValues(next, [held, target, state.start])));
+    const exact = exactValues(next, [held, target, state.start]);
+    for (const [i, v] of state.mine) exact[i] = v;
+    showMix(mixFromVector(exact));
   }
   const followBuildRef = useRef(followBuild);
   followBuildRef.current = followBuild;
@@ -1307,7 +1327,7 @@ export function useInstrument() {
       build: { bars, ...(withFill ? { fill: { fillId } } : {}) },
       ...(sets ? { lanes: sets } : {}),
     };
-    buildShown.current = { requestId, last: null, touched: new Set(), shownAt: 0, start: null };
+    buildShown.current = { requestId, last: null, touched: new Set(), shownAt: 0, start: null, mine: new Map() };
     setBook(bookSend(requestBook.current, request));
     // Compiled now, as for a launch, so the lanes that land are the ones risen into even
     // if the slot is captured again while the build runs. They commit on its end bar.
