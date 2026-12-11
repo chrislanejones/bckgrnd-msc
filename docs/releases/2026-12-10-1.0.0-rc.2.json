@@ -1,0 +1,95 @@
+{
+  "candidate": "1.0.0-rc.2",
+  "supersedes": "1.0.0-rc.1",
+  "releaseSignoff": false,
+  "decision": "release candidate; 1.0.0 not approved (real-desktop install, listening pass and owner approval outstanding)",
+  "date": "2026-12-10",
+  "runtimeAppCommit": "73103836e71c81d0b65bffb6b6b389911ef56d96",
+  "mcpCommit": "faba6e50b75d5de8c0003be6c6db470656da442a",
+  "mcpVersion": "1.0.0-rc.2",
+  "desktopVersion": "1.0.0-rc.2",
+  "buildId": "9910b320afb5d6757fa6e65bec9e6a0a44a4d4600ede7a6526cc6b72cfc4fda2",
+  "buildIdReproduced": "a fresh worktree at the commit built the same id",
+  "engineSha256": "9fa823f332f46033ae9bc8cb6c424391a936a4ed46ef36b09bcc5104cff6bec6",
+  "engineChangedSinceRc1": false,
+  "renderer": "project-renderer-1",
+  "projectSchema": 5,
+  "snapshotSchema": 1,
+  "changesSinceRc1": [
+    "PR #32 review fixes (merged as a48264e)",
+    "9111596: the Rise follower keeps knob writes made during a Rise (the 0.500 vs 0.800 regression)",
+    "36a576d: desktop version 1.0.0-rc.2",
+    "7310383: desktop package excludes .pnpm-store and */test_files"
+  ],
+  "runtimes": {
+    "php": "8.4.28 (php:8.4-cli in Docker)",
+    "node": "22.23.5 (host), 24.23.0 (build images)",
+    "pnpm": "10.26.0",
+    "rust": "1.98.1",
+    "wasmPack": "0.15.0",
+    "wasmOpt": "132",
+    "nativePhp": "2.4.0"
+  },
+  "lockfiles": {
+    "composer.lock": "89fe27526bed9a7f858ab8dbad2eaa9d025a07ecb0fecad4d817cf2b6cdcb6c3",
+    "pnpm-lock.yaml": "975d3ba9e51a4a914a3c1f6d4c382c5acabc28359d7b56cccaa46d33ff97ee2b",
+    "engine-core/Cargo.lock": "635811d19f56434edf2dece26e09bd76638635d9fd65c219980fa072b9f6ef20",
+    "nativephp/pnpm-lock.yaml": "a4b02f4661f66aeb342cd31ad2876f865b6569dea17b6138dd6d0aab08f172ec"
+  },
+  "artifacts": {
+    "bckgrnd-msc-1.0.0-rc.2.tar.xz": {
+      "sha256": "5af73d54ae5c99933c3418705a089df9361a269f8a31addbab115bb9a712a851",
+      "bytes": 110047744
+    },
+    "bckgrnd-msc_1.0.0-rc.2_amd64.deb": {
+      "sha256": "3615bc226cbeb16bd300bdd33616a12bdb461c8079d25b1487340286227223d2",
+      "bytes": 126587392
+    },
+    "bckgrnd-msc-static-9910b320afb5.tar.xz": {
+      "sha256": "02e5bae563423e17128f34582e5f3c415bd7d8c1d778f7d72329b9af6223f44d",
+      "bytes": 600572
+    },
+    "bckgrnd-msc-mcp-1.0.0-rc.2.tgz": {
+      "sha256": "c11b8b0397d1444f6655d923c7d1ee3c150aac187a6944cca79357aec17b835d",
+      "bytes": 579812
+    },
+    "build-manifest.json": {
+      "sha256": "ae5aa20ec125fb71234dc03f2a4f1f2453482cec7f7748d71812de37a678fa43",
+      "bytes": 14712
+    },
+    "install-linux.sh": {
+      "sha256": "f03285c8695580d1c84b5ce5e232cc0aa57e4ea09e3ca33bd41c43a6c8123be8",
+      "bytes": 2077
+    }
+  },
+  "artifactLocation": "cloud session scratch folder release-1.0.0-rc.2/ (not durable, not uploaded)",
+  "discarded": "packages built from 36a576d (they carried .pnpm-store); never published or recorded",
+  "gates": {
+    "rust": "PASS: 392 passed, 1 ignored (13 suites); fmt and clippy -D warnings clean (engine-core unchanged since 36a576d, where it ran)",
+    "phpunitRoot": "PASS: 346 passed, 1 skipped (root user)",
+    "phpunitMobile": "PASS: 49/49 (bridge guard tests included)",
+    "verifyDesktop": "PASS: 16/16 steps on 7310383 (ui 1161/1161)",
+    "verifyWeb": "PASS: 14/14 steps on 7310383",
+    "verifyWebview": "PASS: 55/55 (Chromium Pixel 5 emulation, not device evidence)",
+    "riseRegression": "PASS: verify-ui-rise 'rise late telemetry' (failed 0.500, 0.500 before the fix)",
+    "hostingImage": "PASS: 22/22 local checks (image sha256:07e8cb9b47223436ecf0f28a2b476c70ab943ea81663638e7ea58b5d4dc76534), not deployed",
+    "nativeTarXvfb": "PASS: install-linux.sh as a normal user, verify-native 3/3 runs (one with no network), remove + reinstall keeps projects (Xvfb, not hardware)",
+    "nativeDebContainer": "PASS: apt install in a container, verify-native as a normal user (Xvfb), apt remove + install keeps projects (not a real desktop)",
+    "mcp": "PASS: typecheck, lint, vitest 105/105, verify-parity 58/58, test:package, Claude Code client create -> validate -> render x2 with one project_path (slots_from: the project's scene slots, revision 7; renders identical)",
+    "realDesktopDeb": "NOT RUN (no desktop attached)",
+    "listening": "NOT RUN (no audio hardware)",
+    "pixel5": "NOT RUN (no device); Android stays preview",
+    "windowsMacosIos": "NOT BUILT"
+  },
+  "deferred": [
+    "dynamics (Night 17B) to 1.1",
+    "Windows and macOS desktop",
+    "iOS",
+    "Android release (preview only)"
+  ],
+  "rollback": {
+    "web": "publish the previous production deploy in Netlify (last recorded 6afa88d474abbd321c4f629a, build 073a8e825fb4)",
+    "desktop": "install-linux.sh keeps previous versions; apt install the previous .deb with --allow-downgrades",
+    "mcp": "clients back on bckgrnd-msc-mcp@0.3.1"
+  }
+}

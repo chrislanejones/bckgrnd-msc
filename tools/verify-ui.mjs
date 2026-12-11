@@ -831,11 +831,14 @@ try {
         await pad(3).click();
         await page.waitForFunction((src) => new RegExp(src).test(document.querySelectorAll('.scene-slot')[3]?.querySelector('.scene-line')?.textContent?.trim() ?? ''), /^Rising · 1 of 2$/.source, RT);
         await page.getByRole('slider', { name: 'Cutoff' }).fill('800');
-        // The store takes the turn on its next update: read it once it has. Under load the
-        // read straight after fill() saw the old 0.500 (Mobile Night 4), so the check
-        // compared against a stale value. It now also asserts the value is the user's.
-        await page.waitForFunction(() => Math.abs(window.__BCKGRND_PROJECT__().params['fx.filter'] - 0.8) < 1e-4, null, RT).catch(() => {});
+        // The store takes the turn: a timeout is its own failure, not a stale read. The
+        // 0.500 this check used to see was the app, not the test: a base sent before the
+        // turn reached the worklet took the knob back (Night 20, held deterministically
+        // in tools/verify-ui-rise.mjs, "rise late telemetry").
+        const took = await page.waitForFunction(() => Math.abs(window.__BCKGRND_PROJECT__().params['fx.filter'] - 0.8) < 1e-4, null, RT)
+          .then(() => true, () => false);
         const mine = await filterNow();
+        check('rise: the store takes a knob turned during the rise', took, mine.toFixed(3));
         await page.waitForFunction(() => ['active', 'modified'].includes(document.querySelectorAll('.scene-slot')[3]?.getAttribute('data-state')), null, RT);
         await page.waitForTimeout(300);
         check('rise: a knob turned during the rise stays where the user put it',

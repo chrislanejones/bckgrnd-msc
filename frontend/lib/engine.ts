@@ -14,6 +14,7 @@ import { verifyEngine } from './build-identity';
 
 import { usingStaticLibrary } from './api';
 import type { TrackArrangement } from './types';
+import { SCENE_PARAMS, STEMS, type ParamId } from './contract';
 
 export type Deck = 'a' | 'b';
 
@@ -230,6 +231,17 @@ const STALL_CHECK_MS = 250;
 type SceneEventListener = (events: readonly EngineEvent[]) => void;
 /** Where a running build has moved the live deck's base: 44 scene-vector values. */
 export type BuildBaseListener = (requestId: number, values: readonly number[]) => void;
+/**
+ * A scene-vector slot a mixer or effect setter wrote, and the value written: the slots
+ * the engine's `touch` marks (`engine-core/src/build.rs`), told as the setter is called,
+ * before the parameter queue sends it.
+ */
+export type SceneWriteListener = (slot: number, value: number) => void;
+
+/** A stem field's scene-vector slot: 0 volume, 1 send, 2 muted, 3 solo. */
+const stemSlot = (index: number, field: number) => 4 * index + field;
+/** An effect's scene-vector slot, in `SCENE_PARAMS` order after the stems. */
+const fxSlot = (id: ParamId) => 4 * STEMS.length + SCENE_PARAMS.indexOf(id);
 
 // Stamped with the build, because the file names never change and a browser that
 // had cached the old engine kept playing it after a rebuild.
@@ -243,6 +255,7 @@ export class EngineHost {
   private errorListeners = new Set<ErrorListener>();
   private sceneListeners = new Set<SceneEventListener>();
   private buildBaseListeners = new Set<BuildBaseListener>();
+  private sceneWriteListeners = new Set<SceneWriteListener>();
   /** `cancelScene` callers waiting on the worklet's answer, by request id. */
   private cancelWaiters = new Map<number, Array<(cancelled: boolean) => void>>();
   /** `cancelFill` callers, kept apart: scene and fill ids may coincide. */
@@ -1025,6 +1038,21 @@ export class EngineHost {
   }
 
   /**
+   * Every scene-vector write a setter makes, as it is made. A running Rise stops
+   * driving a slot once it is written, so its follower keeps the written value even
+   * when a base the worklet sent before the write arrives after it. Returns an
+   * unsubscribe function.
+   */
+  onSceneWrite(listener: SceneWriteListener): () => void {
+    this.sceneWriteListeners.add(listener);
+    return () => this.sceneWriteListeners.delete(listener);
+  }
+
+  private wrote(slot: number, value: number): void {
+    for (const listener of this.sceneWriteListeners) listener(slot, value);
+  }
+
+  /**
    * Collect the diagnostic report.
    *
    * Exposed as `window.__BCKGRND_DIAG__` by `main.tsx` so it can be run from DevTools
@@ -1037,19 +1065,23 @@ export class EngineHost {
   // -- Mixer ----------------------------------------------------------------
 
   setVolume(index: number, value: number): void {
+    this.wrote(stemSlot(index, 0), value);
     this.postParam(`volume:${index}`, { type: 'volume', index, value });
   }
 
   /** A stem's echo send, 0..1. */
   setSend(index: number, value: number): void {
+    this.wrote(stemSlot(index, 1), value);
     this.postParam(`send:${index}`, { type: 'send', index, value });
   }
 
   setMuted(index: number, value: boolean): void {
+    this.wrote(stemSlot(index, 2), value ? 1 : 0);
     this.post({ type: 'mute', index, value });
   }
 
   setSolo(index: number, value: boolean): void {
+    this.wrote(stemSlot(index, 3), value ? 1 : 0);
     this.post({ type: 'solo', index, value });
   }
 
@@ -1075,40 +1107,50 @@ export class EngineHost {
   }
 
   setBands(low: number, mid: number, high: number): void {
+    this.wrote(fxSlot('fx.low'), low);
+    this.wrote(fxSlot('fx.mid'), mid);
+    this.wrote(fxSlot('fx.high'), high);
     this.postParam('bands', { type: 'bands', low, mid, high });
   }
 
   setFilter(value: number): void {
+    this.wrote(fxSlot('fx.filter'), value);
     this.postParam('filter', { type: 'filter', value });
   }
 
   /** The filter's resonance as it closes, a Q from 0.5 to 6. */
   setFilterQ(value: number): void {
+    this.wrote(fxSlot('fx.filterQ'), value);
     this.postParam('filterQ', { type: 'filterQ', value });
   }
 
   /** The echo's feedback, 0..0.9. */
   setEchoFeedback(value: number): void {
+    this.wrote(fxSlot('fx.echoFeedback'), value);
     this.postParam('echoFeedback', { type: 'echoFeedback', value });
   }
 
   /** How loud the echo returns, 0..1. */
   setEchoReturn(value: number): void {
+    this.wrote(fxSlot('fx.echoReturn'), value);
     this.postParam('echoReturn', { type: 'echoReturn', value });
   }
 
   /** How much room is mixed in, 0..0.5. */
   setReverbMix(value: number): void {
+    this.wrote(fxSlot('fx.reverbMix'), value);
     this.postParam('reverbMix', { type: 'reverbMix', value });
   }
 
   /** The room's decay, 0.2..2.5 s. */
   setReverbDecay(value: number): void {
+    this.wrote(fxSlot('fx.reverbDecay'), value);
     this.postParam('reverbDecay', { type: 'reverbDecay', value });
   }
 
   /** Stereo width: 0 mono, 1 as mixed, 1.5 wider. */
   setWidth(value: number): void {
+    this.wrote(fxSlot('fx.width'), value);
     this.postParam('width', { type: 'width', value });
   }
 
@@ -1122,11 +1164,13 @@ export class EngineHost {
 
   /** Output balance: 0 hard left (right speaker silent), 0.5 both at full, 1 hard right. */
   setStereoBalance(balance: number): void {
+    this.wrote(fxSlot('fx.stereo'), balance);
     this.postParam('stereoBalance', { type: 'stereoBalance', value: balance });
   }
 
   /** Echo time in beats: 0.25 a sixteenth, 0.75 a dotted eighth (default), 1 a quarter; 0 is off. */
   setEchoTime(beats: number): void {
+    this.wrote(fxSlot('fx.echoTime'), beats);
     this.post({ type: 'echoTime', beats });
   }
 

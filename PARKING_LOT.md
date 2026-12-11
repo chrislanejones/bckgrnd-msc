@@ -937,8 +937,10 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   fails `check:dist` ("desktop and web share the track library"). Tonight's gates ran the
   PHP steps on 8.4.28 through Docker. The PHP 8.4 export is byte-identical to the
   committed library. (environment)
-- **`verify-ui`'s "a knob turned during the rise stays where the user put it" is
-  load-sensitive.** It read 0.500 instead of 0.800 once, while MCP parity renders ran on the
+- ~~**`verify-ui`'s "a knob turned during the rise stays where the user put it" is
+  load-sensitive.**~~ *Fixed on Night 20 (`9111596`): an app bug, reproduced deterministically
+  by holding the worklet's Rise bases (`verify-ui-rise` "rise late telemetry"), fixed by
+  recording knob writes during a Rise; the test's wait fails loudly now. NIGHT20_SPEC D.* It read 0.500 instead of 0.800 once, while MCP parity renders ran on the
   same machine, and passed twice when rerun alone. Its wait for the store
   (`tools/verify-ui.mjs`, the `.catch(() => {})` after `fill('800')`) swallows a timeout, so
   a slow machine reads the knob too early. Make that wait fail loudly, or wait on the
@@ -1021,11 +1023,47 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **Upstream test fixtures ship in the desktop package** (`vendor/symfony/*/Tests/_data/*.key`,
   `vendor/league/flysystem/test_files`). Not secrets, but `'*/tests'` is lowercase and
   misses `Tests`. Add `'*/Tests'` and `'*/test_files'`, then re-audit the package. (packaging)
+  *Night 20: `'*/test_files'` added (`7310383`, with `DesktopPackageExclusionsTest`).
+  `'*/Tests'` is still open: it needs its own test that nothing a vendor loads at run time
+  lives under a `Tests` folder.*
 - **No listening pass, no OS-menu or apt install, no phone** for 1.0.0-rc.1. The release
-  checklist's Night 19 list. (QA, hardware)
+  checklist's Night 19 list. (QA, hardware) *Night 20: still open for rc.2, now as
+  [docs/releases/1.0-hands-on.md](docs/releases/1.0-hands-on.md). The `.deb` went through apt
+  in a container only.*
 - **The native build recipe for a cloud session** (PHP 8.4 + Node 24 + pnpm + zip +
   Composer + fpm's deps, a `--no-dev` vendor, a separate worktree) lives only in the Night
   19 scratch notes. Worth a `docs/` page if cloud builds become routine. (build)
 - **Old branches with unmerged commits** (`ccr-19b2d875-gdlrlf`, `claude/cool-pascal-bl8imi`,
   `claude/tender-sagan-stmwjt`, MCP `night10/mcp-v5`, `claude/modest-planck-s94dej` once
   merged): superseded; the owner may delete them. (process)
+
+## Found on Night 20: release candidate acceptance (12-10-2026)
+
+- ~~**A 263 MB pnpm store shipped in the desktop package.**~~ *Fixed in `7310383`:* rc.1's tar
+  and `.deb` carried `resources/build/app/.pnpm-store` (pnpm keeps its store inside the
+  project when the project is on another filesystem than the home folder, as in the build
+  container). Night 19's audit listed the folder without hidden entries. Audit with
+  `ls -a` from now on. (packaging)
+- **The `.deb` files the app under Utility; the tar installer under Audio/Music.** Pick one
+  (NativePHP's Linux category setting, or the `.desktop` the installer writes). (packaging)
+- **The `.deb` sandbox on Ubuntu 24.04+ is unverified.** The postinst installs an AppArmor
+  profile and sets `chrome-sandbox` SUID only without user namespaces. In the container it
+  ran with namespaces. Check it on a real 24.04 desktop (hands-on list B). (packaging, hardware)
+- **This session's PHP 8.4 wrapper didn't pass environment variables into Docker**, so the
+  phone WebView check's save landed in `mobile/storage` (38/39). Passing
+  `LARAVEL_STORAGE_PATH` fixed it (55/55). Any Docker wrapper for PHP has to pass the
+  variables the tools set. (environment)
+- **Electron's downloader crashed inside the native build** (an internal Node assertion
+  through the session proxy) on the first try for rc.2 and again for rc.3; each retry built.
+  It recurs: pre-seed the Electron cache in the build image. (build)
+- ~~**A knob turned right after Panic during a Rise was overwritten.**~~ *Fixed in
+  `94b9353` (rc.3):* rc.2's Rise fix stopped recording writes once Panic cancelled the
+  request, while the Rise's last base was still on its way. Found by CodeRabbit on PR #33;
+  regression "rise panic late write". (app)
+- **A worktree build without `build:static` gets another build id** (no variation catalog),
+  and a native package built from it would ship without the catalog. The rc.3 chain did this
+  once; caught by comparing build ids before any check. The rebuild recipe in
+  `docs/releases/1.0-hands-on.md` (and `build:netlify` then `build`) is the one to use. (build)
+- **PR #32 and MCP #11 merged without CodeRabbit re-reviewing their last heads** (its
+  hourly limit). The changes were local-suite and CI green; tonight's PRs get a normal
+  review. (process)

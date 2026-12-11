@@ -6,7 +6,7 @@ return [
      * It is used to determine if the app needs to be updated.
      * Increment this value every time you release a new version of your app.
      */
-    'version' => env('NATIVEPHP_APP_VERSION', '1.0.0-rc.1'),
+    'version' => env('NATIVEPHP_APP_VERSION', '1.0.0-rc.3'),
 
     /**
      * The ID of your application. This should be a unique identifier
@@ -140,6 +140,12 @@ return [
         'docker',
         'render.yaml',
         'eslint.config.js',
+        // A pnpm store pnpm made inside the project (a build in a container, or on
+        // another drive than the home folder): 263 MB of tarballs shipped in rc.1 (Night 20).
+        '.pnpm-store',
+        // Vendor packages' own test fixtures; flysystem's include a private-key-shaped
+        // file that no release package should carry (Night 20).
+        '*/test_files',
     ],
 
     // Disabled until a real, tested update feed is configured.
