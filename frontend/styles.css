@@ -2820,9 +2820,10 @@ body {
 /*
  * The pad column (Night 10): three rows on one five-column grid, so every row keeps
  * the same column rhythm. The deck's own gestures; Hold FX, the momentary effects
- * (Echo, Filter, then Beat Repeat at column three with its division across four and
- * five); and Loop, with Release FX in column five. Loop used to be a row under the jog
- * as well; inside this column it costs nothing, since the jog column is the taller.
+ * (Filter, then Beat Repeat at column two with its division across three and four, and
+ * Release FX in column five); and the Loop row, Echo in column one and Loop across the
+ * other four (Night 21). Loop used to be a row under the jog as well; inside this column
+ * it costs nothing, since the jog column is the taller.
  */
 .deck-pads {
   grid-area: pads;
@@ -2859,11 +2860,12 @@ body {
   min-height: var(--button-sm-h);
 }
 
-.deck-foot > .deck-safety {
+.hold-fx > .deck-safety {
   justify-content: stretch;
+  align-self: center;
 }
 
-.deck-foot > .deck-safety > .text-button {
+.hold-fx > .deck-safety > .text-button {
   width: 100%;
   min-height: var(--button-sm-h);
   /* One line at 1024 too, where a column is about 86px. */
@@ -2871,24 +2873,19 @@ body {
   white-space: nowrap;
 }
 
-/* A phone-width deck: three columns, the division and Loop each a full row. */
+/* A phone-width deck: three columns. Filter and Repeat, then the division across two
+   with Release FX in the third; Echo, then Loop as a full row (five lengths need it). */
 @container (max-width: 30rem) {
   .deck-pad-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .hold-fx > .repeat-division,
+  .hold-fx > .repeat-division {
+    grid-column: 1 / span 2;
+  }
+
   .deck-foot > .segmented-block {
     grid-column: 1 / -1;
-  }
-
-  .deck-foot > .deck-safety {
-    grid-column: 1 / -1;
-    justify-content: flex-end;
-  }
-
-  .deck-foot > .deck-safety > .text-button {
-    width: auto;
   }
 }
 
@@ -3457,11 +3454,13 @@ body {
     inset 0 -1px 0 rgba(243, 239, 230, 0.05);
 }
 
-/* The accessible control, over the rail, invisible. */
+/* The accessible control, over the rail, invisible. Its box is the whole grab area (the
+   body's 2.8rem: the scale's 0.6rem and the rail's 2.2rem column), so a screen reader's
+   touch target is as wide as a finger's, 44.8px, not the rail column's 35px. */
 .vfader-input {
   position: absolute;
-  inset: -0.55rem -0.9rem;
-  width: calc(100% + 1.8rem);
+  inset: -0.55rem -0.9rem -0.55rem -1.5rem;
+  width: calc(100% + 2.4rem);
   height: calc(100% + 1.1rem);
   margin: 0;
   opacity: 0;

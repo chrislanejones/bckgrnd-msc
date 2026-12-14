@@ -1,7 +1,8 @@
 /**
  * The Deck panel's Hold FX row (Night 10): the momentary effects, side by side, on the
- * deck's five-column grid. Echo and Filter take columns one and two; Beat Repeat takes
- * column three, with its division picker spanning four and five.
+ * deck's five-column grid. Filter takes column one; Beat Repeat takes column two, with
+ * its division picker spanning three and four; Release FX ends the row. Echo, the other
+ * held effect, leads the Loop row under it (Night 21).
  *
  * `RepeatSlot` is presentational. It takes the engine's state and callbacks as props
  * and holds none of its own, so it renders only once the instrument exposes Repeat.

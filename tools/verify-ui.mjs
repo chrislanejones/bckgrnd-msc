@@ -974,6 +974,28 @@ try {
       check('held: the window losing focus releases a held Echo', await releaseFx.isDisabled());
       await page.mouse.up();
 
+      // Echo and Loop together (Night 21: Echo now leads the Loop row). A finger holds
+      // Echo while the mouse picks a loop length; the loop latches and Echo stays held,
+      // and letting go of Echo leaves the loop on.
+      {
+        const loopLabel = () => page.locator('.deck-foot .segmented-block').first().textContent();
+        const at = await center(echoPad);
+        await page.evaluate(() => document.activeElement?.blur());
+        await touch('touchStart', at);
+        await page.waitForFunction(() => document.querySelector('[aria-label="Echo throw, while held"]')?.getAttribute('aria-pressed') === 'true', null, T);
+        await page.getByRole('button', { name: 'Loop 2 bars' }).click();
+        const both = (await echoPad.getAttribute('aria-pressed')) === 'true'
+          && (await page.getByRole('button', { name: 'Loop 2 bars' }).getAttribute('aria-pressed')) === 'true';
+        check('held: Echo stays held while a loop length is picked', both, await loopLabel());
+        await touch('touchEnd', at);
+        await page.waitForFunction(() => document.querySelector('[aria-label="Echo throw, while held"]')?.getAttribute('aria-pressed') === 'false', null, T);
+        check('held: letting go of Echo leaves the loop latched',
+          (await page.getByRole('button', { name: 'Loop 2 bars' }).getAttribute('aria-pressed')) === 'true' && /Loop · 2 bars/.test(await loopLabel()),
+          await loopLabel());
+        await page.getByRole('button', { name: 'Loop 2 bars' }).click();
+        check('held: picking the latched length again turns the loop off', /Loop · off/.test(await loopLabel()), await loopLabel());
+      }
+
       // Release FX lets go while a finger still holds the pad. (The pad must not have
       // focus: a focused pad releases on blur, which would pass this for the wrong reason.)
       const touchHold = async () => {
@@ -1462,6 +1484,11 @@ try {
         'Loop segments': '.deck-panel .segment',
         'library toggle': '.transport-brand .icon-button',
         'fader readouts': '.vfader-readout',
+        // The finger's grab area, and the range a screen reader's touch lands on (Night 21:
+        // that one was the rail column's 35px).
+        'fader grab areas': '.vfader-body',
+        'fader controls': '.vfader-input',
+        'Hold FX and Echo pads': '.deck-panel .hold-fx .pad, .deck-panel .deck-foot .pad',
         'scene options': '.scene-menu-button',
         'stem selection': '.stems-toolbar .segment',
       };
@@ -1487,6 +1514,67 @@ try {
       [...document.querySelectorAll('.project-dialog button')].filter((el) => el.getBoundingClientRect().width).map((el) => Math.round(el.getBoundingClientRect().height)),
     );
     check('390x844: project dialog buttons are at least 44px', dialogButtons.length > 0 && Math.min(...dialogButtons) >= 44, dialogButtons.join(','));
+    await page.close();
+  }
+
+  // ---- Deck rows (Night 21): Echo leads the Loop row; Filter, Repeat, its division
+  // and Release FX keep the Hold FX row. One Echo pad, reading order = Tab order, nothing
+  // clipped, every width.
+  for (const [width, height, extra] of [
+    [1440, 900, {}], [1280, 720, {}], [1024, 768, {}], [900, 800, {}],
+    [390, 844, { hasTouch: true, isMobile: true }], [360, 780, { hasTouch: true, isMobile: true }],
+    [844, 390, { hasTouch: true, isMobile: true }],
+  ]) {
+    const { page, errors } = await open(width, height, extra);
+    const tag = `${width}x${height}`;
+    const deck = page.locator('.deck-panel');
+    if (!(await deck.isVisible())) await page.getByRole('tab', { name: /perform/i }).first().click().catch(() => {});
+    await deck.scrollIntoViewIfNeeded();
+    const d = await page.evaluate(() => {
+      const box = (el) => { const b = el.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height }; };
+      const name = (el) => el.getAttribute('aria-label') || el.textContent.trim();
+      const hold = document.querySelector('.deck-panel .hold-fx');
+      const foot = document.querySelector('.deck-panel .deck-foot');
+      const echo = [...document.querySelectorAll('[aria-label="Echo throw, while held"]')];
+      const loops = [...foot.querySelectorAll('button')].filter((el) => /^Loop /.test(name(el)));
+      const panel = box(document.querySelector('.deck-panel'));
+      const controls = [...document.querySelectorAll('.deck-panel .deck-pads button')].filter((el) => el.getBoundingClientRect().width);
+      const order = [];
+      for (let i = 1; i < controls.length; i++) {
+        const a = box(controls[i - 1]), b = box(controls[i]);
+        const below = b.t >= a.b - 1;
+        const sameLineAfter = Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0 && b.l >= a.r - 1;
+        if (!below && !sameLineAfter) order.push(`${name(controls[i - 1])} -> ${name(controls[i])}`);
+      }
+      return {
+        echoes: echo.length,
+        echoInFoot: echo.length === 1 && foot.contains(echo[0]),
+        hold: [...hold.querySelectorAll('button')].map(name),
+        echo: echo[0] && box(echo[0]),
+        loop: loops.map(box),
+        loopNames: loops.map(name),
+        clipped: controls.filter((el) => { const b = box(el); return b.l < panel.l - 0.5 || b.r > panel.r + 0.5; }).map(name),
+        order,
+        overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        stacked: getComputedStyle(foot).gridTemplateColumns.split(' ').length === 3,
+        smallest: Math.round(Math.min(...controls.map((el) => { const b = el.getBoundingClientRect(); return Math.min(b.width, b.height); }))),
+      };
+    });
+    check(`deck ${tag}: one Echo pad, in the Loop row`, d.echoes === 1 && d.echoInFoot, `${d.echoes} found`);
+    check(`deck ${tag}: the Hold FX row is Filter, Repeat, its three divisions and Release FX`,
+      JSON.stringify(d.hold) === JSON.stringify(['Filter hold, while held', 'Beat repeat, while held', 'Repeat every quarter note', 'Repeat every eighth note', 'Repeat every sixteenth note', 'Release FX']),
+      d.hold.join(', '));
+    check(`deck ${tag}: all five loop lengths, after Echo`,
+      JSON.stringify(d.loopNames) === JSON.stringify(['Loop 1 bar', 'Loop 2 bars', 'Loop 4 bars', 'Loop 8 bars', 'Loop 16 bars']), d.loopNames.join(', '));
+    check(`deck ${tag}: ${d.stacked ? 'Echo sits right above the loop lengths' : 'Echo and the loop lengths share a row, bottoms level'}`,
+      d.stacked
+        ? d.echo.b <= d.loop[0].t && d.loop[0].t - d.echo.b < 48 && Math.abs(d.echo.l - d.loop[0].l) < 1
+        : Math.abs(d.echo.b - d.loop[0].b) <= 1 && d.echo.r <= d.loop[0].l,
+      JSON.stringify({ echo: d.echo, loop: d.loop[0] }));
+    check(`deck ${tag}: reading order is Tab order`, d.order.length === 0, d.order.join('; '));
+    check(`deck ${tag}: nothing clipped or wider than the page`, d.clipped.length === 0 && d.overflowX <= 0, `${d.clipped.join(', ')} overflow ${d.overflowX}`);
+    check(`deck ${tag}: every deck control is at least ${extra.isMobile ? 44 : 24}px`, d.smallest >= (extra.isMobile ? 44 : 24), `${d.smallest}px`);
+    check(`deck ${tag}: no page errors`, errors.length === 0, errors.join('; '));
     await page.close();
   }
 
