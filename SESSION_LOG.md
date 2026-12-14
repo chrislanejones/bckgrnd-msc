@@ -1248,7 +1248,7 @@ MCP `main` `2c8e564`, unchanged. Spec and results: [NIGHT21_SPEC.md](docs/NIGHT2
 | `.deb` category via `prepare-native` | NativePHP 2.4 hard-codes Utility; the vendored-file patch fails closed like the others |
 | Defer native Save for takes and arrangements | The desktop's save bridge takes WAV only; JSON needs a new bridge action, which the brief defers |
 | rc.4 | Code changed; rc.3's evidence doesn't cover new binaries. Every gate reran on `15c173f` |
-| MCP stays rc.3 | Its 150 vendored files are byte-identical to rc.4's; a resync would only change `SOURCE.json`. Owner's call |
+| MCP stays rc.3 | Its 150 vendored files are byte-identical to rc.4's; a resync would only change `SOURCE.json`. Chris confirmed it on 12-14-2026 |
 | NO-GO for 1.0.0 | No desktop, speakers or phone attached; the hands-on gates are GO conditions |
 
 ## Results
@@ -1273,6 +1273,6 @@ worktree's vendored `.git` folders.
 ## Next
 
 1. Chris: [docs/releases/1.0-hands-on.md](docs/releases/1.0-hands-on.md) B (or B2 on Fedora) and C on rc.4.
-2. Owner: review and merge tonight's PR; MCP stays rc.3 or resyncs; GO or keep rc; then tag, deploy, publish.
+2. Owner: GO or keep rc; then tag, deploy, publish. (Done: PRs #34 and #35 merged; MCP stays rc.3, Chris, 12-14-2026.)
 3. After 1.0: `*/Tests` exclusion, native Save for JSON (new bridge action), phone mixer convergence,
    the Pixel 5 pass, dynamics (1.1).
