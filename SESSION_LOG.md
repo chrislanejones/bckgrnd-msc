@@ -1273,6 +1273,6 @@ worktree's vendored `.git` folders.
 ## Next
 
 1. Chris: [docs/releases/1.0-hands-on.md](docs/releases/1.0-hands-on.md) B (or B2 on Fedora) and C on rc.4.
-2. Owner: GO or keep rc; then tag, deploy, publish. (Done: PRs #34 and #35 merged; MCP stays rc.3, Chris, 12-14-2026.)
+2. Owner: GO or keep rc; then tag, deploy, publish. (Done: PRs #34 and #35 merged; MCP stays rc.3 and ADR-036 accepted, Chris, 12-14-2026.)
 3. After 1.0: `*/Tests` exclusion, native Save for JSON (new bridge action), phone mixer convergence,
    the Pixel 5 pass, dynamics (1.1).

@@ -141,7 +141,7 @@ steps for Echo from the Loop row, Echo over a loop, Repeat divisions, and Play a
   A resync would make an MCP 1.0.0-rc.4 whose package differs from the tagged rc.3 only
   in that record. **Decided by Chris (12-14-2026): keep rc.3.** Resync to the final app commit when 1.0 is cut.
 - Security: no change to the bridge, its guard, server routes or permissions; no open
-  critical finding. ADR-036: recommend accept (unchanged).
+  critical finding. ADR-036: **accepted by Chris (12-14-2026)**.
 
 | Gate | Status |
 |---|---|

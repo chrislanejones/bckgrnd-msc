@@ -1,5 +1,5 @@
 # ADR-036: The harmony is a project field, and its notes are pattern revisions
-Date: 2026-12-08   Status: draft
+Date: 2026-12-08   Status: accepted (2026-12-14)
 
 ## Context
 Night 16 adds chord editing: a key, a scale and a 4- or 8-bar progression per song, with
