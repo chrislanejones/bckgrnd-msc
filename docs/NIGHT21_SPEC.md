@@ -132,7 +132,10 @@ steps for Echo from the Loop row, Echo over a loop, Repeat divisions, and Play a
 ## E. Candidate and release decision
 
 - **rc.4**, because code changed (`51c1035`, `1f6f614`); `15c173f` sets `1.0.0-rc.4`. rc.3's evidence
-  isn't reused for rc.4's binaries: every gate above ran on `15c173f`.
+  isn't reused for rc.4's binaries: every gate that the change can reach ran on `15c173f`
+  (PHPUnit, the browser suites, the hosting image, the packages and their installs). Two were
+  carried forward, for the reasons in C: Rust (`engine-core` unchanged; the engine rebuilt
+  byte-identical) and the MCP (its vendored files byte-identical to rc.4's).
 - **MCP stays `1.0.0-rc.3`.** Its vendored bundle is byte-identical to rc.4's, so its
   renders can't differ. Only its `SOURCE.json` would change (app commit and build id).
   A resync would make an MCP 1.0.0-rc.4 whose package differs from the tagged rc.3 only
