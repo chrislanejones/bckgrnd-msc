@@ -300,4 +300,4 @@ rollback: [releases/1.0.0-rc.4.md](releases/1.0.0-rc.4.md); hands-on list:
 - [x] Owner: MCP stays `1.0.0-rc.3` with app rc.4 (Chris, 12-14-2026); resync when 1.0 is cut.
 - [ ] Owner: GO or keep rc; then tag, deploy, publish (Night 21's PRs #34 and #35 are merged).
 - [ ] Mobile: Pixel 5 with `PIXEL5_ACCEPTANCE.md` and `NATIVEPHP_EVENTS_SIGNED=1`. Preview until then.
-- [ ] Owner: ADR-036 (draft, recommended for acceptance).
+- [x] Owner: ADR-036 accepted (Chris, 12-14-2026).
