@@ -8,6 +8,7 @@
   "mcpCommit": "487c846",
   "mcpVersion": "1.0.0-rc.3",
   "mcpUnchangedReason": "its 150 vendored files (SOURCE.json) are byte-identical to the rc.4 build; only the frontend changed",
+  "mcpDecision": "keep 1.0.0-rc.3 with app rc.4 (Chris, 2026-12-14); resync to the final app commit when 1.0 is cut",
   "desktopVersion": "1.0.0-rc.4",
   "buildId": "e9de15620955e4d698aa22ed1acd841e47ecf1500f4283c82d35a4cefa5a506b",
   "buildIdReproduced": "a fresh worktree at the full commit (engine rebuilt from source) built the same id",

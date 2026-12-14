@@ -297,6 +297,7 @@ rollback: [releases/1.0.0-rc.4.md](releases/1.0.0-rc.4.md); hands-on list:
 - [x] Checksums for the five rc.4 artifacts (the MCP archive is rc.3's).
 - [ ] **Chris: real Linux desktop**: hands-on list B (Debian/Ubuntu `.deb`) or B2 (Fedora tar) on rc.4.
 - [ ] **Chris: listening**: hands-on list C, including Echo over a loop and Panic.
-- [ ] Owner: GO or keep rc; MCP resync to rc.4 or stay on rc.3; then merge, tag, deploy, publish.
+- [x] Owner: MCP stays `1.0.0-rc.3` with app rc.4 (Chris, 12-14-2026); resync when 1.0 is cut.
+- [ ] Owner: GO or keep rc; then tag, deploy, publish (Night 21's PRs #34 and #35 are merged).
 - [ ] Mobile: Pixel 5 with `PIXEL5_ACCEPTANCE.md` and `NATIVEPHP_EVENTS_SIGNED=1`. Preview until then.
 - [ ] Owner: ADR-036 (draft, recommended for acceptance).
