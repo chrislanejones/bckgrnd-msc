@@ -700,10 +700,9 @@ export function App() {
           <InstrumentPanel title="Deck" views={workspaces ? ['mix'] : ['perform']} className="deck-panel">
             <div className="deck-row">
               <JogWheel spinning={inst.playing} />
-              {/* One five-column grid, three rows: the deck's own gestures; Hold FX, the
-                  momentary effects (Beat Repeat joins at column three, its division
-                  across four and five: ui/HoldFx.tsx); then Loop, with Release FX at
-                  the far end, apart from the held pads. */}
+              {/* One five-column grid, three rows: the deck's own gestures; Hold FX
+                  (Filter, Beat Repeat with its division across three and four:
+                  ui/HoldFx.tsx, then Release FX at the far end); then Echo and Loop. */}
               <div className="deck-pads">
                 <div className="deck-pad-row">
                   <PerformancePad label="Cue" ariaLabel="Cue to the start" onPress={inst.cue} />
@@ -728,14 +727,6 @@ export function App() {
                   <span id={holdFxId} className="control-label">Hold FX</span>
                   <div className="deck-pad-row hold-fx">
                     <PerformancePad
-                      label="Echo"
-                      hint="throw"
-                      ariaLabel="Echo throw, while held"
-                      latched={inst.echo}
-                      onHoldStart={() => inst.holdEffect('echo')}
-                      onHoldEnd={() => inst.releaseEffect('echo')}
-                    />
-                    <PerformancePad
                       label="Filter"
                       hint="hold"
                       ariaLabel="Filter hold, while held"
@@ -750,30 +741,41 @@ export function App() {
                       onHoldEnd={() => inst.releaseEffect('repeat')}
                       onDivision={inst.setRepeatDivision}
                     />
+                    {/* Three different exits, kept apart: Cancel scene (in the scene strip)
+                        restores the previous mix, Release FX (here, at the end of the Hold
+                        FX row, past the division and apart from the held pads) lets go of
+                        every held effect, Echo's included, and Panic (in the bar, or the
+                        phone's bottom dock, so it never scrolls away) stops everything and
+                        clears the tails. */}
+                    <div className="deck-safety">
+                      <button
+                        type="button"
+                        className="text-button"
+                        disabled={!inst.echo && !inst.filterHeld && !inst.repeatHeld}
+                        onClick={inst.releaseAllEffects}
+                      >
+                        Release FX
+                      </button>
+                    </div>
                   </div>
                 </div>
+                {/* Echo leads the Loop row (Night 21): a throw out of, or over, a loop.
+                    Still momentary, still the same pad; Loop stays latched beside it. */}
                 <div className="deck-pad-row deck-foot">
+                  <PerformancePad
+                    label="Echo"
+                    hint="throw"
+                    ariaLabel="Echo throw, while held"
+                    latched={inst.echo}
+                    onHoldStart={() => inst.holdEffect('echo')}
+                    onHoldEnd={() => inst.releaseEffect('echo')}
+                  />
                   <Segmented<number>
                     label={inst.loopBars ? `Loop · ${inst.loopBars} bar${inst.loopBars === 1 ? '' : 's'}` : 'Loop · off'}
                     value={inst.loopBars}
                     onPick={inst.pickLoop}
                     options={LOOP_OPTIONS}
                   />
-                  {/* Three different exits, kept apart: Cancel scene (in the scene strip)
-                      restores the previous mix, Release FX (here, at the end of the Loop
-                      row, apart from the held pads) lets go of held effects, and Panic
-                      (in the bar, or the phone's bottom dock, so it never scrolls away)
-                      stops everything and clears the tails. */}
-                  <div className="deck-safety">
-                    <button
-                      type="button"
-                      className="text-button"
-                      disabled={!inst.echo && !inst.filterHeld && !inst.repeatHeld}
-                      onClick={inst.releaseAllEffects}
-                    >
-                      Release FX
-                    </button>
-                  </div>
                 </div>
               </div>
             </div>

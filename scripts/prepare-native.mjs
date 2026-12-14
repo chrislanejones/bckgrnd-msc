@@ -58,6 +58,9 @@ ipcMain.on('bckgrnd:confirm-close', (event) => {
 copyFileSync(resolve(root, 'nativephp/preload.cjs'), resolve(base, 'resources/electron/electron-plugin/dist/preload/bckgrnd.cjs'));
 replace('src/Builder/Concerns/ManagesEnvFile.php', 'collect(file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES))', 'collect(is_file($envFile) ? file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) : [])');
 replace('resources/electron/electron-builder.mjs', "target: ['AppImage', 'deb'],", "target: ['tar.xz', 'deb'],");
+// The menu section: freedesktop's Audio/Music (AudioVideo is the required main category),
+// the same as install-linux.sh writes for the tar, not electron-builder's default Utility.
+replace('resources/electron/electron-builder.mjs', "category: 'Utility',", "category: 'AudioVideo;Audio;Music;',");
 replace('resources/electron/electron-builder.mjs', 'maintainer: appUrl,', 'maintainer: appAuthor,\n        syncDesktopName: true,');
 replace('resources/electron/electron-builder.mjs', 'homepage: appUrl,', "homepage: appUrl,\n        license: 'MIT',\n        desktopName: 'com.chrislanejones.bckgrndmsc.desktop',");
 const pkgPath = resolve(base, 'resources/electron/package.json');
