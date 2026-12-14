@@ -1224,3 +1224,55 @@ hit an Electron download crash and the retry built.
 1. Chris: [docs/releases/1.0-hands-on.md](docs/releases/1.0-hands-on.md) B and C on rc.3.
 2. Owner: review and merge tonight's two PRs; GO or keep rc; then tag, deploy and publish.
 3. After 1.0: `*/Tests` exclusion, the `.deb` menu category, phone fader width, the Pixel 5 pass, dynamics (1.1).
+
+# Night 21: deck controls, mixer refinement and release acceptance (12-13-2026)
+
+Branch `claude/intelligent-babbage-3cl0xt`, from merged `main` `dad30f1`. The MCP branch is at
+MCP `main` `2c8e564`, unchanged. Spec and results: [NIGHT21_SPEC.md](docs/NIGHT21_SPEC.md).
+**Release candidate `1.0.0-rc.4`, not 1.0.** Nothing published, deployed, tagged or merged.
+
+| Commit | What |
+|---|---|
+| `51c1035` | Echo leads the Loop row; Release FX ends the Hold FX row; the phone fader's input box spans its grab area; verify-ui deck-row, target and Echo-over-loop checks |
+| `1f6f614` | `.deb` menu category Audio/Music (`prepare-native` patches NativePHP's Utility) |
+| `15c173f` | Desktop version `1.0.0-rc.4` |
+| docs | Spec, rc.4 notes and record, hands-on list (rc.4, Fedora tar route, Echo/Loop listening), checklist, this log, parking lot, README, rc.3 marked superseded |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Release FX to the end of the Hold FX row | On a phone (three columns) Loop needs a full row; Release FX next to Echo either sat above Loop (reading and Tab order disagreed) or alone. With the held effects it releases, order holds at every width |
+| Move the one Echo pad, same props | Its momentary handling lives in `PerformancePad`; moving the element can't change it. The probe confirms it |
+| Fader: widen the input box, not the layout | The finger's grab area was already 44.8 px; only the screen-reader box was 35 px. No layout change needed |
+| `.deb` category via `prepare-native` | NativePHP 2.4 hard-codes Utility; the vendored-file patch fails closed like the others |
+| Defer native Save for takes and arrangements | The desktop's save bridge takes WAV only; JSON needs a new bridge action, which the brief defers |
+| rc.4 | Code changed; rc.3's evidence doesn't cover new binaries. Every gate reran on `15c173f` |
+| MCP stays rc.3 | Its 150 vendored files are byte-identical to rc.4's; a resync would only change `SOURCE.json`. Owner's call |
+| NO-GO for 1.0.0 | No desktop, speakers or phone attached; the hands-on gates are GO conditions |
+
+## Results
+
+- Gesture probe (29 steps) identical on rc.3 and rc.4; deck heights 249/249/711→719/312 px, no overflow.
+- PHPUnit 346 (1 skipped) and phone 49/49. `verify:desktop` 16/16 (ui 1,226), `verify:web` 14/14,
+  phone WebView 55/55. Rise and Panic regressions pass. Typecheck and lint clean (5 old hook warnings).
+- Engine rebuilt from source: `9fa823f3…`, same bytes. Build id `e9de15620955` in `public/` and `dist/`.
+- Hosting image 22/22. Linux tar (install-linux.sh over rc.3) 3/3 in Xvfb, one offline; `.deb`
+  apt upgrade from rc.3, `verify-native` in Xvfb; remove + reinstall keep projects. `.deb` menu
+  category Audio/Music checked installed. Build id reproduced in a fresh worktree (after the
+  short-sha slip in the spec, caught by the build-id check). Checksums for five files.
+- Not done: a real desktop, listening, a phone, Windows/macOS/iOS, native Save (deferred).
+
+## Environment
+
+As Night 20, plus: the image's binaryen 108 is refused by `build-engine`, so binaryen 132 from npm
+went on `PATH`; one pre-check build ran `build:static` on PHP 8.3 and rewrote `basement.json`
+(restored; the candidate built on PHP 8.4.28); disk was cleared of old images and the build
+worktree's vendored `.git` folders.
+
+## Next
+
+1. Chris: [docs/releases/1.0-hands-on.md](docs/releases/1.0-hands-on.md) B (or B2 on Fedora) and C on rc.4.
+2. Owner: review and merge tonight's PR; MCP stays rc.3 or resyncs; GO or keep rc; then tag, deploy, publish.
+3. After 1.0: `*/Tests` exclusion, native Save for JSON (new bridge action), phone mixer convergence,
+   the Pixel 5 pass, dynamics (1.1).

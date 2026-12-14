@@ -972,7 +972,9 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   it changes what phone-browser users see. Owner decision before any code. (ADR-035, UI)
 - **Takes and arrangement documents still leave through `<a download>`**, not the new
   `Platform.saveFile`. They work on every shell. Move them when the installed desktop app
-  can be tested in the same session. (adapters)
+  can be tested in the same session. *Night 21: deferred again, for a firmer reason: the
+  desktop's `export` bridge action accepts only a WAV (RIFF/WAVE header, `.wav` filter), so
+  JSON needs a new bridge action with its own validation, not a frontend change.* (adapters)
 - **`nativephp/mobile-ui` is still compiled into the phone build and unused.** Removing it
   needs an APK build and the WebView check before and after. (mobile, packaging)
 - **The lockfile's Playwright wants a newer headless shell than this cloud image has.**
@@ -982,10 +984,11 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   app #28 merged (`c31627cb`; GitHub marked #24, #27 and #22 merged with it), #26 and
   #19 closed, #25 and #17 closed by the owner; MCP #6 (`d6556f28`) and #7 (`db3e33ac`)
   merged, MCP #4 closed. (process)
-- **Mixer faders are 35 px wide on phones**, under the 44 px touch target the phone
-  layout uses elsewhere (170 px along the throw). Both shells, every phone width; on
-  `main` since `37f27cb`. Eight faders at 44 px plus gaps don't fit 375 px in one row,
-  so it's a layout choice (scroll the bank, or two rows), not a CSS tweak. (UI, mobile)
+- ~~**Mixer faders are 35 px wide on phones**~~ *Corrected and fixed on Night 21 (`51c1035`):*
+  the finger's grab area (`.vfader-body`, which owns the pointer handlers) was already
+  44.8 px × 170 px; the 35 px was the invisible range input's box, the target of a screen
+  reader's touch exploration. It now spans the grab area. verify-ui checks both on a
+  phone. (UI, mobile)
 - **CodeRabbit's three Major findings on MCP #6**, merged without a fix (none critical; two
   are in the shared runtime the MCP vendors, so the fix belongs in the app, then a resync):
   - ~~Arrangement playback applies a scene slot's mix vector but not its custom lane
@@ -1044,8 +1047,9 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   project when the project is on another filesystem than the home folder, as in the build
   container). Night 19's audit listed the folder without hidden entries. Audit with
   `ls -a` from now on. (packaging)
-- **The `.deb` files the app under Utility; the tar installer under Audio/Music.** Pick one
-  (NativePHP's Linux category setting, or the `.desktop` the installer writes). (packaging)
+- ~~**The `.deb` files the app under Utility; the tar installer under Audio/Music.**~~ *Fixed
+  on Night 21 (`1f6f614`, rc.4):* `prepare-native` sets electron-builder's `linux.category`
+  to `AudioVideo;Audio;Music;`, the installer's entry. (packaging)
 - **The `.deb` sandbox on Ubuntu 24.04+ is unverified.** The postinst installs an AppArmor
   profile and sets `chrome-sandbox` SUID only without user namespaces. In the container it
   ran with namespaces. Check it on a real 24.04 desktop (hands-on list B). (packaging, hardware)
@@ -1067,3 +1071,21 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **PR #32 and MCP #11 merged without CodeRabbit re-reviewing their last heads** (its
   hourly limit). The changes were local-suite and CI green; tonight's PRs get a normal
   review. (process)
+
+## Found on Night 21: deck controls and rc.4 (12-13-2026)
+
+- **The cloud image's own `wasm-opt` is binaryen 108**, which `build-engine` refuses (it
+  emits an engine that doesn't load). Builds here take binaryen 132 from npm on `PATH`. The
+  guard worked as designed; noted so nobody "fixes" it by setting
+  `BCKGRND_UNPINNED_TOOLCHAIN`. (environment)
+- **`build:static` without PHP 8.4 rewrites `public/library/basement.json`.** A first
+  pre-check build here ran the static export on the image's PHP 8.3.6 (Docker, which runs
+  PHP 8.4, wasn't up yet) and changed one rounded value: the known 8.3 difference. The file
+  was restored and the candidate built on PHP 8.4.28; `build-static` could refuse PHP < 8.4
+  the way `build-engine` refuses an old binaryen. (build)
+- **The browser's phone mixer is still two rows of four vertical faders; the phone app's is
+  `StemRow` rows.** Converging them is the owner decision from Night 17 (it changes what
+  phone-browser users see). The touch targets are fine either way now. (UI, mobile)
+- **On a phone, Echo sits alone on its row above Loop** (Loop's five lengths need a full
+  row at three columns). Two cells stay empty, as on the Bend row. Worth a look on a real
+  phone before 1.0's layout is frozen. (UI)

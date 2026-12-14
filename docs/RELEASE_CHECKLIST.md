@@ -269,3 +269,34 @@ Candidate `1.0.0-rc.3` (supersedes rc.2 and rc.1): app `8def751`, build `34f3249
   for the MCP, GitHub releases. None done tonight.
 - [ ] Mobile: Pixel 5 with `PIXEL5_ACCEPTANCE.md` and `NATIVEPHP_EVENTS_SIGNED=1`. Preview until then.
 - [ ] Owner: ADR-036 (draft, recommended for acceptance).
+
+## Night 21 — deck controls and release candidate 4 (12-13-2026)
+
+Candidate `1.0.0-rc.4` (supersedes rc.3): app `15c173f`, build `e9de15620955`, engine
+`9fa823f3…` (unchanged). MCP stays `1.0.0-rc.3` (`487c846`): its vendored files are
+byte-identical to rc.4's. Details: [NIGHT21_SPEC.md](NIGHT21_SPEC.md); notes, checksums and
+rollback: [releases/1.0.0-rc.4.md](releases/1.0.0-rc.4.md); hands-on list:
+[releases/1.0-hands-on.md](releases/1.0-hands-on.md). Nothing published, deployed, tagged or merged.
+
+- [x] Preflight: PR #33 and MCP #12 merged; rc.3 tags pushed by Chris; dynamics deferred to 1.1;
+  no bridge, guard or route change; ADR-036 unchanged (recommend accept).
+- [x] Echo leads the Loop row; Release FX ends the Hold FX row (`51c1035`). The 29-step gesture
+  probe gives the same result on rc.3 and rc.4 (mouse, touch, keys, cancel, lost capture, blur,
+  hidden tab, Stop, Panic, track change). Deck height unchanged on desktop; no overflow at
+  1440×900, 1280×720, 390×844 or 844×390.
+- [x] Phone fader: the input box now spans the 44.8 px grab area (it was 35 px); verify-ui checks both.
+- [x] `.deb` menu category Audio/Music (`1f6f614`), checked in the built package and after an apt upgrade from rc.3 (`Utility` → `AudioVideo;Audio;Music;`).
+- [ ] Stretch: native Save for takes and arrangements. Deferred: needs a new bridge action.
+- [x] PHPUnit 346 (1 skipped) and phone 49/49. `verify:desktop` 16/16 (ui 1,226), `verify:web`
+  14/14, phone WebView 55/55 (emulation), all on `15c173f`. Rise checks pass. Rust not rerun
+  (`engine-core` unchanged; engine rebuilt byte-identical).
+- [x] Hosting image from `15c173f`: 22/22 locally. Not deployed.
+- [x] Linux tar and `.deb` from `15c173f` (build id reproduced in a fresh worktree): tar via
+  `install-linux.sh` over rc.3, `.deb` via apt upgrade from rc.3 (container); `verify-native` in Xvfb
+  on both (tar 3/3, one offline); remove + reinstall keeps projects. Package audit clean.
+- [x] Checksums for the five rc.4 artifacts (the MCP archive is rc.3's).
+- [ ] **Chris: real Linux desktop**: hands-on list B (Debian/Ubuntu `.deb`) or B2 (Fedora tar) on rc.4.
+- [ ] **Chris: listening**: hands-on list C, including Echo over a loop and Panic.
+- [ ] Owner: GO or keep rc; MCP resync to rc.4 or stay on rc.3; then merge, tag, deploy, publish.
+- [ ] Mobile: Pixel 5 with `PIXEL5_ACCEPTANCE.md` and `NATIVEPHP_EVENTS_SIGNED=1`. Preview until then.
+- [ ] Owner: ADR-036 (draft, recommended for acceptance).
