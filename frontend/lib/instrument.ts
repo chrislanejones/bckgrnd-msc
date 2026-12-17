@@ -28,6 +28,15 @@ import {
   type Scenes,
 } from './contract';
 import {
+  DYNAMICS_DEFAULT,
+  dynamicsOf,
+  isDefaultDynamics,
+  withPreset as withDynamicsPreset,
+  withValue as withDynamicsValue,
+  type Dynamics,
+  type DynamicsValueKey,
+} from './dynamics';
+import {
   EVENT,
   REASON,
   BUILD_BAR_CHOICES,
@@ -269,6 +278,10 @@ export function useInstrument() {
   /** Output balance: 0 hard left (right speaker silent), 0.5 both at full, 1 hard right. */
   const [stereo, setStereoState] = useState(0.5);
   const [effects, setEffects] = useState<Effects>(EFFECT_DEFAULTS);
+  /** The mix bus compressor (project-global; off unless the person turns it on). */
+  const [dynamics, setDynamicsState] = useState<Dynamics>(() => ({ ...DYNAMICS_DEFAULT }));
+  const dynamicsRef = useRef(dynamics);
+  dynamicsRef.current = dynamics;
   /** Each stem's echo send. A track change puts them back to the stems' own amounts. */
   const [sends, setSends] = useState<Record<StemId, number>>(defaultSends);
   const [mixing, setMixing] = useState<string | null>(null);
@@ -656,6 +669,7 @@ export function useInstrument() {
     setScenes(structuredClone(p.scenes));
     setBpm(p.params['transport.bpm']); setSwing(p.params['transport.swing']);
     setMaster(p.params['master.level']);
+    setDynamics(dynamicsOf(p));
     sendMix(p); showMix(p);
     patternsRef.current.restore(arranged, p.patterns, p.locks, false, p.harmony ?? null);
   }
@@ -1523,6 +1537,30 @@ export function useInstrument() {
     engine.setMaster(value);
   }
 
+  /** The whole compressor setting at once: one state change, one engine message. */
+  function setDynamics(next: Dynamics) {
+    setDynamicsState(next);
+    engine.setDynamics(next);
+  }
+
+  function setDynamicsValue(key: DynamicsValueKey, value: number) {
+    setDynamics(withDynamicsValue(dynamicsRef.current, key, value));
+  }
+
+  function setDynamicsEnabled(enabled: boolean) {
+    setDynamics({ ...dynamicsRef.current, enabled });
+  }
+
+  /** A preset is one edit: it turns the compressor on and sets every value it names. */
+  function applyDynamicsPreset(id: string) {
+    setDynamics(withDynamicsPreset(id));
+  }
+
+  /** Back to the default setting, bypassed. */
+  function resetDynamics() {
+    setDynamics({ ...DYNAMICS_DEFAULT });
+  }
+
   function setBand(id: keyof Bands, value: number) {
     setBandsState((prev) => {
       const next = { ...prev, [id]: value };
@@ -1863,8 +1901,9 @@ export function useInstrument() {
     p.locks = patterns.locks;
     if (scenes) p.scenes = scenes;
     if (patterns.harmony) p.harmony = structuredClone(patterns.harmony);
+    if (!isDefaultDynamics(dynamics)) p.dynamics = { ...dynamics };
     return p;
-  }, [track, vols, sends, bpm, swing, master, bands, filter, stereo, effects, echoBeats, muted, solo, patterns.working, patterns.locks, patterns.harmony, scenes]);
+  }, [track, vols, sends, bpm, swing, master, dynamics, bands, filter, stereo, effects, echoBeats, muted, solo, patterns.working, patterns.locks, patterns.harmony, scenes]);
 
   // The checks read the project as a save would write it, and round-trip it.
   const projectRef = useRef(project);
@@ -1876,6 +1915,7 @@ export function useInstrument() {
   const edited = project && track ? !sameMusic(project, projectFromTrack(track)) : false;
   const projectHistory = useProjectHistory(project, historyEpoch, !!mixing || !!patterns.preview || !!compare?.listening || isPending(sceneRequest), patterns.undoLabel, (p) => {
     setBpm(p.params['transport.bpm']); setSwing(p.params['transport.swing']); setMaster(p.params['master.level']);
+    setDynamics(dynamicsOf(p));
     setScenes(structuredClone(p.scenes));
     const lanes: ScenePatterns = {};
     for (const lane of LANE_IDS) lanes[lane] = p.patterns[lane] ?? { factory: true };
@@ -2259,6 +2299,10 @@ export function useInstrument() {
     setBpm,
     setSwing,
     setMaster,
+    setDynamicsValue,
+    setDynamicsEnabled,
+    applyDynamicsPreset,
+    resetDynamics,
     setBand,
     setFilter,
     setStereo,
@@ -2323,6 +2367,8 @@ export function useInstrument() {
     bpm,
     swing,
     master,
+    /** The mix bus compressor setting (project-global). */
+    dynamics,
     bands,
     filter,
     stereo,

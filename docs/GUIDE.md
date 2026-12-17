@@ -328,7 +328,7 @@ The continuous controls in the inspector are knobs. Each one:
 | Drag round | Turns it with the hand instead, when **Knobs turn by dragging** is set to **Round** (at the bottom of the inspector, remembered in this browser). |
 | Double-click / double-tap | Back to its default. So does the **Reset** badge, which appears once it has moved. |
 | Click the value | Type one: `1.2k`, `-6 dB`, `35%`, `kill`, `open`. Enter sets it, Escape leaves it. |
-| Keyboard | Arrows step 1% (Shift 0.1%), Page Up/Down 10%, Home/End the ends, Delete resets, Enter types a value. |
+| Keyboard | Arrows step 1% (Shift 0.1%), Page Up/Down 10%, Home/End the ends, Delete resets, Enter types a value. A knob that holds fixed steps (the compressor's 0.5 dB) moves at least one of them per press. |
 
 | Control | What it does |
 |---|---|
@@ -356,6 +356,42 @@ over 12–30 ms in the engine, so cutting a stem mid-note, slamming a fader or
 hammering Cut doesn't click (`engine-core/tests/smoothing.rs`). A whole drag, a held
 arrow key or a typed value is one edit, which is what undo will step through.
 
+## Compressor (version 1.1)
+
+The inspector's **Comp** tab is a compressor on the whole mix, after the effects and
+before Width, Balance, Master and the limiter. It starts bypassed, and a project that
+never turns it on plays exactly as it did in 1.0.
+
+| Control | What it does |
+|---|---|
+| On / Bypassed | Turns it on or off, with a 10 ms fade, so it never clicks. Bypassed keeps your values, and the knobs are disabled while it is off. |
+| Preset | Gentle Glue, Punch, Parallel or Podcast Bed. Picking one turns the compressor on and sets every value at once, as one undo step. The menu says **Custom** once you move a knob away from it. |
+| Reset | Back to the default: bypassed, the Gentle Glue values. |
+| GR | Gain reduction, as the engine reports it: how many dB the compressor is taking off right now. It shows **—** while the compressor is bypassed, never a made-up zero. |
+| Threshold | −60 to 0 dB. Louder than this gets turned down. |
+| Ratio | 1:1 (no compression) to 20:1. |
+| Attack / Release | How fast it clamps down (0.1–100 ms) and lets go (20–1000 ms). |
+| Advanced: Knee | 0 dB is a hard knee; up to 12 dB eases in around the threshold. |
+| Advanced: Makeup | 0 to +12 dB back on after compression. The limiter still holds −0.3 dBFS. |
+| Advanced: Mix | How much of the compressed mix is blended with the dry one (Parallel uses 35%). |
+
+| Preset | Threshold | Ratio | Attack | Release | Mix | For |
+|---|---|---|---|---|---|---|
+| Gentle Glue | −18 dB | 2:1 | 12 ms | 140 ms | 100% | A light hold on the whole mix |
+| Punch | −20 dB | 4:1 | 25 ms | 100 ms | 100% | Firmer, with the attacks let through |
+| Parallel | −24 dB | 4:1 | 8 ms | 120 ms | 35% | A squashed copy under the dry mix |
+| Podcast Bed | −20 dB | 2.5:1 | 15 ms | 200 ms | 100% | A steadier music level under a voice you add elsewhere |
+
+Every preset has makeup at 0 dB, so turning one on makes the mix a few dB quieter
+(Gentle Glue about 4 dB on Warehouse). Turn Makeup or Master up to match by ear.
+**Podcast Bed does not duck to a voice**: it listens only to the music. Ducking under a
+voice is the MCP companion's job.
+
+The setting is saved with the project, comes back with undo and redo, and stays when you
+change tracks, like Master. Scenes, fills, takes and arrangements don't change it.
+Projects that use it are version 6, which a 1.0 app refuses by name rather than
+opening without the compressor.
+
 ## Mixing
 
 | Control | What it does |
@@ -372,5 +408,5 @@ Besides the stems, the engine adds a few things of its own.
 | What | Where it's heard |
 |---|---|
 | Transitions | A noise riser into the Drop, a crash on its downbeat, a downsweep into the Break. Darker and quieter on lofi. They sit outside the stems, so no cut or solo stops them, and they only fire when playback actually crosses the seam — not on a jump, and not when a loop wraps back to one. None plays while a stem is soloed, and launching a scene never makes one. |
-| Master chain | Stereo-linked compressor, saturator, the isolators and filter, then a safety limiter with a −0.3 dBFS ceiling. |
+| Master chain | Stereo-linked glue compressor (fixed), saturator, the isolators and filter, the [Compressor](#compressor-version-11) when it's on, then a safety limiter with a −0.3 dBFS ceiling. |
 | Echo | A stereo ping-pong: repeats alternate left and right. |

@@ -3704,6 +3704,216 @@ body {
   }
 }
 
+/* The mix bus compressor (Night 23), the inspector's Comp tab: one header row (switch,
+   preset, reset), a note, the meter, four knobs and a folded Advanced row. 24px targets
+   with a mouse; 44px on touch and the phone sheet. */
+.comp-body {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.comp-body .knob-row[hidden] {
+  display: none;
+}
+
+.comp-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.comp-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.5rem;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: var(--color-fg);
+  font-size: var(--text-label);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.comp-switch-track {
+  position: relative;
+  width: 1.9rem;
+  height: 1.05rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+}
+
+.comp-switch-thumb {
+  position: absolute;
+  top: 0.12rem;
+  left: 0.15rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  background: var(--color-muted);
+  transition: transform 120ms ease-out;
+}
+
+.comp-switch[aria-checked="true"] .comp-switch-track {
+  border-color: var(--color-acid);
+  background: var(--color-acid);
+}
+
+/* Engaged is filled acid (DESIGN_PHILOSOPHY.md), with the thumb in its ink. */
+.comp-switch[aria-checked="true"] .comp-switch-thumb {
+  transform: translateX(0.8rem);
+  background: var(--color-acid-ink);
+}
+
+.comp-preset {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.comp-preset select {
+  width: 100%;
+  min-height: 1.5rem;
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0.1rem 1.6rem 0.1rem 0.7rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background-color: var(--color-surface);
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%238e939c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.65rem center;
+  background-size: 0.6rem;
+  color: var(--color-fg);
+  font: inherit;
+  font-size: var(--text-label);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.comp-reset {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--raised);
+  box-shadow: var(--raised-shadow);
+  color: var(--color-fg);
+  cursor: pointer;
+}
+
+/* A pressable surface: raised, and it gives under the finger (DESIGN_PHILOSOPHY.md). */
+.comp-reset:not(:disabled):active {
+  scale: 0.96;
+}
+
+.comp-reset:disabled {
+  color: var(--color-muted);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.comp-note {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-label);
+  line-height: 1.3;
+}
+
+.comp-meter {
+  display: grid;
+  grid-template-columns: auto 1fr 4.2rem;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.comp-meter-label {
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--color-muted);
+}
+
+/* Gain reduction grows from the right, toward less level, as on a console. */
+.comp-meter-track {
+  height: 0.35rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-line);
+}
+
+.comp-meter-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scaleX(0);
+  transform-origin: right center;
+  background: var(--color-warn);
+}
+
+.comp-meter-value {
+  text-align: end;
+  font-weight: 700;
+  color: var(--color-fg);
+}
+
+.comp-meter[data-enabled="false"] .comp-meter-value {
+  color: var(--color-muted);
+}
+
+.comp-advanced-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-1);
+  min-height: 1.5rem;
+  margin-inline-start: calc(-1 * var(--space-1));
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: var(--color-fg);
+  font-size: var(--text-label);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.comp-advanced-toggle[aria-expanded="true"] .inspector-fold-chevron {
+  transform: rotate(90deg);
+}
+
+.comp-switch:hover,
+.comp-advanced-toggle:hover {
+  background: color-mix(in srgb, var(--color-fg) 6%, transparent);
+}
+
+@media (pointer: coarse), (max-width: 899.98px) {
+  .comp-switch,
+  .comp-advanced-toggle,
+  .comp-preset select {
+    min-height: var(--control-md);
+  }
+
+  .comp-reset {
+    width: var(--control-md);
+    height: var(--control-md);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comp-switch-thumb {
+    transition: none;
+  }
+}
+
 /* Echo, with a mouse: the six divisions stand in the rack's third column, beside
    Feedback and Return, so Echo is one row like every other group. Touch keeps them
    over the knobs, where each is a full 44px. */
@@ -5112,6 +5322,21 @@ html[data-control-drag="yes"] * {
 .knob-reset:focus-visible {
   outline: 2px solid var(--color-acid);
   outline-offset: 2px;
+}
+
+/* With a mouse (Night 23): Reset keeps its 20px ring and takes a 24px hit area from an
+   invisible ::before, 3px out from its padding box (2px past the ring), the WCAG 2.2
+   minimum. Touch has its own, below. */
+@media (pointer: fine) and (min-width: 900px) {
+  .knob-reset {
+    position: relative;
+  }
+
+  .knob-reset::before {
+    content: "";
+    position: absolute;
+    inset: -0.1875rem;
+  }
 }
 
 /* Touch (Night 9B): the value and its Reset take a 44px finger without growing. The

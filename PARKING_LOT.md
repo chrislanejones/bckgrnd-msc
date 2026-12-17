@@ -1089,3 +1089,30 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **On a phone, Echo sits alone on its row above Loop** (Loop's five lengths need a full
   row at three columns). Two cells stay empty, as on the Bend row. Worth a look on a real
   phone before 1.0's layout is frozen. (UI)
+
+## Found on Night 23: mix bus compressor, 1.1 (12-16-2026)
+
+- **Preset makeup is 0 dB, so every preset makes the mix quieter** (Warehouse: Gentle Glue
+  −3.8 dB RMS, Punch −4.7, Parallel −2.4, Podcast Bed −5.4). Set makeup per preset after
+  level-matched listening on real speakers; changing the contract's presets changes no saved
+  project (values are stored). (sound)
+- **A 1.0 project saved in 1.1 becomes version 6**, which 1.0 refuses by name, even with the
+  compressor off. Same trade as v4 and v5; worth a line in the 1.1 release notes for people
+  sharing files with 1.0 users. (release)
+- **The MCP has no input for the compressor.** It renders a project's `dynamics` exactly,
+  but its own mix and voice tools can't set one. A deliberate gap; an input would be a new
+  tool decision. (MCP)
+- **Sidechain / ducking to a voice** is not implemented in the app. Podcast Bed says so.
+  (sound, UI)
+- **The knob's arrow-key step now walks to the next value a mapping can hold.** It fixes
+  Makeup and Knee (they never moved) and Shift-fine steps held at a snap point (Balance at
+  centre, Width at 100 %). Every other knob steps exactly as before (`verify-ui` 1,226
+  passed). (UI)
+- **Knob Reset was 20 px with a mouse.** It now has a 24 px hit area everywhere (invisible
+  `::before`), the WCAG 2.2 minimum the 1.1 plan asks for. Its look is unchanged. (UI)
+- **`build:static` on PHP 8.3 rewrote `basement.json` again** (Night 21's item). A guard in
+  `build-static` that refuses PHP < 8.4 would end this. (build)
+- **The repository's Playwright pins a newer headless shell than the cloud image ships.**
+  The checks ran with `PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium`; the suite already
+  honours it. (environment)
+

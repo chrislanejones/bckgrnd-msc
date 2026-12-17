@@ -44,6 +44,8 @@ type Inbound =
   | { type: 'echoReturn'; value: number }
   | { type: 'reverbMix'; value: number }
   | { type: 'reverbDecay'; value: number }
+  /** The mix bus compressor's setting, `contracts/dynamics.json` `vector` order. */
+  | { type: 'dynamics'; values: number[] }
   | { type: 'send'; index: number; value: number }
   | { type: 'volume'; index: number; value: number }
   | { type: 'mute'; index: number; value: boolean }
@@ -173,13 +175,15 @@ type DeckId = 'a' | 'b';
  * since the last frame went past full scale, `[15]` the `serial` of the last
  * transport command handled (Play, Stop, Panic, Cue, a mix; 0 before any), so the
  * host can drop a frame measured before its newest one, `[16]` the live deck's
- * arrangement step (docs/ARRANGEMENT_PLAYBACK.md), -1 when none is playing. One array instead of an
+ * arrangement step (docs/ARRANGEMENT_PLAYBACK.md), -1 when none is playing, `[17]` the mix bus
+ * compressor's deepest gain reduction since the last frame in dB, NaN while it is bypassed
+ * (Night 23). One array instead of an
  * object because this crosses the thread ~30 times a second and the meters are read
  * every frame.
  *
  * Telemetry is transient: none of it is ever saved (contracts/README.md).
  */
-const TELEMETRY_LEN = 17;
+const TELEMETRY_LEN = 18;
 
 /** Stem indices, in the order of `Stem::ALL` in the engine. */
 const STEM_KICK = 0;
@@ -268,6 +272,8 @@ class EngineProcessor extends AudioWorkletProcessor {
   private mixLeft = new Float32Array(128);
   private mixRight = new Float32Array(128);
   private levels = new Float32Array(8);
+  /** The compressor setting, copied here so the message handler builds no array. */
+  private dynamics = new Float32Array(8);
   private telemetry = new Float32Array(TELEMETRY_LEN);
   /** The last transport command's `serial` (telemetry `[15]`). */
   private transportSerial = 0;
@@ -483,6 +489,13 @@ class EngineProcessor extends AudioWorkletProcessor {
 
       case 'reverbDecay':
         for (const engine of this.liveEngines()) engine.set_reverb_decay(message.value);
+        return;
+
+      // Project-global: both decks take it, so an auto-mix keeps it across the handover.
+      case 'dynamics':
+        if (!Array.isArray(message.values) || message.values.length !== this.dynamics.length) return;
+        this.dynamics.set(message.values);
+        for (const engine of this.liveEngines()) engine.set_dynamics(this.dynamics);
         return;
 
       case 'send':
@@ -1317,6 +1330,13 @@ class EngineProcessor extends AudioWorkletProcessor {
       this.telemetry[13] = this.peakR;
       this.telemetry[14] = this.peakL > 1 || this.peakR > 1 ? 1 : 0;
       this.telemetry[16] = live ? live.arrangement_step() : -1;
+      // Both decks are drained every interval, so the deck a mix promotes does not
+      // carry a reading from before it went live; only the live deck's is shown.
+      const a = this.engines.a;
+      const b = this.engines.b;
+      const reductionA = a ? a.take_dynamics_reduction() : Number.NaN;
+      const reductionB = b ? b.take_dynamics_reduction() : Number.NaN;
+      this.telemetry[17] = !live ? Number.NaN : live === a ? reductionA : live === b ? reductionB : Number.NaN;
       this.telemetry[15] = this.transportSerial;
       this.peakL = 0;
       this.peakR = 0;

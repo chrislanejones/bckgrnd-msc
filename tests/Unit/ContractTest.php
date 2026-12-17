@@ -6,6 +6,8 @@ namespace Tests\Unit;
 
 use App\Support\Music\Library;
 use App\Support\Project\Contract;
+use App\Support\Project\Dynamics;
+use App\Support\Project\ProjectFiles;
 use App\Support\Project\Harmony;
 use App\Support\Project\Patterns;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -194,7 +196,7 @@ final class ContractTest extends TestCase
         $before = (string) file_get_contents($path);
         $v3 = json_decode($before, true);
         $v4 = json_decode((string) json_encode(Contract::migrate($v3)), true);
-        $this->assertSame(5, $v4['version'], 'read forward to the current version');
+        $this->assertSame(Contract::VERSION, $v4['version'], 'read forward to the current version');
         foreach ($v4['scenes']['slots'] as $scene) {
             $this->assertArrayHasKey('crash', $scene, 'stated on every scene, not left to a default');
             $this->assertFalse($scene['crash'], 'a migrated scene never crashes until the user says so');
@@ -228,7 +230,7 @@ final class ContractTest extends TestCase
     public function test_a_fresh_project_and_a_reset_scene_have_no_crash(): void
     {
         $fresh = Contract::fromTrack(Library::findOrFail('warehouse'));
-        $this->assertSame(5, $fresh['version']);
+        $this->assertSame(Contract::VERSION, $fresh['version']);
         $this->assertArrayNotHasKey('harmony', $fresh, 'a fresh project plays the track\'s own harmony');
         foreach ($fresh['scenes']['slots'] as $scene) {
             $this->assertFalse($scene['crash']);
@@ -238,12 +240,12 @@ final class ContractTest extends TestCase
     public function test_an_unknown_future_version_is_refused_not_half_read(): void
     {
         $doc = json_decode((string) file_get_contents(dirname(__DIR__).'/fixtures/contract/v4-crash.input.json'), true);
-        $doc['version'] = 6;
+        $doc['version'] = 7;
         try {
             Contract::migrate($doc);
-            $this->fail('A version 6 project was read');
+            $this->fail('A version 7 project was read');
         } catch (\InvalidArgumentException $e) {
-            $this->assertSame('Project version 6 is newer than this app understands (5).', $e->getMessage());
+            $this->assertSame('Project version 7 is newer than this app understands (6).', $e->getMessage());
         }
     }
 
@@ -251,7 +253,7 @@ final class ContractTest extends TestCase
     {
         $doc = json_decode((string) file_get_contents(dirname(__DIR__).'/fixtures/contract/v4-crash.input.json'), true);
         $v5 = json_decode((string) json_encode(Contract::migrate($doc)), true);
-        $this->assertSame(5, $v5['version']);
+        $this->assertSame(Contract::VERSION, $v5['version']);
         $this->assertArrayNotHasKey('harmony', $v5, 'no harmony: the track\'s own, so nothing that plays changes');
         $expected = json_decode((string) file_get_contents(dirname(__DIR__).'/fixtures/contract/v4-crash.expected.json'), true);
         $this->assertSame($expected, $v5);
@@ -267,6 +269,43 @@ final class ContractTest extends TestCase
         $this->assertSame('harmony', $once['patterns']['lead']['origin']['kind']);
         $this->assertSame('melody', $once['patterns']['bass']['origin']['kind']);
         $this->assertSame(array_key_last($once), 'harmony', 'written after the scenes, as the UI writes it');
+    }
+
+    public function test_migrating_version_5_to_6_changes_only_the_version(): void
+    {
+        $doc = json_decode((string) file_get_contents(dirname(__DIR__).'/fixtures/contract/v5-harmony.input.json'), true);
+        $v6 = json_decode((string) json_encode(Contract::migrate($doc)), true);
+        $this->assertSame(6, $v6['version']);
+        $this->assertArrayNotHasKey('dynamics', $v6, 'no dynamics: off, so nothing that plays changes');
+        $doc['version'] = 6;
+        $this->assertSame($v6, json_decode((string) json_encode(Contract::migrate($doc)), true));
+        $this->assertSame(ProjectFiles::asCurrentVersion($v6), $v6);
+        $v5 = $doc;
+        $v5['version'] = 5;
+        $this->assertSame(6, ProjectFiles::asCurrentVersion($v5)['version'], 'a stored v5 revision states v6 with nothing else changed');
+    }
+
+    public function test_dynamics_round_trip_after_the_harmony_in_contract_order(): void
+    {
+        $doc = json_decode((string) file_get_contents(dirname(__DIR__).'/fixtures/contract/v5-harmony.input.json'), true);
+        $doc['version'] = 6;
+        $doc['dynamics'] = ['mix' => 0.35, 'enabled' => true, 'thresholdDb' => -24, 'ratio' => 4, 'attackMs' => 8, 'releaseMs' => 120, 'kneeDb' => 6, 'makeupDb' => 0];
+        $once = json_decode((string) json_encode(Contract::migrate($doc)), true);
+        $twice = json_decode((string) json_encode(Contract::migrate($once)), true);
+        $this->assertSame($once, $twice);
+        $this->assertSame(['enabled', 'thresholdDb', 'ratio', 'attackMs', 'releaseMs', 'kneeDb', 'makeupDb', 'mix'], array_keys($once['dynamics']));
+        $this->assertSame(array_key_last($once), 'dynamics', 'written after the harmony, as the UI writes it');
+        $this->assertSame(Dynamics::contract()['vector'], array_keys($once['dynamics']));
+    }
+
+    public function test_every_dynamics_preset_reads_back(): void
+    {
+        foreach (Dynamics::contract()['presets'] as $preset) {
+            $read = Dynamics::read(['enabled' => true, ...$preset['values']]);
+            $this->assertTrue($read['enabled'], $preset['id']);
+            $this->assertEquals(0, $read['makeupDb'], "{$preset['id']} adds no makeup");
+        }
+        $this->assertSame(Dynamics::contract()['default'], Dynamics::read(Dynamics::contract()['default']));
     }
 
     public function test_every_library_track_records_its_harmony(): void

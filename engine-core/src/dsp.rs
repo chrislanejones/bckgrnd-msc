@@ -1166,6 +1166,28 @@ mod tests {
     }
 }
 
+/// The soft-knee gain curve both compressors use: the glue compressor here and the mix
+/// bus compressor (`dynamics.rs`). `over` is the level above the threshold in dB, `knee`
+/// the knee's full width in dB, `slope` is `1 / ratio - 1`. Returns the reduction in dB
+/// (0 or negative): none below the knee, a quadratic across it, `slope * over` above.
+///
+/// A knee of 0 is a hard knee. The quadratic branch would divide 0 by 0 on the
+/// threshold itself, so it is answered first; the glue compressor's 8 dB knee never
+/// takes that path, so its arithmetic is exactly what it was.
+#[inline]
+pub(crate) fn knee_reduction_db(over: f32, knee: f32, slope: f32) -> f32 {
+    if knee <= 0.0 {
+        return if over > 0.0 { slope * over } else { 0.0 };
+    }
+    if 2.0 * over < -knee {
+        0.0 // below the knee: untouched
+    } else if 2.0 * over.abs() <= knee {
+        slope * (over + knee / 2.0).powi(2) / (2.0 * knee)
+    } else {
+        slope * over
+    }
+}
+
 /// Feed-forward peak compressor with a soft knee, matching the dynamics stage the
 /// master bus carries before the saturator.
 ///
@@ -1212,14 +1234,7 @@ impl Compressor {
     fn reduction_db(&self, level_db: f32) -> f32 {
         let over = level_db - self.threshold_db;
         let slope = 1.0 / self.ratio - 1.0;
-
-        if 2.0 * over < -self.knee_db {
-            0.0 // below the knee: untouched
-        } else if 2.0 * over.abs() <= self.knee_db {
-            slope * (over + self.knee_db / 2.0).powi(2) / (2.0 * self.knee_db)
-        } else {
-            slope * over
-        }
+        knee_reduction_db(over, self.knee_db, slope)
     }
 
     /// Compress one stereo frame, stereo-linked.

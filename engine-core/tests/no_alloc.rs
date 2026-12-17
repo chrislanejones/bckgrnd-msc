@@ -656,3 +656,42 @@ fn an_arrangement_landing_scene_lanes_allocates_and_frees_nothing() {
         assert!(rig.saw(event::PATTERNS_APPLIED, id), "{id:#x}");
     }
 }
+
+/// Night 23: the mix bus compressor on the audio path. Its setting arriving (the
+/// worklet calls `set_dynamics` inside its message handler, on the audio thread), the
+/// stage running and fading in and out, the meter read at telemetry rate, a Stop and a
+/// Play: none of it allocates or frees.
+#[test]
+fn the_mix_bus_compressor_allocates_and_frees_nothing() {
+    let mut rig = Rig::with_track(library("warehouse"));
+    let on = [1.0f32, -24.0, 4.0, 0.1, 20.0, 0.0, 12.0, 0.35];
+    let mut off = on;
+    off[0] = 0.0;
+    let (accepted, n) = counted(|| rig.e.set_dynamics(&on));
+    assert!(accepted);
+    assert_eq!(n, 0, "set_dynamics allocated");
+    for i in 0..(48_000 * 4 / 128) {
+        rig.block();
+        if i % 12 == 0 {
+            let (_, n) = counted(|| rig.e.take_dynamics_reduction());
+            assert_eq!(n, 0, "the meter read allocated");
+        }
+        if i == 400 {
+            let (_, n) = counted(|| rig.e.set_dynamics(&off));
+            assert_eq!(n, 0);
+        }
+        if i == 700 {
+            let (_, n) = counted(|| rig.e.set_dynamics(&on));
+            assert_eq!(n, 0);
+        }
+    }
+    let (_, n) = counted(|| {
+        rig.e.stop();
+        rig.e.play();
+    });
+    assert_eq!(n, 0, "Stop and Play with the compressor on allocated");
+    for _ in 0..(48_000 / 128) {
+        rig.block();
+    }
+    assert!(rig.allocs.is_empty(), "allocations: {:?}", rig.allocs);
+}
