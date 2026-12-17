@@ -89,6 +89,11 @@ function rack(page) {
     slider: (name) => group.getByRole('slider', { name, exact: true }),
     project: () => page.evaluate(() => JSON.parse(JSON.stringify(window.__BCKGRND_PROJECT__()))),
     sent: () => page.evaluate(() => JSON.parse(JSON.stringify(window.__BCKGRND_SENT__().dynamics ?? null))),
+    // Parameters are coalesced and posted on the next frame, so the engine message can
+    // trail the project by a frame: wait for it to match rather than read it once.
+    sentIs: (d) => page.waitForFunction(
+      (v) => JSON.stringify(window.__BCKGRND_SENT__().dynamics?.values ?? null) === JSON.stringify(v),
+      vectorOf(d), T).then(() => true, () => false),
     edits: () => page.evaluate(() => window.__BCKGRND_EDITS__().length),
     blur: () => page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined)),
   };
@@ -149,7 +154,7 @@ try {
   check('the switch turns it on', (await c.sw.getAttribute('aria-checked')) === 'true' && p.dynamics?.enabled === true);
   check('on at the default values, which are Gentle Glue', isDeepStrictEqual(p.dynamics, preset('gentle-glue'))
     && (await c.select.inputValue()) === 'gentle-glue');
-  check('the engine was sent the same setting', isDeepStrictEqual((await c.sent())?.values, vectorOf(p.dynamics)));
+  check('the engine was sent the same setting', await c.sentIs(p.dynamics));
   await c.blur();
   await pressUntil(page, 'Control+z', () => window.__BCKGRND_PROJECT__().dynamics === undefined);
   check('one undo turns it back off, with no field', (await c.sw.getAttribute('aria-checked')) === 'false');
@@ -163,7 +168,7 @@ try {
   await c.select.selectOption('punch');
   p = await c.project();
   check('Punch sets every value it names', isDeepStrictEqual(p.dynamics, preset('punch')));
-  check('and reaches the engine', isDeepStrictEqual((await c.sent())?.values, vectorOf(p.dynamics)));
+  check('and reaches the engine', await c.sentIs(p.dynamics));
   await page.waitForTimeout(1500);
   const deepest = await page.evaluate(() => Number(document.querySelector('.comp-meter')?.getAttribute('aria-valuenow')));
   check('Punch on a playing track shows real gain reduction', deepest > 0.2 && deepest <= 20, `${deepest} dB`);
@@ -171,7 +176,7 @@ try {
   await pressUntil(page, 'Control+z', () => window.__BCKGRND_PROJECT__().dynamics?.ratio === 2);
   p = await c.project();
   check('one undo returns the setting before the preset', isDeepStrictEqual(p.dynamics, preset('gentle-glue')));
-  check('and the engine follows the undo', isDeepStrictEqual((await c.sent())?.values, vectorOf(p.dynamics)));
+  check('and the engine follows the undo', await c.sentIs(p.dynamics));
   await pressUntil(page, 'Control+Shift+z', () => window.__BCKGRND_PROJECT__().dynamics?.ratio === 4);
   check('redo brings the preset back', isDeepStrictEqual((await c.project()).dynamics, preset('punch')));
 
@@ -194,7 +199,7 @@ try {
   check('Threshold moves by its step from the keyboard', p.dynamics.thresholdDb === -21, String(p.dynamics.thresholdDb));
   check('the menu says Custom once a value leaves the preset', (await c.select.inputValue()) === 'custom');
   check('the heading says Custom too', /Custom/.test(await c.legend.textContent()));
-  check('the knob turn reached the engine', isDeepStrictEqual((await c.sent())?.values, vectorOf(p.dynamics)));
+  check('the knob turn reached the engine', await c.sentIs(p.dynamics));
   check('two key presses on one knob are recorded as history', (await c.edits()) > before, `${before} → ${await c.edits()}`);
 
   // Advanced: folded, with its values on the toggle; open, three knobs.
@@ -226,6 +231,7 @@ try {
 
   // A knob that unmounts mid-drag (the tab changes under the pointer) still closes its
   // edit, so project undo keeps working and takes the dragged value back.
+  const editsBefore = await c.edits();
   const box = await c.slider('Threshold').boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
@@ -233,6 +239,9 @@ try {
   const dragged = (await c.project()).dynamics?.thresholdDb;
   await c.master.evaluate((el) => el.click());
   await page.mouse.up();
+  // Exactly one edit for the whole cut-short drag, not one per pointer move.
+  await page.waitForFunction((n) => window.__BCKGRND_EDITS__().length > n, editsBefore, T).catch(() => {});
+  const editsAdded = (await c.edits()) - editsBefore;
   await c.tab.click();
   await c.blur();
   let undid = false;
@@ -240,7 +249,7 @@ try {
     await pressUntil(page, 'Control+z', () => window.__BCKGRND_PROJECT__().dynamics?.thresholdDb === -21);
     undid = true;
   } catch { /* reported below */ }
-  check('a drag cut short by a tab change is one undoable edit', dragged !== -21 && undid, `dragged to ${dragged}`);
+  check('a drag cut short by a tab change is one undoable edit', dragged !== -21 && editsAdded === 1 && undid, `dragged to ${dragged}, ${editsAdded} edit(s)`);
 
   // ---- Save and reopen ------------------------------------------------------------------
   await c.select.selectOption('parallel');
@@ -271,7 +280,7 @@ try {
   await page.getByRole('button', { name: 'Close projects', exact: true }).click();
   p = await c.project();
   check('reopen: the compressor setting', isDeepStrictEqual(p.dynamics, preset('parallel')));
-  check('reopen: the engine was sent it', isDeepStrictEqual((await c.sent())?.values, vectorOf(p.dynamics)));
+  check('reopen: the engine was sent it', await c.sentIs(p.dynamics));
   await c.tab.click();
   check('reopen: the rack shows it', (await c.select.inputValue()) === 'parallel' && (await c.sw.getAttribute('aria-checked')) === 'true');
   check('no page errors on desktop', errors.length === 0, errors.join(' | '));
