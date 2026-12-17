@@ -1276,3 +1276,51 @@ worktree's vendored `.git` folders.
 2. Owner: GO or keep rc; then tag, deploy, publish. (Done: PRs #34 and #35 merged; MCP stays rc.3 and ADR-036 accepted, Chris, 12-14-2026.)
 3. After 1.0: `*/Tests` exclusion, native Save for JSON (new bridge action), phone mixer convergence,
    the Pixel 5 pass, dynamics (1.1).
+
+# Night 23: mix bus compressor, 1.1 (12-16-2026)
+
+Version 1.1 work on `claude/night23-mix-bus-compression` (app, from rc.4 `007b503`) and the
+MCP branch of the same name (from rc.3 `2c8e564`). Nothing tagged, published, deployed or
+merged; 1.0 and Night 22's hardware acceptance are untouched. Details:
+[docs/NIGHT23_SPEC.md](docs/NIGHT23_SPEC.md); decision: ADR-037 (draft).
+
+| Commit | What |
+|---|---|
+| `a3c4cd3` | Engine: the mix bus compressor stage, `contracts/dynamics.json`, Rust tests, the rc.4 bypass render record |
+| `281b8d2` | Project v6, TS/PHP readers, worklet and renderer wiring, the inspector's Comp tab, knob stepping and Reset hit area, browser and render checks, schema and contract docs, ADR-037, guide |
+| MCP `2aa4689` | Resync from `281b8d2`; tests to v6; a v6 compressor fixture in tests and parity |
+| docs | Spec, this log, parking lot, checklist |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| New stage after the sweep, sharing the glue compressor's knee | No duplicate design; the fixed glue compressor and 1.0's sound stay as they are |
+| Off and settled is skipped | 24 rc.4 renders byte-identical, not approximately equal |
+| Project v6 | rc.4 readers drop or refuse unknown keys, depending on the path |
+| Comp tab, not a rack group | A folded group broke two 1.0 fit checks in `verify-ui` (1366×640; 1024×768 with Output open) |
+| Makeup 0 on presets | The plan's values; level-matching needs real speakers |
+
+## Results
+
+- Rust 415 passed / 1 ignored; clippy and fmt clean. Engine `382ca5bb…` (rc.4 `9fa823f3…`), reproducible.
+- `verify:web` 16/16, `verify:desktop` 18/18 (ui 1,226; PHPUnit 359, 1 skipped), `verify-ui-dynamics` 85/85,
+  phone PHPUnit 49/49, phone WebView 55/55 (emulation).
+- MCP: vitest 108/108, parity 60/60 byte-identical (with the compressor on), `test:package` passed.
+- Not done: any listening or hardware check (none attached); level-matched makeup; sidechain.
+
+## Environment
+
+As Night 21 (binaryen 132 from npm, PHP 8.4.28 in Docker), plus: Composer fetched packages
+by `git clone` (archive downloads are refused here), so `vendor/` took about an hour; a
+`build:static` on the image's PHP 8.3 rewrote `public/library/basement.json` again
+(restored, and every later build ran PHP 8.4 through a Docker shim); the repository's
+Playwright wants a newer headless shell than the image has, so the checks ran with
+`PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium`.
+
+## Next
+
+1. Chris: review the two PRs and ADR-037 (draft).
+2. Listening on real speakers: each preset at matched level, and makeup values to suit.
+3. Keep 1.0 (Night 22 hardware acceptance) separate; merge 1.1 only after 1.0 ships.
+
