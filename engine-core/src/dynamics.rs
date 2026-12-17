@@ -183,20 +183,14 @@ impl BusCompressor {
         !self.enabled && self.blend.settled()
     }
 
-    /// Stop and Panic: every glide lands on its target and the meter's reading is
-    /// cleared, so the next read is NaN (bypassed) or a fresh value, never a stale one.
-    /// The gain reduction being applied is kept: Stop lets the voices' release tails run
-    /// through the master, and dropping the reduction would step their level up by as
-    /// much as it was taking off. The release time brings it back to 0 over the silence
-    /// that follows. The setting itself is the project's and is kept.
+    /// Stop and Panic: the meter's reading is cleared, so the next read is NaN
+    /// (bypassed) or a fresh value, never a stale one. The sound is left exactly where
+    /// it is: Stop lets the voices' release tails run through the master, so the gain
+    /// reduction, a bypass fade in either direction and any parameter glide all carry
+    /// on. Snapping any of them would step the tails' level. The release time brings
+    /// the reduction back to 0 over the silence that follows, and a fade to bypass
+    /// still ends idle. The setting itself is the project's and is kept.
     pub fn reset(&mut self) {
-        let reduction = self.reduction;
-        let blend = if self.enabled { 1.0 } else { 0.0 };
-        self.blend = Smoothed::new(blend, BYPASS_GLIDE, self.sample_rate);
-        let values = self.values;
-        self.settle_to(&values);
-        // Off, the stage is idle and its output is its input: nothing to carry.
-        self.reduction = if self.enabled { reduction } else { 0.0 };
         self.deepest = 0.0;
         self.ran = false;
     }
@@ -601,12 +595,36 @@ mod tests {
         );
         let (l, _) = c.process(0.01, 0.01);
         assert!((l - 0.01).abs() < 1e-6);
-        // And a reset while off lands straight on idle.
+    }
+
+    #[test]
+    fn a_reset_during_the_fade_to_bypass_keeps_the_level_and_still_ends_idle() {
+        let v = setting(-30.0, 8.0, 1.0, 500.0, 0.0, 0.0, 1.0);
+        let mut c = running(SR, v);
+        hold(&mut c, 0.9, 0.2, SR);
         let mut off = v;
         off[ENABLED] = 0.0;
-        c.set(&off);
+        assert!(c.set(&off));
+        // Partway into the 10 ms fade to bypass, Stop or Panic resets the stage.
+        hold(&mut c, 0.9, 0.003, SR);
+        let (pre, _) = c.process(0.9, 0.9);
         c.reset();
+        assert!(!c.idle(), "the fade is still running");
+        assert!(
+            c.take_reduction().is_nan(),
+            "a reset leaves no reading behind"
+        );
+        let (post, _) = c.process(0.9, 0.9);
+        assert!(
+            (20.0 * (post / pre).log10()).abs() < 0.05,
+            "level stepped by {:.2} dB across the reset",
+            20.0 * (post / pre).log10()
+        );
+        // The fade carries on and the stage still goes idle: output is input again.
+        hold(&mut c, 0.0, 0.5, SR);
         assert!(c.idle());
+        let (l, _) = c.process(0.01, 0.01);
+        assert_eq!(l, 0.01);
     }
 
     #[test]

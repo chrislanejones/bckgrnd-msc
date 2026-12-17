@@ -224,6 +224,24 @@ try {
   await pressUntil(page, 'Control+z', () => window.__BCKGRND_PROJECT__().dynamics?.enabled === true);
   check('Reset is undoable', (await c.project()).dynamics?.thresholdDb === -21);
 
+  // A knob that unmounts mid-drag (the tab changes under the pointer) still closes its
+  // edit, so project undo keeps working and takes the dragged value back.
+  const box = await c.slider('Threshold').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 60, { steps: 6 });
+  const dragged = (await c.project()).dynamics?.thresholdDb;
+  await c.master.evaluate((el) => el.click());
+  await page.mouse.up();
+  await c.tab.click();
+  await c.blur();
+  let undid = false;
+  try {
+    await pressUntil(page, 'Control+z', () => window.__BCKGRND_PROJECT__().dynamics?.thresholdDb === -21);
+    undid = true;
+  } catch { /* reported below */ }
+  check('a drag cut short by a tab change is one undoable edit', dragged !== -21 && undid, `dragged to ${dragged}`);
+
   // ---- Save and reopen ------------------------------------------------------------------
   await c.select.selectOption('parallel');
   await page.getByRole('button', { name: 'Stop the track', exact: true }).click();

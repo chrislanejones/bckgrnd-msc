@@ -212,6 +212,14 @@ export const Knob = memo(function Knob({
     };
   }, [dragging, endDrag]);
 
+  // A knob that unmounts mid-drag (its inspector tab changes, the layout switches)
+  // can't receive the pointer-up or lost-capture event, so it ends the drag here as a
+  // blur does: the change so far is recorded as one edit, and the history gesture
+  // closes instead of leaving project undo waiting on a control that is gone.
+  const endDragOnUnmount = useRef(endDrag);
+  endDragOnUnmount.current = endDrag;
+  useEffect(() => () => endDragOnUnmount.current(), []);
+
   const angleAt = (event: ReactPointerEvent<HTMLElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const x = event.clientX - (box.left + box.width / 2);
