@@ -65,6 +65,7 @@ mod arrange;
 mod build;
 mod drums;
 mod dsp;
+mod dynamics;
 mod fills;
 mod gesture;
 mod mixer;
@@ -131,6 +132,15 @@ pub mod scene {
 use gesture::repeat_ended;
 use scheduler::{reason, SCENE_LEN};
 pub use transport::Transport;
+
+/// The mix bus compressor's setting vector, ranges and defaults (Night 23,
+/// `contracts/dynamics.json`). Exported so tests can hold them against the contract.
+pub mod bus_dynamics {
+    pub use crate::dynamics::{
+        valid, ATTACK_MS, BYPASS_GLIDE, DEFAULT, ENABLED, KNEE_DB, MAKEUP_DB, MIX, PARAM_GLIDE,
+        RANGES, RATIO, RELEASE_MS, THRESHOLD_DB, VECTOR_LEN,
+    };
+}
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
@@ -959,6 +969,22 @@ impl Engine {
 
     pub fn set_master(&mut self, gain: f32) {
         self.master.set_master(gain);
+    }
+
+    /// The mix bus compressor (Night 23): enabled (0 or 1), threshold dB, ratio, attack
+    /// ms, release ms, knee dB, makeup dB, mix 0..1, in that order
+    /// (`contracts/dynamics.json` `vector`). Returns false, changing nothing, unless all
+    /// eight are finite and in range. Project-global: kept across track loads, scenes,
+    /// builds, Stop and Panic. Stop and Panic clear its detector, not its setting.
+    pub fn set_dynamics(&mut self, values: &[f32]) -> bool {
+        self.master.set_dynamics(values)
+    }
+
+    /// The deepest gain reduction the mix bus compressor applied since the last call,
+    /// in dB (0 or negative), or NaN if it did not run (bypassed). For the meter, read
+    /// at telemetry rate; it does not allocate.
+    pub fn take_dynamics_reduction(&mut self) -> f32 {
+        self.master.take_dynamics_reduction()
     }
 
     /// Post-master output trim.

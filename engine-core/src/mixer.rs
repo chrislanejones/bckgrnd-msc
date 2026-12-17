@@ -5,6 +5,7 @@
 //! independent of fader position.
 
 use crate::dsp::{approach, soft_clip, Compressor, Delay, Limiter, Reverb, Smoothed, StereoBiquad};
+use crate::dynamics::BusCompressor;
 use crate::track::{Stem, TrackKind};
 
 /// Stereo accumulators for one stem.
@@ -132,8 +133,12 @@ impl Channel {
 ///        └─ per-stem sends ─────────────────► ping-pong ┘
 ///                                                       ▼
 ///              hp 28 Hz ─► compressor ─► saturator ─► dry ─► low ─► mid
-///                    ─► high ─► tape sweep ─► recorder ─► master gain ─► limiter
+///                    ─► high ─► tape sweep ─► [mix bus compressor] ─► master gain
+///                    ─► width ─► balance ─► filter-hold trim ─► limiter
 /// ```
+///
+/// The mix bus compressor (Night 23, `dynamics.rs`) is the user's, and is skipped
+/// outright while it is off: a project without it renders exactly as before.
 ///
 /// The order matters and was wrong here before. Saturation and compression have to
 /// happen *before* the EQ: the compressor is what stops the kick and bass from stacking
@@ -181,6 +186,9 @@ pub struct Master {
     /// Rumble filter on the sum, before the dynamics stage.
     hp: StereoBiquad,
     comp: Compressor,
+    /// The user's mix bus compressor, after the tape filter. Off by default, and then
+    /// not run at all.
+    bus: BusCompressor,
     /// Pre-filter on the reverb send, so the room does not amplify infrasonic content.
     /// Stereo: a lone `Biquad` run left-then-right shares one delay line between the
     /// channels, which is the contamination `StereoBiquad` exists to prevent. This
@@ -329,6 +337,7 @@ impl Master {
             // The dynamics stage's settings are the load-bearing part of this chain, so
             // they are named once here rather than spread through the process method.
             comp: Compressor::new(sample_rate, -12.0, 8.0, 2.6, 0.008, 0.2),
+            bus: BusCompressor::new(sample_rate),
             verb_pre,
             verb: Reverb::new(sample_rate),
             verb_wet: Smoothed::new(VERB_WET, GAIN_GLIDE, sample_rate),
@@ -467,6 +476,7 @@ impl Master {
         self.echo_hp.reset();
         self.verb.reset();
         self.comp.reset();
+        self.bus.reset();
         self.shaper_prev = [0.0; 2];
         self.limiter.reset();
     }
@@ -802,6 +812,12 @@ impl Master {
         (l, r) = self.high.process(l, r);
         (l, r) = self.sweep.process(l, r);
 
+        // --- The mix bus compressor: after the tone shaping, before the master level,
+        // so the master fader does not change how hard it works. Not called while off.
+        if !self.bus.idle() {
+            (l, r) = self.bus.process(l, r);
+        }
+
         let gain = self.gain.next();
         l *= gain;
         r *= gain;
@@ -850,6 +866,22 @@ impl Master {
         if gain.is_finite() {
             self.gain.set(gain.clamp(0.0, 1.0));
         }
+    }
+
+    /// The mix bus compressor's setting (`contracts/dynamics.json` `vector`). Refused,
+    /// changing nothing, unless complete, finite and in range.
+    pub fn set_dynamics(&mut self, values: &[f32]) -> bool {
+        self.bus.set(values)
+    }
+
+    /// The mix bus compressor's setting as last accepted.
+    pub fn dynamics(&self) -> [f32; crate::dynamics::VECTOR_LEN] {
+        self.bus.values()
+    }
+
+    /// The deepest gain reduction since the last read, in dB, or NaN while bypassed.
+    pub fn take_dynamics_reduction(&mut self) -> f32 {
+        self.bus.take_reduction()
     }
 }
 
