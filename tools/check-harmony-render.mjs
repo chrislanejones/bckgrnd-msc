@@ -85,7 +85,7 @@ for (const id of ['warehouse', 'kettle', 'boulevard']) {
   check(`${id}: and renders the same bytes`, sha(bytesOf(await project(same, source))) === sha(plain));
   const next = { key: (orig.key + 3) % 12, scale: orig.scale === 'major' ? 'minor' : 'major', bars: 8, chords: [1, 5, 6, 4, 1, 5, 4, 5] };
   const moved = R.withHarmony(fresh, source, next);
-  check(`${id}: a changed harmony is a valid v5 project`, isDeepStrictEqual(R.migrateProject(JSON.parse(JSON.stringify(moved)), lookup), moved));
+  check(`${id}: a changed harmony is a valid current-version project`, isDeepStrictEqual(R.migrateProject(JSON.parse(JSON.stringify(moved)), lookup), moved));
   const a = bytesOf(await project(moved, source));
   const b = bytesOf(await project(moved, source));
   check(`${id}: project WAV: the changed harmony sounds different`, sha(a) !== sha(plain));

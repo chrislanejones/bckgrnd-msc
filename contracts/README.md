@@ -7,10 +7,11 @@ should all agree on these files. None of them should keep a private copy.
 | File | What it is | Read by |
 |---|---|---|
 | [`parameters.json`](parameters.json) | Every engine parameter: id, range, default, unit, scope, and the worklet message that sets it. | `frontend/lib/contract.ts`, `App\Support\Project\Contract`, and the MCP from Night 6 |
-| [`project.schema.json`](project.schema.json) | A saved project, version 4. | The same, plus anything that writes a project file |
-| [`snapshot.schema.json`](snapshot.schema.json) | Portable snapshot v1: project identity/revision, renderer version, source dependency SHA256 and complete project v4 (v3 inside is migrated on read). | Browser, native storage and MCP shared runtime |
+| [`project.schema.json`](project.schema.json) | A saved project, version 6. | The same, plus anything that writes a project file |
+| [`snapshot.schema.json`](snapshot.schema.json) | Portable snapshot v1: project identity/revision, renderer version, source dependency SHA256 and complete project v6 (v3, v4 and v5 inside are migrated on read). | Browser, native storage and MCP shared runtime |
 | [`patterns.json`](patterns.json) | The nine lanes a project may override (kind, stem, engine index, id prefix, editable or not), the musical unit, and pattern limits. | `frontend/lib/patterns.ts`, `App\Support\Project\Patterns`, the engine's tests |
 | [`scenes.json`](scenes.json) | The four scene slots, the parameters a scene holds (`sceneVector`, also the engine's vector order) and the factory recipes. | The same, plus `engine-core/tests` |
+| [`dynamics.json`](dynamics.json) | The mix bus compressor (version 6, project-global): the engine vector order, each value's range, step and default, the four presets and the telemetry rule. | `frontend/lib/dynamics.ts`, `App\Support\Project\Dynamics`, `engine-core/tests/dynamics_contract.rs`, the MCP |
 | [`performance.json`](performance.json) | A performance recording, version 1: the scenes, fills, Rises and Fill intos the engine applied, at engine steps. Not part of a project. Details: [`docs/PERFORMANCE_EVENTS.md`](../docs/PERFORMANCE_EVENTS.md). | `frontend/lib/recording.ts`, `tools/check-recording.mjs` |
 
 ## Saved data vs. telemetry
@@ -52,7 +53,7 @@ Ids never change meaning. To change a parameter's meaning, add a new id and migr
 ## Projects
 
 Night 6 portable files use `bckgrnd-msc/snapshot` version 1 and renderer
-`project-renderer-1`. Its `project` is a complete canonical v5 document. Unlike
+`project-renderer-1`. Its `project` is a complete canonical v6 document. Unlike
 legacy import, reading a current snapshot refuses repaired/clamped/unknown data.
 Every snapshot written before Night 8 holds a v3 project, and every one written before
 Night 16 a v4 project: readers migrate it on read (v3: each scene gains `crash: false`;
@@ -153,6 +154,7 @@ complete.)
 
 | From | To | How |
 |---|---|---|
+| v5 | v6 | Only `version` changes. `dynamics` is optional and absent means the compressor is off, so nothing that plays changes (24 renders held byte-identical: `tools/check-dynamics-render.mjs`). A v5 document carrying `dynamics` is refused. |
 | v4 | v5 | Only `version` changes. `harmony` is optional and absent means the track's own, so nothing that plays changes. A v4 document carrying `harmony` is refused. |
 | v3 | v4 | Every scene gains `crash: false`, stated, not left to a default. Nothing that plays changes. A v3 scene that already carries `crash` is refused, and so is a v4 scene without it. |
 | Legacy preset (`PresetController`, no `format`) | v1 | `trackId`, `bpm`, `swing` → `transport.*`; `mix`/`muted`/`solo` → `stems`. Effects take their defaults, because legacy presets never stored them. |
@@ -193,3 +195,27 @@ A v5 project may carry the song's harmony, after `scenes`:
   [ADR-036](../docs/adr/036-harmony-is-a-project-field-and-its-notes-are-pattern-revisions.md).
 - `Harmony::read()` (PHP) and `readHarmony()` (TS) refuse a malformed harmony with the
   same message. Fixtures: `tests/fixtures/contract/v5-*`, `v4-carrying-harmony`.
+
+## Mix bus compressor (version 6)
+
+`contracts/dynamics.json` holds the compressor's engine vector (`enabled`, `thresholdDb`,
+`ratio`, `attackMs`, `releaseMs`, `kneeDb`, `makeupDb`, `mix`), each value's range, step
+and default, and the four presets (Gentle Glue, Punch, Parallel, Podcast Bed).
+
+A v6 project may carry it, after `harmony`, only when it differs from the default:
+
+```json
+"dynamics": { "enabled": true, "thresholdDb": -18, "ratio": 2, "attackMs": 12, "releaseMs": 140, "kneeDb": 6, "makeupDb": 0, "mix": 1 }
+```
+
+- Every key, no other; `enabled` a boolean; each value a number in its range. Anything
+  else refuses the project, with the same message from `Dynamics::read()` (PHP) and
+  `readDynamics()` (TS). Values are kept as written, never clamped or rounded.
+- Absent means off with the default values. A setting that is off but not default is
+  kept, so turning the compressor back on returns to it.
+- Project-global: no scene, take, arrangement or automation event carries it, and a
+  track change keeps it (like `master.level`).
+- The stage sits after the tape sweep and before master gain, width and the limiter. Off
+  and settled, it is skipped: the output is bit-identical to version 1.0.
+- Fixtures: `tests/fixtures/contract/v6-*`, `v5-carrying-dynamics`. The decision is
+  [ADR-037](../docs/adr/037-mix-bus-compressor-and-project-version-6.md) (draft).

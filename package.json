@@ -32,6 +32,8 @@
     "check:harmony-render": "node tools/check-harmony-render.mjs",
     "check:arrangement-render": "node tools/check-arrangement-render.mjs",
     "verify:projects": "node tools/verify-projects.mjs",
+    "verify:dynamics": "node tools/verify-ui-dynamics.mjs",
+    "check:dynamics-render": "node tools/check-dynamics-render.mjs",
     "build:shared": "node scripts/build-shared.mjs",
     "check:dist": "node tools/check-dist.mjs",
     "verify:web": "node tools/verify-suite.mjs web",

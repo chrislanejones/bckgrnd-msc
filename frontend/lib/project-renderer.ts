@@ -1,6 +1,7 @@
 /** Shared browser/native/MCP renderer. No DOM, filesystem or narration processing. */
 import { compileLanes, LANE_IDS } from './patterns';
 import { sceneVector } from './scenes';
+import { dynamicsVector } from './dynamics';
 import { RENDERER_VERSION, type Snapshot } from './snapshot';
 import type { TrackArrangement } from './types';
 
@@ -13,6 +14,8 @@ export interface RenderEngine {
   play(): void; end_score(): void; process(left: Float32Array, right: Float32Array): void; free(): void;
   /** Start the noise stream where a fresh worker does (engines before Night 14 lack it). */
   reset_noise?(): void;
+  /** The mix bus compressor (Night 23). Engines before 1.1 lack it. */
+  set_dynamics?(values: Float32Array): boolean;
 }
 
 export function applyProject(engine: RenderEngine, snapshot: Snapshot, source: TrackArrangement) {
@@ -21,6 +24,13 @@ export function applyProject(engine: RenderEngine, snapshot: Snapshot, source: T
   engine.set_bpm(p.params['transport.bpm']);
   engine.set_swing(p.params['transport.swing']);
   engine.set_master(p.params['master.level']);
+  // Only a project that carries the compressor sends it: one without it never touches
+  // the stage, so it renders exactly as it did before 1.1. An engine that can't take
+  // the setting is refused rather than rendering without it.
+  if (p.dynamics) {
+    if (!engine.set_dynamics) throw new Error('This engine has no mix bus compressor; the project needs one (version 1.1).');
+    if (!engine.set_dynamics(dynamicsVector(p.dynamics))) throw new Error('Engine rejected the project\'s compressor settings.');
+  }
   if (engine.queue_scene(1, 0, sceneVector(p)) !== 0) throw new Error('Engine rejected project mix settings.');
   const lanes = LANE_IDS.flatMap((l) => p.patterns[l] ? [p.patterns[l]!] : []);
   if (lanes.length && engine.queue_patterns(2, 0, 0, compileLanes(lanes)) !== 0) throw new Error('Engine rejected project patterns.');

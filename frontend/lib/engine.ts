@@ -15,6 +15,7 @@ import { verifyEngine } from './build-identity';
 import { usingStaticLibrary } from './api';
 import type { TrackArrangement } from './types';
 import { SCENE_PARAMS, STEMS, type ParamId } from './contract';
+import { dynamicsVector, type Dynamics } from './dynamics';
 
 export type Deck = 'a' | 'b';
 
@@ -34,6 +35,12 @@ export type Telemetry = {
   clipped: boolean;
   /** The live deck's arrangement step (docs/ARRANGEMENT_PLAYBACK.md), -1 when none is playing. */
   arrangementStep: number;
+  /**
+   * The mix bus compressor's deepest gain reduction since the last frame, in dB (0 or
+   * negative), or null while it is bypassed or before this worklet reported one. A meter
+   * shows null as no reading, never as 0 dB.
+   */
+  dynamicsReduction: number | null;
 };
 
 /** The telemetry frame's index for the last transport command the worklet handled. */
@@ -287,6 +294,7 @@ export class EngineHost {
     peak: [0, 0],
     clipped: false,
     arrangementStep: -1,
+    dynamicsReduction: null,
   };
 
   private bootPromise: Promise<void> | null = null;
@@ -412,6 +420,7 @@ export class EngineHost {
         peak: [f[12] ?? 0, f[13] ?? 0],
         clipped: f[14] === 1,
         arrangementStep: f[16] ?? -1,
+        dynamicsReduction: f.length > 17 && Number.isFinite(f[17]) ? f[17]! : null,
       };
       for (const listener of this.listeners) listener(this.telemetry);
       return;
@@ -1146,6 +1155,14 @@ export class EngineHost {
   setReverbDecay(value: number): void {
     this.wrote(fxSlot('fx.reverbDecay'), value);
     this.postParam('reverbDecay', { type: 'reverbDecay', value });
+  }
+
+  /**
+   * The mix bus compressor (Night 23): the project's whole setting, as one message. Not
+   * a scene parameter, so nothing here marks a scene modified.
+   */
+  setDynamics(d: Dynamics): void {
+    this.postParam('dynamics', { type: 'dynamics', values: Array.from(dynamicsVector(d)) });
   }
 
   /** Stereo width: 0 mono, 1 as mixed, 1.5 wider. */

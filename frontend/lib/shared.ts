@@ -39,3 +39,10 @@ export {
 export type { Harmony, ScaleId, Preset as HarmonyPreset } from './harmony';
 export { generateMelody, DEFAULT_MELODY, MELODY_GENERATOR, MELODY_LANES } from './melody';
 export type { MelodySettings } from './melody';
+// Night 23 (1.1): the mix bus compressor's contract, presets and engine vector, so the
+// MCP validates and renders a project's `dynamics` with the app's own rules.
+export {
+  readDynamics, dynamicsVector, dynamicsOf, isDefaultDynamics, matchPreset, withPreset as withDynamicsPreset,
+  DYNAMICS_DEFAULT, DYNAMICS_PRESETS, DYNAMICS_SPECS, DYNAMICS_VECTOR,
+} from './dynamics';
+export type { Dynamics, DynamicsPreset } from './dynamics';

@@ -14,6 +14,7 @@
  */
 
 import { param } from './contract';
+import { dynamicsSpec, type DynamicsValueKey } from './dynamics';
 
 export type Mapping = {
   min: number;
@@ -297,6 +298,75 @@ export const WIDTH: Mapping = linear(0, param('fx.width').max!, {
   },
   quantize: (v) => (Math.abs(v - 1) < 0.01 ? 1 : v),
 });
+
+// ---- The mix bus compressor (Night 23, contracts/dynamics.json) --------------
+
+const dyn = (id: DynamicsValueKey) => dynamicsSpec(id);
+/** Snap to the contract's step, so a typed or dragged value is one a project holds. */
+const stepOf = (id: DynamicsValueKey) => (v: number) => {
+  const { min, max, step } = dyn(id);
+  const decimals = (String(step).split('.')[1] ?? '').length;
+  return clamp(Number((Math.round(v / step) * step).toFixed(decimals)), min, max);
+};
+const dbMapping = (id: DynamicsValueKey, sign: boolean) =>
+  linear(dyn(id).min, dyn(id).max, {
+    format: (v) => ({ text: sign ? signed(v, 1) : v === 0 ? '0.0' : `−${Math.abs(v).toFixed(1)}`, unit: 'dB' }),
+    speak: (v) => `${v.toFixed(1)} decibels`,
+    parse: (t) => {
+      const n = number(t);
+      return n === null ? null : stepOf(id)(n);
+    },
+    quantize: stepOf(id),
+  });
+const msMapping = (id: DynamicsValueKey) =>
+  logarithmic(dyn(id).min, dyn(id).max, {
+    format: (v) => (v >= 1000 ? { text: (v / 1000).toFixed(2), unit: 's' } : { text: v < 10 ? v.toFixed(1) : v.toFixed(0), unit: 'ms' }),
+    speak: (v) => `${v < 10 ? v.toFixed(1) : v.toFixed(0)} milliseconds`,
+    parse: (t) => {
+      const n = number(t);
+      if (n === null) return null;
+      return stepOf(id)(/\d\s*s\b/i.test(t) && !/ms/i.test(t) ? n * 1000 : n);
+    },
+    quantize: stepOf(id),
+  });
+
+/** Threshold, -60..0 dBFS. */
+export const COMP_THRESHOLD: Mapping = dbMapping('thresholdDb', false);
+/** Ratio, 1:1..20:1, spread logarithmically so 2:1 to 4:1 get room. */
+export const COMP_RATIO: Mapping = logarithmic(dyn('ratio').min, dyn('ratio').max, {
+  format: (v) => ({ text: v >= 10 ? v.toFixed(0) : v.toFixed(1), unit: ':1' }),
+  speak: (v) => `ratio ${v.toFixed(1)} to 1`,
+  parse: (t) => {
+    const n = number(t);
+    return n === null ? null : stepOf('ratio')(n);
+  },
+  quantize: stepOf('ratio'),
+});
+export const COMP_ATTACK: Mapping = msMapping('attackMs');
+export const COMP_RELEASE: Mapping = msMapping('releaseMs');
+export const COMP_KNEE: Mapping = linear(dyn('kneeDb').min, dyn('kneeDb').max, {
+  format: (v) => ({ text: v.toFixed(1), unit: 'dB' }),
+  speak: (v) => (v === 0 ? 'hard knee' : `${v.toFixed(1)} decibel knee`),
+  parse: (t) => {
+    if (/hard/i.test(t)) return 0;
+    const n = number(t);
+    return n === null ? null : stepOf('kneeDb')(n);
+  },
+  quantize: stepOf('kneeDb'),
+});
+export const COMP_MAKEUP: Mapping = dbMapping('makeupDb', true);
+export const COMP_MIX: Mapping = percent(1, { quantize: stepOf('mix') });
+
+/** The mapping for each compressor value. */
+export const COMP_MAPPINGS: Record<DynamicsValueKey, Mapping> = {
+  thresholdDb: COMP_THRESHOLD,
+  ratio: COMP_RATIO,
+  attackMs: COMP_ATTACK,
+  releaseMs: COMP_RELEASE,
+  kneeDb: COMP_KNEE,
+  makeupDb: COMP_MAKEUP,
+  mix: COMP_MIX,
+};
 
 /** A mapping's display as one string, for places that show it inline. */
 export function display(mapping: Mapping, value: number): string {

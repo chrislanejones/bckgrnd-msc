@@ -28,15 +28,23 @@ final class ProjectFiles
 
     /**
      * A stored project as the current version states it, reading and repairing
-     * nothing: v3 -> v4 only says `crash: false` on every scene (ADR-023). Mirrors
-     * `asCurrentVersion()` in frontend/lib/snapshot.ts.
+     * nothing: v3 -> v4 only says `crash: false` on every scene (ADR-023); v4 -> v5
+     * and v5 -> v6 only change the version (no `harmony` is the track's own, no
+     * `dynamics` is off). Mirrors `asCurrentVersion()` in frontend/lib/snapshot.ts.
      *
      * @param  array<string, mixed>  $project
      * @return array<string, mixed>
      */
     public static function asCurrentVersion(array $project): array
     {
-        if (($project['version'] ?? null) !== 3 || !is_array($project['scenes']['slots'] ?? null)) return $project;
+        if (!is_array($project['scenes']['slots'] ?? null)) return $project;
+        $v = $project['version'] ?? null;
+        if (($v === 5 && !array_key_exists('dynamics', $project))
+            || ($v === 4 && !array_key_exists('harmony', $project) && !array_key_exists('dynamics', $project))) {
+            $project['version'] = Contract::VERSION;
+            return $project;
+        }
+        if ($v !== 3) return $project;
         $project['version'] = Contract::VERSION;
         foreach ($project['scenes']['slots'] as $i => $slot) {
             if (is_array($slot)) $project['scenes']['slots'][$i]['crash'] = false;
