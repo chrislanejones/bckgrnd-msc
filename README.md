@@ -33,7 +33,8 @@ something else, and who like to shape it by hand without learning a DAW.
   [MCP companion](https://github.com/chrislanejones/bckgrnd-msc-mcp), which renders a track
   to the right length and dips it while the voice talks.
 - **People who just want background music** can pick one of the twenty tracks, press Play
-  and leave it going.
+  and leave it going. On a computer it keeps playing behind other windows;
+  the phone app stops the music when it goes to the background or the screen locks.
 
 **No account and no upload.** Projects are saved in your browser or, on the desktop, in the
 app's own folder.
