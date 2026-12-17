@@ -315,7 +315,7 @@ review fixes `79c88f3` and `bc49f44`, from rc.4 `007b503`); MCP branch of the sa
 - [x] Project v6, TS and PHP readers agree (contract fixtures, PHPUnit 359).
 - [x] Comp tab: undo/redo, save/reopen, six sizes, 24/44 px targets, Echo and Loop unmoved (86/86).
 - [x] `verify:web` 16/16, `verify:desktop` 18/18, phone 49/49 and WebView 55/55 (emulation).
-- [x] MCP resynced from `bc49f44` with `pnpm run resync`; vitest 108/108; parity 60/60 with the compressor on; `test:package` passed.
+- [x] MCP resynced from `71dede5` with `pnpm run resync`; vitest 108/108; parity 60/60 with the compressor on; `test:package` passed.
 - [ ] Owner: ADR-037 (draft).
 - [ ] **Listening on real speakers**: each preset at matched level; makeup values. Not done (no hardware attached).
 - [ ] Owner: review and merge the 1.1 PRs after 1.0 ships; release notes mention v6 files and 1.0.

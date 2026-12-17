@@ -1291,7 +1291,8 @@ merged; 1.0 and Night 22's hardware acceptance are untouched. Details:
 | MCP `2aa4689` | Resync from `281b8d2`; tests to v6; a v6 compressor fixture in tests and parity |
 | `79c88f3` | Review fixes: Stop transient, meter while bypassed, both decks drained, readout precision, switch and Reset styles, renderer always sets the stage, check stops by its button |
 | `bc49f44` | Second review pass: Stop during the fade to bypass keeps the level; a knob unmounted mid-drag closes its edit (rc.4 bug) |
-| MCP resync | From `bc49f44`; parity 60/60 against the previous and rc.3 bundles |
+| `71dede5` | Check only: exactly one edit for a cut-short drag; engine-message checks wait a frame |
+| MCP resync | From `71dede5`; parity 60/60 against the previous and rc.3 bundles |
 | docs | Spec, this log, parking lot, checklist |
 
 ## Decisions

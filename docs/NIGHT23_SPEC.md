@@ -90,8 +90,8 @@ Toolchain: Rust 1.98.1, wasm-pack 0.15.0, wasm-opt (binaryen) 132, pnpm 10.26.0,
 | Phone shell | PHPUnit 49/49; WebView emulation 55/55 |
 | Typecheck, lint | clean (the 5 old hook warnings, as Night 21) |
 | Engine | `0a19961fb945c2f4a498e2d828f1758ba519d512fe293dfe6e2e72ff47c1f048`, rebuilt twice, same bytes (`382ca5bb…` before the review fixes) |
-| Build | `bc49f44`, build `73943d85`, clean tree, project v6 |
-| MCP resync | `pnpm run resync <app> --expect-commit bc49f44` (first from `281b8d2`, when the version-5 test expectations moved to 6): sync ok and gates passed: typecheck, lint, vitest 108/108, `verify-parity` 60/60 byte-identical (includes the v6 compressor fixture, app = MCP) against the `281b8d2` bundle and again against the rc.3 bundle, `test:package` passed |
+| Build | `71dede5`, build `dee4e607`, clean tree, project v6 (`71dede5` changes only the browser check) |
+| MCP resync | `pnpm run resync <app> --expect-commit 71dede5` (first from `281b8d2`, when the version-5 test expectations moved to 6): sync ok and gates passed: typecheck, lint, vitest 108/108, `verify-parity` 60/60 byte-identical (includes the v6 compressor fixture, app = MCP) against the `281b8d2` bundle and again against the rc.3 bundle, `test:package` passed |
 
 ### Review round (12-17-2026)
 
@@ -100,7 +100,8 @@ CodeRabbit's review of the two PRs, fixed in `79c88f3` and `bc49f44` and recheck
 | Finding | Fix |
 |---|---|
 | Stop and Panic stepped the gain up mid-tail, also during the fade to bypass | `reset()` only clears the reading; reduction, fades and glides carry on |
-| A knob unmounted mid-drag left project undo blocked (since rc.4) | The knob ends the drag on unmount and records it as one edit |
+| A knob unmounted mid-drag left project undo blocked (since rc.4) | The knob ends the drag on unmount and records it as one edit; the check asserts exactly one edit |
+| "Reached the engine" checks read a value posted a frame later | They wait for the engine message to match (one run had failed on it) |
 | The meter could show a frame while bypassed | It shows no reading whenever the switch is off |
 | A deck promoted by auto mix carried an old reading | Both decks drained every interval; only the live deck's shown |
 | Ratio and attack readouts lost precision | Each value shows its own step's decimals; every grid value round-trips |
