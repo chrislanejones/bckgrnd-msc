@@ -84,14 +84,31 @@ Toolchain: Rust 1.98.1, wasm-pack 0.15.0, wasm-opt (binaryen) 132, pnpm 10.26.0,
 | `cargo test --release` | 415 passed, 0 failed, 1 ignored (rc.4: 392). New: 17 DSP unit tests, 5 contract/engine tests, 1 no-allocation test |
 | clippy (`-D warnings`), `cargo fmt --check` | clean |
 | `check-dynamics-render` | 24/24 rc.4 renders byte-identical with the compressor off (and off-but-set); presets deterministic; limiter holds with +12 dB makeup; −60 dB / 20:1 finite; arrangement path deterministic; old engine refused |
-| `verify:web` | 16/16 steps (on the `build:netlify` of `281b8d2`'s tree) |
+| `verify:web` | 16/16 steps (on the `build:netlify` of the review-fix tree, `79c88f3`) |
 | `verify:desktop` | 18/18 steps; ui 1,226 checks; PHPUnit 359 (1 skipped) |
 | `verify-ui-dynamics` | 85/85 (in both suites): flow, undo/redo, save/reopen, six sizes |
 | Phone shell | PHPUnit 49/49; WebView emulation 55/55 |
 | Typecheck, lint | clean (the 5 old hook warnings, as Night 21) |
-| Engine | `382ca5bbb3790d583f26a38c737ed9e6fbdecf0922d0752e200373d596324235`, rebuilt twice, same bytes |
-| Build | `281b8d2`, build `52a8d768`, clean tree, project v6 |
-| MCP resync | `pnpm run resync <app> --expect-commit 281b8d2`: sync ok; then the version-5 test expectations moved to 6 and gates passed: typecheck, lint, vitest 108/108, `verify-parity` 60/60 byte-identical (includes the v6 compressor fixture, app = MCP), `test:package` passed |
+| Engine | `2118b3889f7a25721508b3e22782078a1229aaee7bd6f2758f92e0959780cc91`, rebuilt twice, same bytes (`382ca5bb…` before the review fixes) |
+| Build | `79c88f3`, build `fff56669`, clean tree, project v6 |
+| MCP resync | `pnpm run resync <app> --expect-commit 79c88f3` (first from `281b8d2`, when the version-5 test expectations moved to 6): sync ok and gates passed: typecheck, lint, vitest 108/108, `verify-parity` 60/60 byte-identical (includes the v6 compressor fixture, app = MCP) against the `281b8d2` bundle and again against the rc.3 bundle, `test:package` passed |
+
+### Review round (12-17-2026)
+
+CodeRabbit's review of the two PRs, fixed in `79c88f3` and rechecked with every gate above:
+
+| Finding | Fix |
+|---|---|
+| Stop and Panic stepped the gain up mid-tail | `reset()` keeps the applied reduction and clears the reading |
+| The meter could show a frame while bypassed | It shows no reading whenever the switch is off |
+| A deck promoted by auto mix carried an old reading | Both decks drained every interval; only the live deck's shown |
+| Ratio and attack readouts lost precision | Each value shows its own step's decimals; every grid value round-trips |
+| Switch and Reset styles | Acid-filled engaged track; Reset is a raised pressable (design rules) |
+| A reused render engine kept an earlier compressor | An engine with the stage always gets the project's setting, bypassed by default |
+| The browser check stopped with a keyboard fallback | It uses the real Stop button and waits for Play |
+
+The MCP comment on the vendored ADR-037 link was answered, not changed: the file is a
+synced copy, and the same relative link has been there for ADR-036 since rc.3.
 
 UI at 1440×900, 1280×720, 1024×768 (mouse) and 390×844, 360×780, 844×390 (touch): no
 sideways scroll; switch, menu, reset, tabs and Advanced ≥ 24 px with a mouse and ≥ 44 px
