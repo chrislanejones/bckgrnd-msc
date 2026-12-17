@@ -1290,7 +1290,8 @@ merged; 1.0 and Night 22's hardware acceptance are untouched. Details:
 | `281b8d2` | Project v6, TS/PHP readers, worklet and renderer wiring, the inspector's Comp tab, knob stepping and Reset hit area, browser and render checks, schema and contract docs, ADR-037, guide |
 | MCP `2aa4689` | Resync from `281b8d2`; tests to v6; a v6 compressor fixture in tests and parity |
 | `79c88f3` | Review fixes: Stop transient, meter while bypassed, both decks drained, readout precision, switch and Reset styles, renderer always sets the stage, check stops by its button |
-| MCP resync | From `79c88f3`; parity 60/60 against the `281b8d2` and rc.3 bundles |
+| `bc49f44` | Second review pass: Stop during the fade to bypass keeps the level; a knob unmounted mid-drag closes its edit (rc.4 bug) |
+| MCP resync | From `bc49f44`; parity 60/60 against the previous and rc.3 bundles |
 | docs | Spec, this log, parking lot, checklist |
 
 ## Decisions
@@ -1305,8 +1306,8 @@ merged; 1.0 and Night 22's hardware acceptance are untouched. Details:
 
 ## Results
 
-- Rust 415 passed / 1 ignored; clippy and fmt clean. Engine `2118b388…` after the review fixes (`382ca5bb…` before; rc.4 `9fa823f3…`), reproducible.
-- `verify:web` 16/16, `verify:desktop` 18/18 (ui 1,226; PHPUnit 359, 1 skipped), `verify-ui-dynamics` 85/85,
+- Rust 416 passed / 1 ignored; clippy and fmt clean. Engine `0a19961f…` after the review fixes (`382ca5bb…` before; rc.4 `9fa823f3…`), reproducible.
+- `verify:web` 16/16, `verify:desktop` 18/18 (ui 1,226; PHPUnit 359, 1 skipped), `verify-ui-dynamics` 86/86,
   phone PHPUnit 49/49, phone WebView 55/55 (emulation).
 - MCP: vitest 108/108, parity 60/60 byte-identical (with the compressor on), `test:package` passed.
 - Not done: any listening or hardware check (none attached); level-matched makeup; sidechain.
