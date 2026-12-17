@@ -151,7 +151,7 @@ fn the_setting_survives_track_loads_stop_and_panic() {
     assert!(r < 0.0, "not compressing after a track load: {r}");
     e.panic();
     let r = e.take_dynamics_reduction();
-    assert!(r.is_nan() || r == 0.0, "Panic left a reading: {r}");
+    assert!(r.is_nan(), "Panic left a reading: {r}");
     e.play();
     render(&mut e, 400);
     assert!(

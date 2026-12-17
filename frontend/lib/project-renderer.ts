@@ -1,7 +1,7 @@
 /** Shared browser/native/MCP renderer. No DOM, filesystem or narration processing. */
 import { compileLanes, LANE_IDS } from './patterns';
 import { sceneVector } from './scenes';
-import { dynamicsVector } from './dynamics';
+import { dynamicsOf, dynamicsVector } from './dynamics';
 import { RENDERER_VERSION, type Snapshot } from './snapshot';
 import type { TrackArrangement } from './types';
 
@@ -24,12 +24,14 @@ export function applyProject(engine: RenderEngine, snapshot: Snapshot, source: T
   engine.set_bpm(p.params['transport.bpm']);
   engine.set_swing(p.params['transport.swing']);
   engine.set_master(p.params['master.level']);
-  // Only a project that carries the compressor sends it: one without it never touches
-  // the stage, so it renders exactly as it did before 1.1. An engine that can't take
-  // the setting is refused rather than rendering without it.
-  if (p.dynamics) {
-    if (!engine.set_dynamics) throw new Error('This engine has no mix bus compressor; the project needs one (version 1.1).');
-    if (!engine.set_dynamics(dynamicsVector(p.dynamics))) throw new Error('Engine rejected the project\'s compressor settings.');
+  // An engine with the compressor always gets the project's setting, the bypassed
+  // default when the project has none, so a reused engine never keeps an earlier
+  // project's compressor; bypassed is skipped and renders exactly as before 1.1. An
+  // engine without it can render a project that has none, and refuses one that does.
+  if (engine.set_dynamics) {
+    if (!engine.set_dynamics(dynamicsVector(dynamicsOf(p)))) throw new Error('Engine rejected the project\'s compressor settings.');
+  } else if (p.dynamics) {
+    throw new Error('This engine has no mix bus compressor; the project needs one (version 1.1).');
   }
   if (engine.queue_scene(1, 0, sceneVector(p)) !== 0) throw new Error('Engine rejected project mix settings.');
   const lanes = LANE_IDS.flatMap((l) => p.patterns[l] ? [p.patterns[l]!] : []);

@@ -226,7 +226,8 @@ try {
 
   // ---- Save and reopen ------------------------------------------------------------------
   await c.select.selectOption('parallel');
-  await page.getByRole('button', { name: 'Stop', exact: true }).click().catch(() => page.keyboard.press('Space'));
+  await page.getByRole('button', { name: 'Stop the track', exact: true }).click();
+  await page.getByRole('button', { name: 'Play the track', exact: true }).waitFor(T);
   const temp = mkdtempSync(join(tmpdir(), 'bckgrnd-dynamics-'));
   await page.getByRole('button', { name: /^Projects ·/ }).click();
   await page.getByLabel('Project name', { exact: true }).fill('Parallel bus');

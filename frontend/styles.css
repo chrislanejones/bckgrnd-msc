@@ -3759,11 +3759,13 @@ body {
 
 .comp-switch[aria-checked="true"] .comp-switch-track {
   border-color: var(--color-acid);
+  background: var(--color-acid);
 }
 
+/* Engaged is filled acid (DESIGN_PHILOSOPHY.md), with the thumb in its ink. */
 .comp-switch[aria-checked="true"] .comp-switch-thumb {
   transform: translateX(0.8rem);
-  background: var(--color-acid);
+  background: var(--color-acid-ink);
 }
 
 .comp-preset {
@@ -3799,9 +3801,15 @@ body {
   height: 1.5rem;
   border: 1px solid var(--color-line);
   border-radius: 999px;
-  background: var(--color-surface);
+  background: var(--raised);
+  box-shadow: var(--raised-shadow);
   color: var(--color-fg);
   cursor: pointer;
+}
+
+/* A pressable surface: raised, and it gives under the finger (DESIGN_PHILOSOPHY.md). */
+.comp-reset:not(:disabled):active {
+  scale: 0.96;
 }
 
 .comp-reset:disabled {

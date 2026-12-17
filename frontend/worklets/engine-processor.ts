@@ -1330,7 +1330,13 @@ class EngineProcessor extends AudioWorkletProcessor {
       this.telemetry[13] = this.peakR;
       this.telemetry[14] = this.peakL > 1 || this.peakR > 1 ? 1 : 0;
       this.telemetry[16] = live ? live.arrangement_step() : -1;
-      this.telemetry[17] = live ? live.take_dynamics_reduction() : Number.NaN;
+      // Both decks are drained every interval, so the deck a mix promotes does not
+      // carry a reading from before it went live; only the live deck's is shown.
+      const a = this.engines.a;
+      const b = this.engines.b;
+      const reductionA = a ? a.take_dynamics_reduction() : Number.NaN;
+      const reductionB = b ? b.take_dynamics_reduction() : Number.NaN;
+      this.telemetry[17] = !live ? Number.NaN : live === a ? reductionA : live === b ? reductionB : Number.NaN;
       this.telemetry[15] = this.transportSerial;
       this.peakL = 0;
       this.peakR = 0;

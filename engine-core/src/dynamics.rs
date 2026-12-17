@@ -183,15 +183,22 @@ impl BusCompressor {
         !self.enabled && self.blend.settled()
     }
 
-    /// Stop and Panic: the detector forgets what it heard and every glide lands on its
-    /// target, so the next Play starts from the setting with no reduction carried over.
-    /// The setting itself is the project's and is kept.
+    /// Stop and Panic: every glide lands on its target and the meter's reading is
+    /// cleared, so the next read is NaN (bypassed) or a fresh value, never a stale one.
+    /// The gain reduction being applied is kept: Stop lets the voices' release tails run
+    /// through the master, and dropping the reduction would step their level up by as
+    /// much as it was taking off. The release time brings it back to 0 over the silence
+    /// that follows. The setting itself is the project's and is kept.
     pub fn reset(&mut self) {
+        let reduction = self.reduction;
         let blend = if self.enabled { 1.0 } else { 0.0 };
         self.blend = Smoothed::new(blend, BYPASS_GLIDE, self.sample_rate);
         let values = self.values;
         self.settle_to(&values);
+        // Off, the stage is idle and its output is its input: nothing to carry.
+        self.reduction = if self.enabled { reduction } else { 0.0 };
         self.deepest = 0.0;
+        self.ran = false;
     }
 
     /// Compress one stereo frame.
@@ -564,18 +571,36 @@ mod tests {
     }
 
     #[test]
-    fn reset_forgets_the_detector_and_keeps_the_setting() {
+    fn reset_keeps_the_applied_gain_clears_the_reading_and_keeps_the_setting() {
         let v = setting(-30.0, 8.0, 1.0, 500.0, 0.0, 0.0, 1.0);
         let mut c = running(SR, v);
         hold(&mut c, 0.9, 0.2, SR);
-        assert!(c.reduction_db() < -10.0);
+        let before = c.reduction_db();
+        assert!(before < -10.0);
+        let (pre, _) = c.process(0.9, 0.9);
         c.reset();
-        assert_eq!(c.reduction_db(), 0.0);
         assert_eq!(c.values(), v);
         assert!(!c.idle());
-        // A quiet frame right after reset is untouched: nothing carried over.
+        assert!(
+            c.take_reduction().is_nan(),
+            "a reset leaves no reading behind"
+        );
+        // The release tail right after Stop keeps its level: no step up in gain.
+        let (post, _) = c.process(0.9, 0.9);
+        assert!(
+            (20.0 * (post / pre).log10()).abs() < 0.05,
+            "gain stepped by {:.2} dB across the reset",
+            20.0 * (post / pre).log10()
+        );
+        // Silence after it lets the reduction go, at the release time.
+        hold(&mut c, 0.0, 6.0, SR);
+        assert!(
+            c.reduction_db() > -0.01,
+            "still reducing: {}",
+            c.reduction_db()
+        );
         let (l, _) = c.process(0.01, 0.01);
-        assert!((l - 0.01).abs() < 1e-7);
+        assert!((l - 0.01).abs() < 1e-6);
         // And a reset while off lands straight on idle.
         let mut off = v;
         off[ENABLED] = 0.0;

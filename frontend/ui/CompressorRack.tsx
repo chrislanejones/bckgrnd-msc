@@ -200,7 +200,8 @@ function ReductionMeter({ enabled }: { enabled: boolean }) {
     clear();
     return engine.subscribe((t) => {
       const r = t.dynamicsReduction;
-      if (r === null) {
+      // A bypassed compressor shows no reading, even one still settling in the engine.
+      if (r === null || !enabled) {
         if (shown.current.at !== 0) clear();
         return;
       }

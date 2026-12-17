@@ -318,10 +318,13 @@ const dbMapping = (id: DynamicsValueKey, sign: boolean) =>
     },
     quantize: stepOf(id),
   });
-const msMapping = (id: DynamicsValueKey) =>
-  logarithmic(dyn(id).min, dyn(id).max, {
-    format: (v) => (v >= 1000 ? { text: (v / 1000).toFixed(2), unit: 's' } : { text: v < 10 ? v.toFixed(1) : v.toFixed(0), unit: 'ms' }),
-    speak: (v) => `${v < 10 ? v.toFixed(1) : v.toFixed(0)} milliseconds`,
+// Shown to the value's own step (attack 0.1 ms, release 1 ms), so the readout, which the
+// knob's type-in editor starts from, never rounds a value a project can hold.
+const msMapping = (id: DynamicsValueKey) => {
+  const decimals = (String(dyn(id).step).split('.')[1] ?? '').length;
+  return logarithmic(dyn(id).min, dyn(id).max, {
+    format: (v) => ({ text: v.toFixed(decimals), unit: 'ms' }),
+    speak: (v) => `${v.toFixed(decimals)} milliseconds`,
     parse: (t) => {
       const n = number(t);
       if (n === null) return null;
@@ -329,12 +332,13 @@ const msMapping = (id: DynamicsValueKey) =>
     },
     quantize: stepOf(id),
   });
+};
 
 /** Threshold, -60..0 dBFS. */
 export const COMP_THRESHOLD: Mapping = dbMapping('thresholdDb', false);
 /** Ratio, 1:1..20:1, spread logarithmically so 2:1 to 4:1 get room. */
 export const COMP_RATIO: Mapping = logarithmic(dyn('ratio').min, dyn('ratio').max, {
-  format: (v) => ({ text: v >= 10 ? v.toFixed(0) : v.toFixed(1), unit: ':1' }),
+  format: (v) => ({ text: v.toFixed(1), unit: ':1' }),
   speak: (v) => `ratio ${v.toFixed(1)} to 1`,
   parse: (t) => {
     const n = number(t);
