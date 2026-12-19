@@ -1,8 +1,11 @@
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 const root = resolve(import.meta.dirname, '..');
+// Start empty: public/shared is git-ignored and goes into the build id, so a file left
+// by another branch's build would ship in this one without making the tree dirty.
+rmSync(resolve(root, 'public/shared'), { recursive: true, force: true });
 mkdirSync(resolve(root, 'public/shared'), { recursive: true });
 await build({ entryPoints: [resolve(root, 'frontend/lib/shared.ts')], outfile: resolve(root, 'public/shared/runtime.js'), bundle: true, format: 'esm', platform: 'neutral', target: 'es2022' });
 execFileSync(process.execPath, ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.shared.json'], { cwd: root, stdio: 'inherit' });
