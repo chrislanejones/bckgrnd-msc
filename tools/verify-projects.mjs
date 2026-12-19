@@ -390,7 +390,9 @@ try {
   await desktop.close();
   // Quitting with unsaved work: the dialog promises a recovery copy only if one was written.
   // A rollback can refuse both the Save and the recovery copy (ProjectFilesTest covers why).
-  for (const recoveryRefused of [false, true]) {
+  // `kept: false` is a recovery write that found another window's save of this revision.
+  for (const recovery of ['kept', 'refused', 'not kept']) {
+    const noCopy = recovery !== 'kept';
     const quit = await browser.newContext(); const tab = await quit.newPage(); let asked = '';
     tab.on('dialog', (d) => { asked = d.message(); void d.dismiss(); });
     await tab.addInitScript(() => {
@@ -403,16 +405,17 @@ try {
     await tab.route('**/api/native/projects/*', (route) => {
       const action = route.request().url().split('/').pop();
       if (action === 'write') return route.fulfill({ status: 422, json: { message: 'A newer version of the app saved this project.' } });
-      if (action === 'recover' && recoveryRefused) return route.fulfill({ status: 422, json: { message: 'A newer version of the app left unsaved work for this project.' } });
+      if (action === 'recover' && recovery === 'refused') return route.fulfill({ status: 422, json: { message: 'A newer version of the app left unsaved work for this project.' } });
+      if (action === 'recover') return route.fulfill({ json: { ok: true, kept: recovery === 'kept' } });
       return route.fulfill({ json: action === 'list' ? [] : { ok: true } });
     });
     await tab.goto(base); await tab.waitForFunction(() => !!window.__BCKGRND_PROJECT__?.() && !!window.__bckgrndClose);
     await tab.getByRole('button', { name: /^Projects ·/ }).click();
-    await tab.getByLabel('Project name', { exact: true }).fill(recoveryRefused ? 'Quit refused' : 'Quit recovered');
+    await tab.getByLabel('Project name', { exact: true }).fill(`Quit ${recovery}`);
     await tab.evaluate(() => window.__bckgrndClose());
     for (let i = 0; !asked && i < 50; i++) await tab.waitForTimeout(100);
     assert.match(asked, /Your latest changes aren't saved: A newer version of the app saved this project/);
-    if (recoveryRefused) assert.match(asked, /no recovery copy either, so quitting loses them/, asked);
+    if (noCopy) assert.match(asked, /no recovery copy either, so quitting loses them/, asked);
     else assert.match(asked, /A recovery copy stays in Projects/, asked);
     assert.equal(await tab.evaluate(() => !!window.__bckgrndClosed), false, 'Cancel keeps the app open');
     await quit.close();

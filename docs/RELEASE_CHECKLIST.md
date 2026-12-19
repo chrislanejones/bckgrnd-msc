@@ -321,13 +321,15 @@ tagged, published, deployed or merged.
 - [x] Desktop quit with unsaved work: the dialog says "A recovery copy stays in Projects" only
   if one was written. When the store refuses it too, the dialog says quitting loses the
   changes and points to Save As or Download project file. Before, it promised a copy whatever
-  happened (review on PR #40).
+  happened (review on PR #40). `recover()` now reports whether the store holds these edits,
+  so this also covers a recovery write that did nothing because another window saved the
+  same revision first. That gap was already in rc.4.
 - [x] PHPUnit: five new store tests; four fail without the guard. `verify-projects`: a seeded
   rollback in IndexedDB (Previous → Save refused, both revisions intact, Save As works; newer
   recovery kept through autosave and two Saves; no Open warning).
-- [x] Gates on build `131b1b33278d`: `verify:web` 14/14, `verify:desktop` 16/16 (PHPUnit 351,
+- [x] Gates on build `a86c2abe335f`: `verify:web` 14/14, `verify:desktop` 16/16 (PHPUnit 352,
   1 skipped), phone PHPUnit 49/49 and WebView 55/55 (emulation), typecheck clean, lint 5 old
-  warnings. The new quit check fails without the fix. Rust not rerun (`engine-core`
+  warnings. The quit check's refused and not-kept cases fail without their fixes. Rust not rerun (`engine-core`
   unchanged). No hardware run.
 - [ ] Owner: whether this is `1.0.0-rc.5`. Linux packages, the hosting image and checksums are
   not rebuilt. The rc.4 artifacts and their checksums are unchanged and don't contain this guard.

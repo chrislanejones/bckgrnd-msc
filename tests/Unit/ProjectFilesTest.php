@@ -243,6 +243,21 @@ final class ProjectFilesTest extends TestCase
         }
         $this->assertSame($bytes, file_get_contents($this->dir.'/release-test.json'));
     }
+    public function test_a_recovery_write_says_whether_it_kept_these_edits(): void
+    {
+        $store = new ProjectFiles($this->dir); $store->write($this->snapshot(1), 0);
+        $mine = $this->snapshot(2); $mine['project']['name'] = 'This window';
+        $this->assertTrue($store->write($mine, null), 'written');
+        $this->assertTrue($store->write($mine, null), 'already the recovery copy: still kept');
+        // Another window saves its own r2 first. This window's r2 lands nowhere, so it must
+        // not be reported as kept (the desktop quit dialog would promise a recovery copy).
+        $theirs = $this->snapshot(2); $theirs['project']['name'] = 'Other window';
+        $this->assertTrue($store->write($theirs, 1));
+        $bytes = file_get_contents($this->dir.'/release-test.json');
+        $this->assertFalse($store->write($mine, null), 'another window saved different r2 work');
+        $this->assertSame($bytes, file_get_contents($this->dir.'/release-test.json'));
+        $this->assertTrue($store->write($theirs, null), 'the saved r2 is this same music');
+    }
     public function test_a_newer_snapshot_format_counts_as_a_newer_app(): void
     {
         $future = $this->snapshot(7); $future['version'] = 2;
