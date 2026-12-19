@@ -1291,6 +1291,6 @@ no project store and is unchanged.
 | Autosave refuses loudly | Writing nowhere quietly would claim a recovery copy that doesn't exist. |
 | Delete still deletes | An explicit, confirmed choice; unchanged from rc.4. |
 
-This container has no UTF-8 locale (`LANG` unset), so Chromium mishandled `verify-projects`'
-`é` temp path. The file import never fired, on unmodified main too. The suites ran with
-`LANG=C.UTF-8`.
+Run `verify-projects` through `verify:web` or `verify:desktop`. The suite sets
+`LANG=C.UTF-8` when the locale is empty. Run directly in a container without one, Chromium
+can't use the check's `é` temp path, and the file import never fires (main too).
