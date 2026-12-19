@@ -1276,3 +1276,21 @@ worktree's vendored `.git` folders.
 2. Owner: GO or keep rc; then tag, deploy, publish. (Done: PRs #34 and #35 merged; MCP stays rc.3 and ADR-036 accepted, Chris, 12-14-2026.)
 3. After 1.0: `*/Tests` exclusion, native Save for JSON (new bridge action), phone mixer convergence,
    the Pixel 5 pass, dynamics (1.1).
+
+# 1.0 rollback guard (12-19-2026)
+
+The owner chose to guard 1.0 against the two rollback findings on 1.1's PR #38 (Chris,
+12-19-2026). Branch `claude/1.0-keep-newer-project-records` from rc.4 `007b503`. Details and
+gates: [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md), "1.0 rollback guard". The MCP has
+no project store and is unchanged.
+
+| Decision | Why |
+|---|---|
+| Keep, don't migrate or hide, a revision from a newer app | This build can't read it, so it can't tell whether the work was carried forward. |
+| Save refuses rather than writing a new identity itself | Save As already does that, with the person's say. |
+| Autosave refuses loudly | Writing nowhere quietly would claim a recovery copy that doesn't exist. |
+| Delete still deletes | An explicit, confirmed choice; unchanged from rc.4. |
+
+Run `verify-projects` through `verify:web` or `verify:desktop`. The suite sets
+`LANG=C.UTF-8` when the locale is empty. Run directly in a container without one, Chromium
+can't use the check's `é` temp path, and the file import never fires (main too).

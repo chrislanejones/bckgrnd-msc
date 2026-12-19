@@ -35,6 +35,67 @@ const file = async () => {
 };
 
 /**
+ * A rollback after an upgrade: a newer app left revisions this build can't open in the
+ * same browser store. Saving from an older copy (Previous, or an import) must not move a
+ * newer saved revision aside, and neither Save nor autosave may retire a newer recovery
+ * copy. Seeded straight into IndexedDB, the way the newer app would have left it.
+ */
+async function rollback() {
+  const records = () => page.evaluate(() => new Promise((resolve, reject) => {
+    const r = indexedDB.open('bckgrnd-projects', 1);
+    r.onerror = () => reject(r.error);
+    r.onsuccess = () => { const q = r.result.transaction('projects').objectStore('projects').getAll(); q.onsuccess = () => { resolve(q.result); r.result.close(); }; };
+  }));
+  const put = (id, record) => page.evaluate(([id, record]) => new Promise((resolve, reject) => {
+    const r = indexedDB.open('bckgrnd-projects', 1);
+    r.onerror = () => reject(r.error);
+    r.onsuccess = () => { const tx = r.result.transaction('projects', 'readwrite'); tx.objectStore('projects').put(record, id); tx.oncomplete = () => { r.result.close(); resolve(); }; tx.onerror = () => reject(tx.error); };
+  }), [id, record]);
+  const said = (text) => page.waitForFunction((t) => document.querySelector('[data-testid="project-status"]')?.textContent?.includes(t), text);
+  const newer = (s, revision) => ({ ...s, revision, savedAt: new Date().toISOString(), project: { ...s.project, version: s.project.version + 1, compressor: { on: true } } });
+  const row = (name) => page.locator('li', { hasText: name });
+
+  // The Projects dialog is still open from the step before.
+  if (!(await page.locator('dialog.project-dialog[open]').count())) await menu();
+  await page.getByLabel('Project name', { exact: true }).fill('Rollback saved'); await save();
+  const saved = await file();
+  // The newer app saved over it: this build's revision is Previous, the newer one current.
+  const theirs = newer(saved, saved.revision + 1);
+  await put(saved.id, { previous: saved, current: theirs });
+  await page.reload(); await page.waitForFunction(() => !!window.__BCKGRND_PROJECT__?.()); await menu();
+  await row('Rollback saved').getByRole('button', { name: `Previous r${saved.revision}`, exact: true }).click();
+  await said('Opened Rollback saved');
+  await page.getByLabel('Project name', { exact: true }).fill('Rollback edited');
+  await page.getByRole('button', { name: 'Save project', exact: true }).click();
+  await said('Save failed: A newer version of the app saved this project');
+  { const r = (await records()).find((x) => x.current?.id === saved.id);
+    assert.deepEqual(r.current, theirs, 'the newer saved revision is still current');
+    assert.deepEqual(r.previous, saved, 'and this build\'s revision is still Previous'); }
+  // Save As still keeps the work, as its own project.
+  await page.getByRole('button', { name: 'Save As', exact: true }).click();
+  await said('Saved Rollback edited');
+  assert.ok((await records()).some((x) => x.current?.project.name === 'Rollback edited' && x.current.id !== saved.id), 'Save As wrote a new project');
+
+  // The newer app left unsaved work beside this build's saved copy.
+  const mine = { ...saved, id: 'rollback-recovery', project: { ...saved.project, name: 'Rollback recovery' } };
+  const unsaved = newer(mine, mine.revision + 1);
+  await put(mine.id, { current: mine, recovery: unsaved });
+  await page.reload(); await page.waitForFunction(() => !!window.__BCKGRND_PROJECT__?.()); await menu();
+  let warned = 0; const count = () => { warned++; }; page.on('dialog', count);
+  await row('Rollback recovery').getByRole('button', { name: 'Open', exact: true }).click();
+  await said('Opened Rollback recovery');
+  page.off('dialog', count);
+  assert.equal(warned, 0, 'opening the saved copy says nothing: the newer unsaved work is kept, not replaced');
+  await page.getByLabel('Project name', { exact: true }).fill('Rollback recovery 2');
+  await said("Couldn't write the recovery copy (A newer version of the app left unsaved work");
+  await save(); await page.getByLabel('Project name', { exact: true }).fill('Rollback recovery 3'); await save();
+  { const r = (await records()).find((x) => x.current?.id === mine.id);
+    assert.equal(r.current.project.name, 'Rollback recovery 3');
+    assert.deepEqual(r.recovery, unsaved, 'two saves past its revision leave the newer recovery copy as it was'); }
+  // The Projects dialog stays open, as the steps after this one expect.
+}
+
+/**
  * Crash on launch (project version 4, ADR-022): the toggle in a pad's options, the
  * pad's mark, one undo step, save → reopen, and the launch carrying the accent to the
  * engine, read back from event 53 in the status line ("with a crash"), by a pad, by a
@@ -276,6 +337,7 @@ try {
   await save();
   assert.equal(await page.locator('[data-testid="source-warning"]').count(), 0);
   assert.equal((await file()).source.sha256, realHash);
+  await rollback();
   // The static (Netlify) build has no /api behind it. Even a page that carries a desktop
   // token must keep using browser storage there and never call the native bridge.
   const isStatic = (await fetch(new URL('/api/tracks', base))).status === 404;
@@ -294,7 +356,7 @@ try {
     assert.equal(await tab.getByRole('button', { name: 'Reveal Export' }).count(), 0, 'static build offers no desktop file actions');
     assert.deepEqual(nativeCalls, [], 'static build never calls the native bridge');
     await web.close();
-    console.log(`PASS (static) project save/reopen/no-autoplay, v3/v1 → v5, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, export cancellation, PCM WAV (${bytes.length} bytes), browser storage despite a desktop token. Artifacts: ${temp}`);
+    console.log(`PASS (static) project save/reopen/no-autoplay, v3/v1 → v5, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, newer-app revisions kept on rollback, export cancellation, PCM WAV (${bytes.length} bytes), browser storage despite a desktop token. Artifacts: ${temp}`);
   } else {
   // Desktop: Save As ties the project to its file, and Save keeps that file current. The
   // bridge is mocked here; ProjectFilesTest covers the real file writes.
@@ -326,6 +388,38 @@ try {
   calls = []; fileFails = false; await saveProject(); await said(`Desk song 3 · r`); await said(chosen);
   assert.deepEqual(writes(), ['update-file']);
   await desktop.close();
-  console.log(`PASS project save/reopen/no-autoplay, v3/v1 → v5, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, export cancellation, PCM WAV (${bytes.length} bytes). Artifacts: ${temp}`);
+  // Quitting with unsaved work: the dialog promises a recovery copy only if one was written.
+  // A rollback can refuse both the Save and the recovery copy (ProjectFilesTest covers why).
+  // `kept: false` is a recovery write that found another window's save of this revision.
+  for (const recovery of ['kept', 'refused', 'not kept']) {
+    const noCopy = recovery !== 'kept';
+    const quit = await browser.newContext(); const tab = await quit.newPage(); let asked = '';
+    tab.on('dialog', (d) => { asked = d.message(); void d.dismiss(); });
+    await tab.addInitScript(() => {
+      window.BckgrndDesktop = { onClose(fn) { window.__bckgrndClose = fn; return () => {}; }, confirmClose() { window.__bckgrndClosed = true; }, onMenu() { return () => {}; } };
+    });
+    await tab.route(new URL('/', base).href, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: (await response.text()).replace('<head>', '<head><meta name="bckgrnd-native-token" content="test">') });
+    });
+    await tab.route('**/api/native/projects/*', (route) => {
+      const action = route.request().url().split('/').pop();
+      if (action === 'write') return route.fulfill({ status: 422, json: { message: 'A newer version of the app saved this project.' } });
+      if (action === 'recover' && recovery === 'refused') return route.fulfill({ status: 422, json: { message: 'A newer version of the app left unsaved work for this project.' } });
+      if (action === 'recover') return route.fulfill({ json: { ok: true, kept: recovery === 'kept' } });
+      return route.fulfill({ json: action === 'list' ? [] : { ok: true } });
+    });
+    await tab.goto(base); await tab.waitForFunction(() => !!window.__BCKGRND_PROJECT__?.() && !!window.__bckgrndClose);
+    await tab.getByRole('button', { name: /^Projects ·/ }).click();
+    await tab.getByLabel('Project name', { exact: true }).fill(`Quit ${recovery}`);
+    await tab.evaluate(() => window.__bckgrndClose());
+    for (let i = 0; !asked && i < 50; i++) await tab.waitForTimeout(100);
+    assert.match(asked, /Your latest changes aren't saved: A newer version of the app saved this project/);
+    if (noCopy) assert.match(asked, /no recovery copy either, so quitting loses them/, asked);
+    else assert.match(asked, /A recovery copy stays in Projects/, asked);
+    assert.equal(await tab.evaluate(() => !!window.__bckgrndClosed), false, 'Cancel keeps the app open');
+    await quit.close();
+  }
+  console.log(`PASS project save/reopen/no-autoplay, v3/v1 → v5, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, newer-app revisions kept on rollback, export cancellation, PCM WAV (${bytes.length} bytes), quit dialog promises recovery only when written. Artifacts: ${temp}`);
   }
 } finally { await context.close(); await browser.close(); }
