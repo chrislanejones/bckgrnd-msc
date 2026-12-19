@@ -190,6 +190,68 @@ final class ProjectFilesTest extends TestCase
         try { ProjectFiles::validate($future); $this->fail('A version 6 project was accepted'); }
         catch (\RuntimeException $e) { $this->assertStringContainsString('Project version 6 is newer than this app understands (5)', $e->getMessage()); }
     }
+    /** A revision a newer app wrote: this build can't read it (a rollback after an upgrade). */
+    private function newerSnapshot(int $revision): array
+    {
+        $s = $this->snapshot($revision); $s['project']['version'] = Contract::VERSION + 1; $s['project']['compressor'] = ['on' => true];
+        return $s;
+    }
+    /** Seed the store the way the newer app left it, since this build refuses to write that. */
+    private function seed(array $record): string
+    {
+        $path = $this->dir.'/release-test.json';
+        file_put_contents($path, json_encode($record, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        return file_get_contents($path);
+    }
+    public function test_save_never_moves_a_newer_apps_saved_revision_aside(): void
+    {
+        // A newer app saved r7 over this build's r6. This build can still open Previous r6,
+        // or import it, and its Save expects r7: that must not push r7 to Previous, where
+        // the next Save would drop it.
+        $bytes = $this->seed(['previous' => $this->snapshot(6), 'current' => $this->newerSnapshot(7)]);
+        $store = new ProjectFiles($this->dir);
+        try { $store->write($this->snapshot(8), 7); $this->fail('A newer saved revision was moved aside'); }
+        catch (\RuntimeException $e) { $this->assertSame(ProjectFiles::NEWER_SAVED, $e->getMessage()); }
+        $this->assertSame($bytes, file_get_contents($this->dir.'/release-test.json'), 'the record is untouched');
+    }
+    public function test_save_never_drops_a_newer_apps_previous_revision(): void
+    {
+        $bytes = $this->seed(['previous' => $this->newerSnapshot(7), 'current' => $this->snapshot(8)]);
+        try { (new ProjectFiles($this->dir))->write($this->snapshot(9), 8); $this->fail('A newer previous revision was dropped'); }
+        catch (\RuntimeException $e) { $this->assertSame(ProjectFiles::NEWER_SAVED, $e->getMessage()); }
+        $this->assertSame($bytes, file_get_contents($this->dir.'/release-test.json'));
+    }
+    public function test_save_keeps_a_newer_apps_recovery_copy_at_any_revision(): void
+    {
+        // The newer app autosaved r7 beside this build's saved r6; this build saves r8 and r9.
+        $this->seed(['current' => $this->snapshot(6), 'recovery' => $this->newerSnapshot(7)]);
+        $store = new ProjectFiles($this->dir);
+        $store->write($this->snapshot(8), 6); $store->write($this->snapshot(9), 8);
+        $record = $store->records()[0];
+        $this->assertSame(9, $record->current->revision);
+        $this->assertSame(7, $record->recovery->revision, 'the newer recovery copy survives saves past its revision');
+        $this->assertSame(Contract::VERSION + 1, $record->recovery->project->version);
+        $this->assertTrue($record->recovery->project->compressor->on, 'kept as the newer app wrote it');
+    }
+    public function test_autosave_never_replaces_a_newer_apps_recovery_copy(): void
+    {
+        $bytes = $this->seed(['current' => $this->snapshot(6), 'recovery' => $this->newerSnapshot(7)]);
+        $store = new ProjectFiles($this->dir);
+        foreach ([7, 8] as $revision) {
+            try { $store->write($this->snapshot($revision), null); $this->fail("Recovery r{$revision} replaced the newer copy"); }
+            catch (\RuntimeException $e) { $this->assertSame(ProjectFiles::NEWER_RECOVERY, $e->getMessage()); }
+        }
+        $this->assertSame($bytes, file_get_contents($this->dir.'/release-test.json'));
+    }
+    public function test_a_newer_snapshot_format_counts_as_a_newer_app(): void
+    {
+        $future = $this->snapshot(7); $future['version'] = 2;
+        $this->assertTrue(ProjectFiles::fromNewerApp($future));
+        $this->assertTrue(ProjectFiles::fromNewerApp(json_decode(json_encode($this->newerSnapshot(7)))));
+        $this->assertFalse(ProjectFiles::fromNewerApp($this->snapshot(7)));
+        $this->assertFalse(ProjectFiles::fromNewerApp($this->v3Snapshot(7)), 'an older revision is readable');
+        $this->assertFalse(ProjectFiles::fromNewerApp(null));
+    }
     public function test_a_v3_snapshot_that_carries_crash_or_was_repaired_is_refused(): void
     {
         $carrying = $this->v3Snapshot(1); $carrying['project']['scenes']['slots'][0]['crash'] = false;

@@ -301,3 +301,30 @@ rollback: [releases/1.0.0-rc.4.md](releases/1.0.0-rc.4.md); hands-on list:
 - [ ] Owner: GO or keep rc; then tag, deploy, publish (Night 21's PRs #34 and #35 are merged).
 - [ ] Mobile: Pixel 5 with `PIXEL5_ACCEPTANCE.md` and `NATIVEPHP_EVENTS_SIGNED=1`. Preview until then.
 - [x] Owner: ADR-036 accepted (Chris, 12-14-2026).
+
+## 1.0 rollback guard (12-19-2026)
+
+Owner decision (Chris, 12-19-2026): before 1.0 ships, make it safe to roll back from 1.1 to 1.0
+against the same project store. 1.1 writes project v6, which 1.0 can't open. Without this guard,
+1.0 could retire that work. Saving from the older Previous or an import could move the v6
+current aside, and a second Save would drop it. Save or autosave could also replace a v6
+recovery copy. Branch `claude/1.0-keep-newer-project-records`, from rc.4 `007b503`. Nothing
+tagged, published, deployed or merged.
+
+- [x] All three stores (browser IndexedDB, desktop and phone `ProjectFiles`) keep any revision
+  written by a newer app (`fromNewerApp`: snapshot format above 1, or project version above this
+  build's). Save refuses to move one out of current or drop one from Previous, and says so:
+  Save As keeps the work as a new project. Save keeps a newer recovery copy at any revision.
+  Autosave refuses to replace one, and says Save or Save As keeps the changes.
+- [x] The Open warning ("Editing it will replace that work") no longer shows for a newer
+  recovery copy, because the store now keeps it.
+- [x] PHPUnit: five new store tests; four fail without the guard. `verify-projects`: a seeded
+  rollback in IndexedDB (Previous → Save refused, both revisions intact, Save As works; newer
+  recovery kept through autosave and two Saves; no Open warning).
+- [x] Gates on build `13a416b76374`: `verify:web` 14/14, `verify:desktop` 16/16 (PHPUnit 351,
+  1 skipped), phone PHPUnit 49/49 and WebView 55/55 (emulation), typecheck clean, lint 5 old
+  warnings. Rust not rerun (`engine-core` unchanged). No hardware run.
+- [ ] Owner: whether this is `1.0.0-rc.5`. Linux packages, the hosting image and checksums are
+  not rebuilt. The rc.4 artifacts and their checksums are unchanged and don't contain this guard.
+- [ ] After merge: merge main into the 1.1 branch (`claude/night23-mix-bus-compression`), so 1.1
+  also keeps v7 and later.

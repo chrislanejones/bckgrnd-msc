@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FolderOpen } from 'lucide-react';
 import type { useProjects } from '../lib/projects';
-import type { ProjectRecord } from '../lib/project-store';
+import { fromNewerApp, type ProjectRecord } from '../lib/project-store';
 import { PROJECT_VERSION } from '../lib/contract';
 import { StatusIndicator } from './controls';
 import { ExportGroup } from './ExportSource';
@@ -78,8 +78,9 @@ export function ProjectPanel({ projects: p }: { projects: ReturnType<typeof useP
         return <li key={s.id}>
           <span>{s.project.name} · r{s.revision} · <time dateTime={when.toISOString()}>{shortDate(when)}</time></span>
           {r.current && <button disabled={!!p.blocked} onClick={() => {
-            // Editing the older copy eventually replaces the newer unsaved one.
-            const newer = r.recovery && r.recovery.revision > r.current!.revision;
+            // Editing the older copy eventually replaces the newer unsaved one, unless a newer
+            // app wrote it: the store keeps that one, so there's nothing to warn about here.
+            const newer = r.recovery && !fromNewerApp(r.recovery) && r.recovery.revision > r.current!.revision;
             if (!newer || window.confirm(`${s.project.name} has unsaved work at r${r.recovery!.revision}. Open the older saved r${r.current!.revision} anyway? Editing it will replace that work. Choose Cancel, then Recover, to keep it.`)) void p.open(r.current);
           }}>Open</button>}
           {r.recovery && <button disabled={!!p.blocked} title={`Unsaved work from ${shortDate(new Date(r.recovery.savedAt))}`} onClick={() => void p.open(r.recovery)}>Recover r{r.recovery.revision}</button>}
