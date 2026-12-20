@@ -1,0 +1,100 @@
+{
+  "candidate": "1.0.0-rc.5",
+  "supersedes": "1.0.0-rc.4",
+  "releaseSignoff": false,
+  "decision": "release candidate; 1.0.0 not approved (real-desktop install, listening pass and owner approval outstanding)",
+  "requestedBy": "Chris, 2026-12-19: rc.4 plus the rollback guard",
+  "date": "2026-12-20",
+  "runtimeAppCommit": "148f81adda0f3c3d954aa30d274886b02e839cb7",
+  "branch": "claude/1.0-keep-newer-project-records",
+  "base": "007b503 (main, 1.0.0-rc.4)",
+  "mcpCommit": "2c8e564",
+  "mcpVersion": "1.0.0-rc.3",
+  "mcpUnchangedReason": "its 150 vendored files (SOURCE.json) are byte-identical to the rc.5 build, with nothing extra; the guard is in the project stores, which the MCP doesn't vendor",
+  "desktopVersion": "1.0.0-rc.5",
+  "buildId": "a4a7e986b074e8a1d235cea77038cc1fb409dc9e0f00e0fb3ef1462d845231b5",
+  "buildIdReproduced": "a fresh worktree at the full commit (engine rebuilt from source) built the same id and engine",
+  "engineSha256": "9fa823f332f46033ae9bc8cb6c424391a936a4ed46ef36b09bcc5104cff6bec6",
+  "engineChangedSinceRc1": false,
+  "renderer": "project-renderer-1",
+  "projectSchema": 5,
+  "snapshotSchema": 1,
+  "runtimes": {
+    "php": "8.4.28 (php:8.4-cli in Docker; native build in a local image FROM it)",
+    "node": "22.23.5",
+    "pnpm": "10.26.0",
+    "rust": "1.98.1",
+    "wasmPack": "0.15.0",
+    "wasmOpt": "132",
+    "nativePhp": "2.4.0",
+    "composer": "2.11.4"
+  },
+  "lockfiles": {
+    "composer.lock": "89fe27526bed9a7f858ab8dbad2eaa9d025a07ecb0fecad4d817cf2b6cdcb6c3",
+    "pnpm-lock.yaml": "975d3ba9e51a4a914a3c1f6d4c382c5acabc28359d7b56cccaa46d33ff97ee2b",
+    "engine-core/Cargo.lock": "635811d19f56434edf2dece26e09bd76638635d9fd65c219980fa072b9f6ef20",
+    "nativephp/pnpm-lock.yaml": "a4b02f4661f66aeb342cd31ad2876f865b6569dea17b6138dd6d0aab08f172ec"
+  },
+  "lockfilesChangedSinceRc4": false,
+  "artifacts": {
+    "bckgrnd-msc-1.0.0-rc.5.tar.xz": { "sha256": "4cca711e662f354d67daf6b7510191061f2810c5697080605a88b8fdd5adcc21", "bytes": 110056840 },
+    "bckgrnd-msc_1.0.0-rc.5_amd64.deb": { "sha256": "8522d5576225c354a947ebc586e2d21587c80255b88b8ee01a23a464f30a2363", "bytes": 126599368 },
+    "bckgrnd-msc-static-a4a7e986b074.tar.xz": { "sha256": "163fd5edfe04c129aae7c85afff7af323ccbd645ef87f3feca46ab57721310d5", "bytes": 600356 },
+    "build-manifest.json": { "sha256": "c60300c4e0b101f69e3c006fce29ba924bae99f50cf9cffb60c4a1d208c9696c", "bytes": 14712 },
+    "install-linux.sh": { "sha256": "f03285c8695580d1c84b5ce5e232cc0aa57e4ea09e3ca33bd41c43a6c8123be8", "bytes": 2077 }
+  },
+  "mcpArtifact": {
+    "bckgrnd-msc-mcp-1.0.0-rc.3.tgz": { "sha256": "1bf3352c05d33dc8b0d171ecdc40efc78ec4feba48c22de441cc7784b333a8fc", "bytes": 580060 }
+  },
+  "artifactLocation": "cloud session scratch folder release-1.0.0-rc.5/ (not durable, not uploaded)",
+  "discarded": [
+    "a static tarball and manifest from c0273e0 (build 3e7d1f8c): its public/shared carried a stale 1.1 dynamics.d.ts; fixed in 4c081cf before anything was kept",
+    "a package build from 4c081cf, stopped before packaging: public/build/assets held four stale 1.1 engine and worker files; fixed in 148f81a"
+  ],
+  "buildEnvironment": {
+    "composerDists": "api.github.com and codeload zipballs are refused for unattached repositories in this session; the 80 production packages were fetched over git at their locked commits and git-archived into Composer's cache (key sha1(dist url)). 79 are strict, file-identical subsets of the installed vendor/; nativephp/desktop differs only in the files prepare-native and native:install patch in the host copy",
+    "hostingDockerfile": "a local copy of the Dockerfile adding only the session proxy CA, HTTPS Debian sources and a Composer cache bind mount; the image is not byte-identical to one built elsewhere"
+  },
+  "gates": {
+    "rust": "NOT RERUN: engine-core unchanged since rc.2 (PASS there: 392 passed, 1 ignored); the engine rebuilt from source is byte-identical",
+    "phpunitRoot": "PASS: 352 tests, 31684 assertions, 1 skipped (in verify:desktop)",
+    "phpunitMobile": "PASS: 49 tests, 822 assertions (also 822 at 007b503; rc.4 recorded 837 on another checkout)",
+    "typecheck": "PASS",
+    "lint": "PASS: 0 errors, 5 exhaustive-deps warnings (unchanged)",
+    "verifyDesktop": "PASS: 16/16 steps on 148f81a (ui 1226 checks)",
+    "verifyWeb": "PASS: 14/14 steps on 148f81a (projects step includes the newer-app rollback checks)",
+    "verifyWebview": "PASS: 55/55 (Chromium Pixel 5 emulation, not device evidence)",
+    "packageAudit": "PASS: 18/18 (tar and .deb: build id, commit, dirty false, engine, 20 variations, 8 assets with one engine, no 1.1 code, no .pnpm-store/test_files/mobile, .env LOG_* only; deb control 1.0.0~rc.5 amd64, Categories AudioVideo;Audio;Music;)",
+    "hostingImage": "PASS: 22/22 local checks (image sha256:088cc00583b7773e97c62cafa09f0c1ee3afe80e7fb3e15f194e19ecac5546c2, manifest appCommit 148f81a), not deployed; its build id differs only by the variation catalog, which the Dockerfile doesn't build",
+    "nativeTarXvfb": "PASS: install-linux.sh as a normal user (fresh install), verify-native 3/3 (online, no network via unshare -n, after remove + reinstall); projects unchanged (8 files). Xvfb, not hardware",
+    "nativeDebContainer": "PASS: apt install (fresh) in this Ubuntu 24.04 container, installed manifest has the build id, verify-native as a normal user (Xvfb) on /opt/bckgrnd-msc/bckgrnd-msc, apt remove + install keeps projects (12 files)",
+    "checksums": "PASS: sha256sum -c SHA256SUMS, all five files",
+    "mcp": "NOT RERUN: vendored bundle byte-identical (150/150); rc.3 results stand (vitest 105/105, parity 58/58)",
+    "upgradeFromRc4": "NOT RUN (no rc.4 package at hand)",
+    "realDesktopDeb": "NOT RUN (no desktop attached)",
+    "listening": "NOT RUN (no audio hardware)",
+    "pixel5": "NOT RUN (no device); Android stays preview",
+    "windowsMacosIos": "NOT BUILT"
+  },
+  "deferred": [
+    "dynamics to 1.1 (PR #38)",
+    "Windows and macOS desktop",
+    "iOS",
+    "Android release (preview only)",
+    "native Save for takes and arrangement documents (needs a new bridge action)"
+  ],
+  "rollback": {
+    "web": "publish the previous production deploy in Netlify",
+    "desktop": "apt install the rc.4 .deb with --allow-downgrades, or install-linux.sh with the rc.4 tar; once 1.1 has written to the project store, roll back to rc.5 or later, not rc.4 (rc.4 lacks the guard)",
+    "mcp": "unchanged (rc.3)"
+  },
+  "changesSinceRc4": [
+    "35d3b01: the project stores keep any revision a newer app wrote (Save refuses, autosave keeps a newer recovery copy, no Open warning)",
+    "ab73a0a: the desktop quit dialog promises a recovery copy only when one was written",
+    "681368e: recover() reports whether the store holds these edits",
+    "c0273e0: desktop version 1.0.0-rc.5",
+    "4c081cf: build-shared starts from an empty public/shared",
+    "148f81a: Vite empties its assets folder at the start of each build"
+  ],
+  "candidateTag": "v1.0.0-rc.5 on 148f81a, NOT CREATED"
+}
