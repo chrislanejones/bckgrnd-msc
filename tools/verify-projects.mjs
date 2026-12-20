@@ -391,8 +391,11 @@ try {
   // Quitting with unsaved work: the dialog promises a recovery copy only if one was written.
   // A rollback can refuse both the Save and the recovery copy (ProjectFilesTest covers why).
   // `kept: false` is a recovery write that found another window's save of this revision.
-  for (const recovery of ['kept', 'refused', 'not kept']) {
-    const noCopy = recovery !== 'kept';
+  // 'late edit': a rename lands while the recovery write is pending, so the copy (kept) doesn't
+  // cover it: no promise, no quit, and the window stays open.
+  for (const recovery of ['kept', 'refused', 'not kept', 'late edit']) {
+    const noCopy = recovery === 'refused' || recovery === 'not kept';
+    let release, recovering; const held = new Promise((r) => { release = r; }); const started = new Promise((r) => { recovering = r; });
     const quit = await browser.newContext(); const tab = await quit.newPage(); let asked = '';
     tab.on('dialog', (d) => { asked = d.message(); void d.dismiss(); });
     await tab.addInitScript(() => {
@@ -406,6 +409,7 @@ try {
       const action = route.request().url().split('/').pop();
       if (action === 'write') return route.fulfill({ status: 422, json: { message: 'A newer version of the app saved this project.' } });
       if (action === 'recover' && recovery === 'refused') return route.fulfill({ status: 422, json: { message: 'A newer version of the app left unsaved work for this project.' } });
+      if (action === 'recover' && recovery === 'late edit') { recovering(); return held.then(() => route.fulfill({ json: { ok: true, kept: true } })); }
       if (action === 'recover') return route.fulfill({ json: { ok: true, kept: recovery === 'kept' } });
       return route.fulfill({ json: action === 'list' ? [] : { ok: true } });
     });
@@ -413,6 +417,14 @@ try {
     await tab.getByRole('button', { name: /^Projects ·/ }).click();
     await tab.getByLabel('Project name', { exact: true }).fill(`Quit ${recovery}`);
     await tab.evaluate(() => window.__bckgrndClose());
+    if (recovery === 'late edit') {
+      await started; await tab.getByLabel('Project name', { exact: true }).fill('Quit late edit, renamed'); await tab.waitForTimeout(300); release();
+      await tab.getByText('New changes arrived while the recovery copy was written. Close again to keep them.').waitFor({ timeout: 5000 });
+      await tab.waitForTimeout(500);
+      assert.equal(asked, '', `no quit dialog for a copy that misses the rename: ${asked}`);
+      assert.equal(await tab.evaluate(() => !!window.__bckgrndClosed), false, 'a rename during the recovery write keeps the app open');
+      await quit.close(); continue;
+    }
     for (let i = 0; !asked && i < 50; i++) await tab.waitForTimeout(100);
     assert.match(asked, /Your latest changes aren't saved: A newer version of the app saved this project/);
     if (noCopy) assert.match(asked, /no recovery copy either, so quitting loses them/, asked);
@@ -420,6 +432,6 @@ try {
     assert.equal(await tab.evaluate(() => !!window.__bckgrndClosed), false, 'Cancel keeps the app open');
     await quit.close();
   }
-  console.log(`PASS project save/reopen/no-autoplay, v3/v1 → v5, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, newer-app revisions kept on rollback, export cancellation, PCM WAV (${bytes.length} bytes), quit dialog promises recovery only when written. Artifacts: ${temp}`);
+  console.log(`PASS project save/reopen/no-autoplay, v3/v1 → v5, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, newer-app revisions kept on rollback, export cancellation, PCM WAV (${bytes.length} bytes), quit dialog promises recovery only when written and still current. Artifacts: ${temp}`);
   }
 } finally { await context.close(); await browser.close(); }

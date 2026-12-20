@@ -254,7 +254,13 @@ export function useProjects(inst: Instrument) {
         const reason = saveError.current?.reason ?? 'the save did not finish';
         // Promise a recovery copy only if the store holds these edits: it can refuse them, or
         // write nothing because another window saved this revision first.
+        const at = { id: state.current.id, revision: state.current.revision, name: state.current.name };
         const recovered = await snapshot().then((s) => store.current.recover(s)).then((kept) => kept, () => false);
+        // The copy covers the edits it was made from. An edit during the write (a rename, say)
+        // isn't in it, so neither promise nor quit: keep the window open, as after a save.
+        if (state.current.id !== at.id || state.current.revision !== at.revision || state.current.name !== at.name) {
+          setNotice('New changes arrived while the recovery copy was written. Close again to keep them.'); return;
+        }
         const kept = recovered ? 'A recovery copy stays in Projects. Choose Cancel to keep the app open.'
           : 'They have no recovery copy either, so quitting loses them. Choose Cancel to keep the app open, then Save As or Download project file.';
         if (!window.confirm(`Your latest changes aren't saved: ${reason}\n\nQuit anyway? ${kept}`)) return;
