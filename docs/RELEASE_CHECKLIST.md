@@ -377,6 +377,10 @@ Candidate `148f81a` (version `c0273e0`, build fixes `4c081cf` and `148f81a`). Re
 - [ ] **Not run:** the rc.4 → rc.5 upgrade (no rc.4 package was at hand; both installs were
   fresh), a real-desktop install and menu launch, a listening pass, a Pixel 5, Windows,
   macOS and iOS.
+- [x] Known issue, kept out of rc.5 (Chris, 12-20-2026): at desktop quit after a failed save,
+  an edit made during the recovery write isn't in the copy, yet the dialog promises it. Fixed
+  after the candidate in `a6829e0`: the window stays open and says to close again. The new
+  `verify-projects` case fails on the old handler.
 - [ ] Owner: create tag `v1.0.0-rc.5` on `148f81a` if wanted (not created). Merging PR #40
   is also the owner's call.
 

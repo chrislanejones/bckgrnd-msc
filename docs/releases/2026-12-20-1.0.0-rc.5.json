@@ -37,14 +37,32 @@
   },
   "lockfilesChangedSinceRc4": false,
   "artifacts": {
-    "bckgrnd-msc-1.0.0-rc.5.tar.xz": { "sha256": "4cca711e662f354d67daf6b7510191061f2810c5697080605a88b8fdd5adcc21", "bytes": 110056840 },
-    "bckgrnd-msc_1.0.0-rc.5_amd64.deb": { "sha256": "8522d5576225c354a947ebc586e2d21587c80255b88b8ee01a23a464f30a2363", "bytes": 126599368 },
-    "bckgrnd-msc-static-a4a7e986b074.tar.xz": { "sha256": "163fd5edfe04c129aae7c85afff7af323ccbd645ef87f3feca46ab57721310d5", "bytes": 600356 },
-    "build-manifest.json": { "sha256": "c60300c4e0b101f69e3c006fce29ba924bae99f50cf9cffb60c4a1d208c9696c", "bytes": 14712 },
-    "install-linux.sh": { "sha256": "f03285c8695580d1c84b5ce5e232cc0aa57e4ea09e3ca33bd41c43a6c8123be8", "bytes": 2077 }
+    "bckgrnd-msc-1.0.0-rc.5.tar.xz": {
+      "sha256": "4cca711e662f354d67daf6b7510191061f2810c5697080605a88b8fdd5adcc21",
+      "bytes": 110056840
+    },
+    "bckgrnd-msc_1.0.0-rc.5_amd64.deb": {
+      "sha256": "8522d5576225c354a947ebc586e2d21587c80255b88b8ee01a23a464f30a2363",
+      "bytes": 126599368
+    },
+    "bckgrnd-msc-static-a4a7e986b074.tar.xz": {
+      "sha256": "163fd5edfe04c129aae7c85afff7af323ccbd645ef87f3feca46ab57721310d5",
+      "bytes": 600356
+    },
+    "build-manifest.json": {
+      "sha256": "c60300c4e0b101f69e3c006fce29ba924bae99f50cf9cffb60c4a1d208c9696c",
+      "bytes": 14712
+    },
+    "install-linux.sh": {
+      "sha256": "f03285c8695580d1c84b5ce5e232cc0aa57e4ea09e3ca33bd41c43a6c8123be8",
+      "bytes": 2077
+    }
   },
   "mcpArtifact": {
-    "bckgrnd-msc-mcp-1.0.0-rc.3.tgz": { "sha256": "1bf3352c05d33dc8b0d171ecdc40efc78ec4feba48c22de441cc7784b333a8fc", "bytes": 580060 }
+    "bckgrnd-msc-mcp-1.0.0-rc.3.tgz": {
+      "sha256": "1bf3352c05d33dc8b0d171ecdc40efc78ec4feba48c22de441cc7784b333a8fc",
+      "bytes": 580060
+    }
   },
   "artifactLocation": "cloud session scratch folder release-1.0.0-rc.5/ (not durable, not uploaded)",
   "discarded": [
@@ -96,5 +114,11 @@
     "4c081cf: build-shared starts from an empty public/shared",
     "148f81a: Vite empties its assets folder at the start of each build"
   ],
-  "candidateTag": "v1.0.0-rc.5 on 148f81a, NOT CREATED"
+  "candidateTag": "v1.0.0-rc.5 on 148f81a, NOT CREATED",
+  "knownIssues": [
+    "desktop quit after a failed save: an edit (e.g. a rename) made while the recovery copy is being written is not in the copy, yet the dialog says the copy stays and quitting drops the edit; fixed after rc.5 in a6829e0 (PR #40), kept out of rc.5 by the owner (2026-12-20)"
+  ],
+  "fixedAfter": {
+    "a6829e0": "the quit handler keeps the window open when the project changed during the recovery write; verify-projects 'late edit' case fails without it"
+  }
 }
