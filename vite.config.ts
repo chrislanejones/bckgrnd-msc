@@ -2,13 +2,29 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
+import type { Plugin } from 'vite';
 
 /**
  * Vite builds the React app into `public/build`, which is what the Blade shell
  * loads. Laravel's `public/` is the document root for both `artisan serve` and the
  * packaged desktop app, so compiled assets land in the one place both can serve.
  */
+/**
+ * The output folder isn't emptied (the worklet bundle lives there too), so empty its
+ * assets folder instead. Without this, hashed files from earlier builds, another
+ * branch's engine among them, stay beside the new ones and ship in the desktop package.
+ */
+function freshAssets(): Plugin {
+  let assets = '';
+  return {
+    name: 'bckgrnd-fresh-assets',
+    apply: 'build',
+    configResolved(config) { assets = resolve(config.root, config.build.outDir, config.build.assetsDir); },
+    buildStart() { rmSync(assets, { recursive: true, force: true }); },
+  };
+}
+
 export default defineConfig({
   root: resolve(import.meta.dirname, 'frontend'),
   // `root` is `frontend/`, but env files belong next to `package.json`. Without this
@@ -21,7 +37,7 @@ export default defineConfig({
   define: {
     __BUILD_ID__: JSON.stringify(JSON.parse(readFileSync(resolve(import.meta.dirname, process.env.BCKGRND_MANIFEST_PATH ?? 'public/build-manifest.json'), 'utf8')).buildId),
   },
-  plugins: [react(), tailwindcss()],
+  plugins: [freshAssets(), react(), tailwindcss()],
   resolve: {
     alias: {
       // The wasm-bindgen glue, also bundled into the worklet.
