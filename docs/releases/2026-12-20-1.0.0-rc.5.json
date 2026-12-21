@@ -117,7 +117,7 @@
   "candidateTag": "v1.0.0-rc.5 on 148f81a, NOT CREATED",
   "knownIssues": [
     "desktop quit after a failed save: an edit (e.g. a rename) made while the recovery copy is being written is not in the copy, yet the dialog says the copy stays and quitting drops the edit; fixed after rc.5 in a6829e0 (PR #40), kept out of rc.5 by the owner (2026-12-20)",
-    "desktop quit: after opening a recovery copy an older version left (rc.4 or earlier), the recovery write compared the stored copy unmigrated, so the dialog said no recovery copy was kept though it was; found in review on PR #38 (2026-12-21), fixed after rc.5 in 15af8dc (PR #40); recutting is the owner's call"
+    "desktop quit: after opening a recovery copy an older version left (rc.4 or earlier), the recovery write compared the stored copy unmigrated, so the dialog said no recovery copy was kept though it was; found in review on PR #38 (2026-12-21), fixed after rc.5 in 15af8dc (PR #40); kept out of rc.5 by the owner (2026-12-21)"
   ],
   "fixedAfter": {
     "a6829e0": "the quit handler keeps the window open when the project changed during the recovery write; verify-projects 'late edit' case fails without it",
