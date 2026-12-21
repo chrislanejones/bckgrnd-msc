@@ -124,13 +124,20 @@ final class ProjectFiles
         } finally { flock($lock, LOCK_UN); fclose($lock); }
     }
 
-    /** The record already keeps this revision's music, as its saved copy or its recovery copy. */
+    /**
+     * The record already keeps this revision's music, as its saved copy or its recovery copy.
+     * A copy an older app wrote is migrated as this snapshot was: opening it doesn't
+     * rewrite it, so the same music comes back here stating the current version.
+     */
     private static function holds(array $record, array $snapshot): bool
     {
         $music = static fn (mixed $p): mixed => json_decode(json_encode($p, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
         foreach (['current', 'recovery'] as $slot) {
             $entry = $record[$slot] ?? null;
-            if (is_object($entry) && ($entry->revision ?? null) === $snapshot['revision'] && $music($entry->project ?? null) === $music($snapshot['project'])) return true;
+            $stored = is_object($entry) && ($entry->revision ?? null) === $snapshot['revision'] ? $music($entry->project ?? null) : null;
+            if (!is_array($stored)) continue;
+            try { $stored = Contract::migrate($stored); } catch (\InvalidArgumentException) { continue; }
+            if ($music($stored) === $music($snapshot['project'])) return true;
         }
         return false;
     }
