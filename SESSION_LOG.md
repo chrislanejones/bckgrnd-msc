@@ -1365,3 +1365,14 @@ the code and fixed on the guard branch (PR #40), after the rc.5 candidate:
   unchanged).
 - Owner decision (Chris, 12-21-2026): rc.5 stays at `148f81a`; the held-copy bug is a known
   issue, fixed after the candidate.
+
+# rc.5 merged and tagged (12-21-2026)
+
+- PR #40 (the 1.0 guard, rc.5 and the fixes after it) merged into main as `fc2df04`, with a
+  merge commit, so `148f81a` is on main. Main then merged into the 1.1 branch as `2f92fad`
+  with no file changes.
+- Tag `v1.0.0-rc.5`: this session's git remote dropped the tag push ("unexpected disconnect"),
+  and the GitHub API refused tag writes (HTTP 403), so Chris pushed it. It is annotated (tag
+  object `70b133b`) and points at `148f81a`, checked with `git ls-remote`.
+- Nothing published or deployed. The packages are still only in this session's scratch
+  folder.
