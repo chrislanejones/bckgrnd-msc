@@ -95,20 +95,20 @@ async function rollback() {
 
   // And back again: the newer app, now this build, finds the older app's saves past its
   // unsaved work. Opening the saved copy asks first; Recover keeps that work above it.
-  const back = { ...saved, id: 'rollback-back', revision: saved.revision + 4, project: { ...saved.project, name: 'Back saved' } };
-  const left = { ...back, revision: saved.revision + 2, project: { ...saved.project, name: 'Back unsaved' } };
+  const back = { ...saved, id: 'rollback-return', revision: saved.revision + 4, project: { ...saved.project, name: 'Return saved' } };
+  const left = { ...back, revision: saved.revision + 2, project: { ...saved.project, name: 'Return unsaved' } };
   await put(back.id, { current: back, recovery: left });
   await page.reload(); await page.waitForFunction(() => !!window.__BCKGRND_PROJECT__?.()); await menu();
   let asked = ''; const answer = (d) => { asked = d.message(); void d.dismiss(); }; page.on('dialog', answer);
-  await row('Back saved').getByRole('button', { name: 'Open', exact: true }).click();
+  await row('Return saved').getByRole('button', { name: 'Open', exact: true }).click();
   for (let i = 0; !asked && i < 50; i++) await page.waitForTimeout(100);
   page.off('dialog', answer);
   assert.match(asked, new RegExp(`unsaved work at r${left.revision} that the saved r${back.revision} doesn't include`), asked);
   assert.match(asked, /Choose Cancel, then Recover, to keep it/);
-  await row('Back saved').getByRole('button', { name: `Recover r${left.revision}`, exact: true }).click();
-  await said('Opened Back unsaved'); await save();
+  await row('Return saved').getByRole('button', { name: `Recover r${left.revision}`, exact: true }).click();
+  await said('Opened Return unsaved'); await save();
   { const r = (await records()).find((x) => x.current?.id === back.id);
-    assert.equal(r.current.project.name, 'Back unsaved', 'the recovered work is saved');
+    assert.equal(r.current.project.name, 'Return unsaved', 'the recovered work is saved');
     assert.ok(r.current.revision > back.revision, `above the older app's saves (r${r.current.revision})`);
     assert.deepEqual(r.previous, back, 'and the older app\'s save is Previous'); }
   // The Projects dialog stays open, as the steps after this one expect.
