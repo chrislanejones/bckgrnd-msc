@@ -1431,4 +1431,5 @@ the code and fixed on the guard branch (PR #40), after the rc.5 candidate:
   assertions, 1 skipped), phone PHPUnit 49 tests / 822 assertions, WebView 55/55
   (emulation), typecheck clean, lint 5 old warnings. Rust not rerun (`engine-core`
   unchanged).
-- Whether to recut rc.5 for this is the owner's call.
+- Owner decision (Chris, 12-21-2026): rc.5 stays at `148f81a`; the held-copy bug is a known
+  issue, fixed after the candidate.

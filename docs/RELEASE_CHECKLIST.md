@@ -421,7 +421,7 @@ Candidate `148f81a` (version `c0273e0`, build fixes `4c081cf` and `148f81a`). Re
   - Gates on `953b314`: `verify:web` 14/14, `verify:desktop` 16/16 (PHPUnit 353, 1
     skipped), phone PHPUnit 49 tests / 822 assertions, WebView 55/55 (emulation),
     typecheck clean, lint 5 old warnings.
-- [ ] Owner: recut rc.5 for `15af8dc`, or keep it as a known issue.
+- [x] Owner: rc.5 stays at `148f81a`, with this as a known issue (Chris, 12-21-2026).
 - [ ] Owner: create tag `v1.0.0-rc.5` on `148f81a` if wanted (not created). Merging PR #40
   is also the owner's call.
 
