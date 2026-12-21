@@ -361,7 +361,8 @@ tagged, published, deployed or merged.
   (12-21-2026). Gates on `68b51ed`: `verify:web` 16/16, `verify:desktop` 18/18 (PHPUnit 366,
   1 skipped), phone PHPUnit 49 tests / 831 assertions and WebView 55/55 (emulation). MCP's
   vendored files are still byte-identical, so no resync.
-- [ ] After PR #40 merges: merge main into the 1.1 branch.
+- [x] PR #40 merged into main as `fc2df04` (Chris, 12-21-2026); main merged into the 1.1 branch
+  as `2f92fad`, with no file changes (1.1 already had every commit of PR #40).
 
 ### 1.0.0-rc.5 (12-20-2026)
 
