@@ -333,13 +333,24 @@ tagged, published, deployed or merged.
   warnings. The quit check's refused and not-kept cases fail without their fixes. Rust not rerun (`engine-core`
   unchanged). No hardware run.
 - [x] Owner: this is `1.0.0-rc.5` (Chris, 12-19-2026). Cut on 12-20-2026; see below.
-- [ ] After merge: merge main into the 1.1 branch (`claude/night23-mix-bus-compression`), so 1.1
-  also keeps v7 and later.
+- [x] The guard is in the 1.1 branch (`claude/night23-mix-bus-compression`), so 1.1 also keeps
+  v7 and later. PR #40 wasn't merged yet, so the guard branch (`eb2753b`) was merged straight
+  in (`c6b2059`, 12-21-2026); merging main after PR #40 only adds the merge commit. Gates on
+  `c6b2059`: `verify:web` 16/16, `verify:desktop` 18/18 (PHPUnit 365, 1 skipped), phone
+  PHPUnit 49 tests / 831 assertions and WebView 55/55 (emulation), typecheck clean, lint 5 old
+  warnings. MCP: all 173 vendored files byte-identical to this build, so no resync.
+- [x] The guard's review fixes (`15af8dc`, on PR #40) merged in again as `68b51ed`
+  (12-21-2026). Gates on `68b51ed`: `verify:web` 16/16, `verify:desktop` 18/18 (PHPUnit 366,
+  1 skipped), phone PHPUnit 49 tests / 831 assertions and WebView 55/55 (emulation). MCP's
+  vendored files are still byte-identical, so no resync.
+- [x] PR #40 merged into main as `fc2df04` (Chris, 12-21-2026); main merged into the 1.1 branch
+  as `2f92fad`, with no file changes (1.1 already had every commit of PR #40).
 
 ### 1.0.0-rc.5 (12-20-2026)
 
 Candidate `148f81a` (version `c0273e0`, build fixes `4c081cf` and `148f81a`). Release note:
-[releases/1.0.0-rc.5.md](releases/1.0.0-rc.5.md). Nothing tagged, published, deployed or merged.
+[releases/1.0.0-rc.5.md](releases/1.0.0-rc.5.md). Tagged `v1.0.0-rc.5` and merged to main (PR #40,
+`fc2df04`) on 12-21-2026. Nothing published or deployed.
 
 - [x] Build id `a4a7e986b074…`, `dirty: false`, in `public/` and `dist/`. A fresh worktree at
   the full sha, with the engine rebuilt from source, built the same id and engine (`9fa823f3…`).
@@ -395,6 +406,7 @@ Candidate `148f81a` (version `c0273e0`, build fixes `4c081cf` and `148f81a`). Re
     skipped), phone PHPUnit 49 tests / 822 assertions, WebView 55/55 (emulation),
     typecheck clean, lint 5 old warnings.
 - [x] Owner: rc.5 stays at `148f81a`, with this as a known issue (Chris, 12-21-2026).
-- [ ] Owner: create tag `v1.0.0-rc.5` on `148f81a` if wanted (not created). Merging PR #40
-  is also the owner's call.
+- [x] Owner: PR #40 merged into main as `fc2df04` (Chris, 12-21-2026).
+- [x] Owner: tag `v1.0.0-rc.5` pushed (Chris, 12-21-2026): annotated, tag object `70b133b`, on
+  `148f81a`. Checked against GitHub. Nothing published or deployed.
 
