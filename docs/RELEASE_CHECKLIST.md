@@ -357,6 +357,10 @@ tagged, published, deployed or merged.
   `c6b2059`: `verify:web` 16/16, `verify:desktop` 18/18 (PHPUnit 365, 1 skipped), phone
   PHPUnit 49 tests / 831 assertions and WebView 55/55 (emulation), typecheck clean, lint 5 old
   warnings. MCP: all 173 vendored files byte-identical to this build, so no resync.
+- [x] The guard's review fixes (`15af8dc`, on PR #40) merged in again as `68b51ed`
+  (12-21-2026). Gates on `68b51ed`: `verify:web` 16/16, `verify:desktop` 18/18 (PHPUnit 366,
+  1 skipped), phone PHPUnit 49 tests / 831 assertions and WebView 55/55 (emulation). MCP's
+  vendored files are still byte-identical, so no resync.
 - [ ] After PR #40 merges: merge main into the 1.1 branch.
 
 ### 1.0.0-rc.5 (12-20-2026)
