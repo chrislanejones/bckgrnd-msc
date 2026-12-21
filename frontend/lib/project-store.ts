@@ -1,5 +1,5 @@
 import { PROJECT_VERSION } from './contract';
-import { canonical, type Snapshot } from './snapshot';
+import { asCurrentVersion, canonical, type Snapshot } from './snapshot';
 
 export type ProjectRecord = { current?: Snapshot; previous?: Snapshot; recovery?: Snapshot };
 export interface ProjectStore {
@@ -30,9 +30,11 @@ export function fromNewerApp(s: unknown): boolean {
 export const NEWER_SAVED = "A newer version of the app saved this project, and this version can't open that copy, so it isn't replaced. Save As keeps your work as a new project.";
 export const NEWER_RECOVERY = "A newer version of the app left unsaved work for this project, and this version can't open it, so it is kept. Save, or Save As, to keep these changes.";
 
-/** The record already keeps this revision's music, as its saved copy or its recovery copy. */
+/** The record already keeps this revision's music, as its saved copy or its recovery copy.
+ * A copy an older app wrote is read as the current version first: opening it doesn't
+ * rewrite it, so the same music can come back here stating a newer version. */
 function holds(record: ProjectRecord, s: Snapshot): boolean {
-  return [record.current, record.recovery].some((r) => r?.revision === s.revision && canonical(r.project) === canonical(s.project));
+  return [record.current, record.recovery].some((r) => r?.revision === s.revision && canonical(asCurrentVersion(r.project)) === canonical(asCurrentVersion(s.project)));
 }
 
 /** One IndexedDB transaction commits the new revision and retains the old one.

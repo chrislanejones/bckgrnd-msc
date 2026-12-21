@@ -404,6 +404,20 @@ Candidate `148f81a` (version `c0273e0`, build fixes `4c081cf` and `148f81a`). Re
   an edit made during the recovery write isn't in the copy, yet the dialog promises it. Fixed
   after the candidate in `a6829e0`: the window stays open and says to close again. The new
   `verify-projects` case fails on the old handler.
+- [x] Review on PR #38 (CodeRabbit, 12-21-2026), fixed after the candidate in `15af8dc` (test
+  names `924ed35`, `953b314`):
+  - A recovery write compared an older version's stored copy unmigrated, so the quit dialog
+    could say no recovery copy was kept when one was. This is in rc.5. A new PHPUnit case
+    fails without the fix.
+  - After a rollback and back, Open didn't ask before editing a saved copy that lacks a
+    readable recovery copy below it. The newer app is where it matters; the fix is shared.
+    The new `verify-projects` return case fails on the old warning.
+  - Not changed: switching projects stops while the store refuses the recovery copy. The
+    notice names Save As, which always works.
+  - Gates on `953b314`: `verify:web` 14/14, `verify:desktop` 16/16 (PHPUnit 353, 1
+    skipped), phone PHPUnit 49 tests / 822 assertions, WebView 55/55 (emulation),
+    typecheck clean, lint 5 old warnings.
+- [ ] Owner: recut rc.5 for `15af8dc`, or keep it as a known issue.
 - [ ] Owner: create tag `v1.0.0-rc.5` on `148f81a` if wanted (not created). Merging PR #40
   is also the owner's call.
 

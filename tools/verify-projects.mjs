@@ -92,6 +92,26 @@ async function rollback() {
   { const r = (await records()).find((x) => x.current?.id === mine.id);
     assert.equal(r.current.project.name, 'Rollback recovery 3');
     assert.deepEqual(r.recovery, unsaved, 'two saves past its revision leave the newer recovery copy as it was'); }
+
+  // And back again: the newer app, now this build, finds the older app's saves past its
+  // unsaved work. Opening the saved copy asks first, and Recover saves that work above it.
+  const back = { ...saved, id: 'rollback-return', revision: saved.revision + 4, project: { ...saved.project, name: 'Return saved' } };
+  const left = { ...back, revision: saved.revision + 2, project: { ...saved.project, name: 'Return unsaved' } };
+  await put(back.id, { current: back, recovery: left });
+  await page.reload(); await page.waitForFunction(() => !!window.__BCKGRND_PROJECT__?.()); await menu();
+  // The page's own handler accepts the question, so Open goes ahead; this one only reads it.
+  let asked = ''; const answer = (d) => { asked = d.message(); }; page.on('dialog', answer);
+  await row('Return saved').getByRole('button', { name: 'Open', exact: true }).click();
+  await said('Opened Return saved');
+  page.off('dialog', answer);
+  assert.match(asked, new RegExp(`unsaved work at r${left.revision} that the saved r${back.revision} doesn't include`), asked);
+  assert.match(asked, /Choose Cancel, then Recover, to keep it/);
+  await row('Return saved').getByRole('button', { name: `Recover r${left.revision}`, exact: true }).click();
+  await said('Opened Return unsaved'); await save();
+  { const r = (await records()).find((x) => x.current?.id === back.id);
+    assert.equal(r.current.project.name, 'Return unsaved', 'the recovered work is saved');
+    assert.ok(r.current.revision > back.revision, `above the older app's saves (r${r.current.revision})`);
+    assert.deepEqual(r.previous, back, 'and the older app\'s save is Previous'); }
   // The Projects dialog stays open, as the steps after this one expect.
 }
 
@@ -356,7 +376,7 @@ try {
     assert.equal(await tab.getByRole('button', { name: 'Reveal Export' }).count(), 0, 'static build offers no desktop file actions');
     assert.deepEqual(nativeCalls, [], 'static build never calls the native bridge');
     await web.close();
-    console.log(`PASS (static) project save/reopen/no-autoplay, v3/v1 → v6, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, newer-app revisions kept on rollback, export cancellation, PCM WAV (${bytes.length} bytes), browser storage despite a desktop token. Artifacts: ${temp}`);
+    console.log(`PASS (static) project save/reopen/no-autoplay, v3/v1 → v6, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, newer-app revisions kept on rollback and asked about on return, export cancellation, PCM WAV (${bytes.length} bytes), browser storage despite a desktop token. Artifacts: ${temp}`);
   } else {
   // Desktop: Save As ties the project to its file, and Save keeps that file current. The
   // bridge is mocked here; ProjectFilesTest covers the real file writes.
@@ -432,6 +452,6 @@ try {
     assert.equal(await tab.evaluate(() => !!window.__bckgrndClosed), false, 'Cancel keeps the app open');
     await quit.close();
   }
-  console.log(`PASS project save/reopen/no-autoplay, v3/v1 → v6, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, newer-app revisions kept on rollback, export cancellation, PCM WAV (${bytes.length} bytes), quit dialog promises recovery only when written and still current. Artifacts: ${temp}`);
+  console.log(`PASS project save/reopen/no-autoplay, v3/v1 → v6, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, newer-app revisions kept on rollback and asked about on return, export cancellation, PCM WAV (${bytes.length} bytes), quit dialog promises recovery only when written and still current. Artifacts: ${temp}`);
   }
 } finally { await context.close(); await browser.close(); }

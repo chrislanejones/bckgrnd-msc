@@ -1402,3 +1402,33 @@ is still open, and merging it is the owner's call), so merging main would have d
   Rust not rerun: `engine-core` is unchanged by the merge.
 - MCP: the 173 vendored files (engine, library, contracts, shared runtime, fixtures) are
   byte-identical to this build, so the MCP branch (`fbbeed8`) needs no resync.
+
+# rc.5 review fixes (12-21-2026)
+
+CodeRabbit reviewed the guard as merged into the 1.1 PR (#38). Its findings, checked against
+the code and fixed on the guard branch (PR #40), after the rc.5 candidate:
+
+| Commit | What |
+|---|---|
+| `15af8dc` | Recovery writes compare an older version's stored copy after migrating it (PHP: `Contract::migrate`, as the request; browser: `asCurrentVersion`). Open asks before editing a saved copy that lacks a readable recovery copy, at any revision. |
+| `924ed35`, `953b314` | The return case's test names and dialog handling. |
+
+- **Held copy (inline, in rc.5).** `recover()` reported false for an older app's recovery
+  copy opened and written back unchanged, so the desktop quit dialog said quitting loses
+  the work. The copy was kept. The new PHPUnit case fails without the fix. The browser store
+  changed only to match the PHP one: its result is used only by the desktop quit dialog,
+  which goes through PHP.
+- **Return from a rollback (Major).** The guarded older build can save past a newer app's
+  unsaved work. Back on the newer app, Open warned only for unsaved work above the saved
+  revision, so editing replaced that work without asking. Normally a readable recovery copy
+  is always above the saved one, so the wider check changes nothing outside this state.
+  The new `verify-projects` case fails on the old warning (run against a static build with
+  `ProjectMenu.tsx` from `eb2753b`).
+- **Switching projects during a rollback (Minor).** Not changed. Switching with unsaved
+  edits always writes a recovery copy first, and never discards. When the store refuses
+  the copy, the notice names Save As, which always works and unblocks the switch.
+- Gates on `953b314`: `verify:web` 14/14, `verify:desktop` 16/16 (PHPUnit 353 tests, 31,687
+  assertions, 1 skipped), phone PHPUnit 49 tests / 822 assertions, WebView 55/55
+  (emulation), typecheck clean, lint 5 old warnings. Rust not rerun (`engine-core`
+  unchanged).
+- Whether to recut rc.5 for this is the owner's call.

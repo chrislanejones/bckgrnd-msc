@@ -258,6 +258,18 @@ final class ProjectFilesTest extends TestCase
         $this->assertSame($bytes, file_get_contents($this->dir.'/release-test.json'));
         $this->assertTrue($store->write($theirs, null), 'the saved r2 is this same music');
     }
+    public function test_a_recovery_copy_from_the_previous_version_is_the_same_music(): void
+    {
+        // An older app's r2 recovery copy, opened here (read as the current version, still r2)
+        // and written back on quit: the store already keeps it, so the quit dialog may say so.
+        $old = $this->snapshot(2); $old['project']['version'] = Contract::VERSION - 1; $old['project']['name'] = 'Older app';
+        $bytes = $this->seed(['current' => $this->snapshot(1), 'recovery' => $old]);
+        $mine = $this->snapshot(2); $mine['project']['name'] = 'Older app';
+        $this->assertTrue((new ProjectFiles($this->dir))->write($mine, null), 'the older recovery copy is this same music');
+        $this->assertSame($bytes, file_get_contents($this->dir.'/release-test.json'), 'and is kept as the older app wrote it');
+        $mine['project']['name'] = 'Changed';
+        $this->assertFalse((new ProjectFiles($this->dir))->write($mine, null), 'different music at r2 is still not kept');
+    }
     public function test_a_newer_snapshot_format_counts_as_a_newer_app(): void
     {
         $future = $this->snapshot(7); $future['version'] = 2;
