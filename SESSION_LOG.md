@@ -1328,3 +1328,60 @@ Playwright wants a newer headless shell than the image has, so the checks ran wi
 2. Listening on real speakers: each preset at matched level, and makeup values to suit.
 3. Keep 1.0 (Night 22 hardware acceptance) separate; merge 1.1 only after 1.0 ships.
 
+# 1.0 rollback guard (12-19-2026)
+
+The owner chose to guard 1.0 against the two rollback findings on 1.1's PR #38 (Chris,
+12-19-2026). Branch `claude/1.0-keep-newer-project-records` from rc.4 `007b503`. Details and
+gates: [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md), "1.0 rollback guard". The MCP has
+no project store and is unchanged.
+
+| Decision | Why |
+|---|---|
+| Keep, don't migrate or hide, a revision from a newer app | This build can't read it, so it can't tell whether the work was carried forward. |
+| Save refuses rather than writing a new identity itself | Save As already does that, with the person's say. |
+| Autosave refuses loudly | Writing nowhere quietly would claim a recovery copy that doesn't exist. |
+| Delete still deletes | An explicit, confirmed choice; unchanged from rc.4. |
+
+Run `verify-projects` through `verify:web` or `verify:desktop`. The suite sets
+`LANG=C.UTF-8` when the locale is empty. Run directly in a container without one, Chromium
+can't use the check's `é` temp path, and the file import never fires (main too).
+
+# 1.0.0-rc.5 (12-20-2026)
+
+Chris asked for rc.5 (12-19-2026): rc.4 plus the rollback guard. Candidate `148f81a` on
+`claude/1.0-keep-newer-project-records` (PR #40). Release note:
+[docs/releases/1.0.0-rc.5.md](docs/releases/1.0.0-rc.5.md). Record:
+[2026-12-20-1.0.0-rc.5.json](docs/releases/2026-12-20-1.0.0-rc.5.json). Nothing tagged,
+published, deployed or merged.
+
+| Commit | What |
+|---|---|
+| `c0273e0` | Desktop version `1.0.0-rc.5` |
+| `4c081cf` | `build-shared` empties `public/shared` first |
+| `148f81a` | Vite empties its assets folder first |
+
+**Two build-hygiene bugs, found while packaging.** Both folders are git-ignored, so the
+manifest said `dirty: false` both times.
+
+- **`public/shared`:** comparing the build with the MCP's vendored files turned up a
+  `dynamics.d.ts` that 1.1's branch had left there. It was in the 1.0 build id. A fresh
+  worktree at the same commit built `ebc87828…`, and the main checkout built `3e7d1f8c…`.
+- **`public/build/assets`:** it held five engine `.wasm` files and three export workers.
+  The desktop package copies `public/`, so a 1.1 engine would have shipped inside the 1.0
+  packages. The static `dist/` was clean: it copies only what the app references.
+
+Both fixes went in before any artifact was kept. The package audit now checks that the
+assets folder holds one engine.
+
+## How it was built here
+
+| | |
+|---|---|
+| Network | The session moved onto the `bckgrnd-msc` environment, which allows `bin.nativephp.com` (NativePHP's PHP binary), `sh.rustup.rs` and `deb.debian.org`. |
+| PHP + Node | `native:build` needs PHP 8.4 and Node together. Used a local image `FROM php:8.4-cli` with `zip`, `xz-utils`, `fakeroot`, `binutils` and Composer 2. The host's Node 22.23.5 and Rust 1.98.1 were mounted in. |
+| Composer dists | api.github.com and codeload.github.com zipballs are refused for repositories not attached to this session; anonymous git reads are allowed. Each of the 80 production packages was fetched over git at its locked commit and `git archive`d: the same export-ignore-aware archive GitHub's zipball is made from. These went into Composer's cache under its own key (`sha1(dist url)`; GitHub dists carry no checksum). Checked: 79 are strict subsets of the installed `vendor/` (which came from source), with every file identical. `nativephp/desktop` differs only in the files `prepare-native` and `native:install` patch in the host copy. |
+| Hosting image | Built from `git archive 148f81a` with a local copy of the `Dockerfile`. The copy adds the session proxy's CA and HTTPS Debian sources (plain HTTP is refused) to both stages, and bind-mounts the Composer cache for `composer install`. Nothing else changed, and the cache isn't in the image. So the image isn't byte-identical to one built elsewhere. |
+| Installs | A throwaway user `rc5tester`. The tar went through `install-linux.sh`; the `.deb` went through apt on this Ubuntu 24.04 container. `xdotool`, `xclip` and `iproute2` were installed for `verify-native`, and the offline run used `unshare -n` with only loopback up. |
+
+No rc.4 package was at hand, so both installs were fresh. **The rc.4 → rc.5 upgrade was not
+run.**

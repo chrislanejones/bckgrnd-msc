@@ -52,6 +52,24 @@ final class ProjectFiles
         return $project;
     }
 
+    /** Mirrors NEWER_SAVED and NEWER_RECOVERY in frontend/lib/project-store.ts. */
+    public const NEWER_SAVED = "A newer version of the app saved this project, and this version can't open that copy, so it isn't replaced. Save As keeps your work as a new project.";
+    public const NEWER_RECOVERY = "A newer version of the app left unsaved work for this project, and this version can't open it, so it is kept. Save, or Save As, to keep these changes.";
+
+    /**
+     * A stored revision this build can't read: a newer snapshot format or project version,
+     * written by a newer app before a rollback to this one. It stays where it is: this
+     * build can neither open it nor tell whether its work was carried forward, so nothing
+     * it saves may retire it. Mirrors `fromNewerApp()` in frontend/lib/project-store.ts.
+     */
+    public static function fromNewerApp(mixed $entry): bool
+    {
+        $field = static fn (mixed $e, string $k): mixed => is_object($e) ? ($e->{$k} ?? null) : (is_array($e) ? ($e[$k] ?? null) : null);
+        $format = $field($entry, 'version');
+        $project = $field($field($entry, 'project'), 'version');
+        return (is_int($format) && $format > 1) || (is_int($project) && $project > Contract::VERSION);
+    }
+
     public static function validate(array $s): void
     {
         $version = $s['project']['version'] ?? null;
@@ -76,7 +94,13 @@ final class ProjectFiles
         if ($normalized != self::asCurrentVersion($s['project'])) throw new RuntimeException('Project contains invalid values or unsupported fields.');
     }
 
-    public function write(array $snapshot, ?int $expected): void
+    /**
+     * Save ($expected is the revision it replaces) or keep a recovery copy ($expected null).
+     * True when the store holds this snapshot afterwards. A recovery write that finds this
+     * revision already stored returns whether that stored copy is the same music: false
+     * means another window saved different work first, and these edits are kept nowhere.
+     */
+    public function write(array $snapshot, ?int $expected): bool
     {
         self::validate($snapshot);
         $snapshot['project'] = Contract::migrate($snapshot['project']);
@@ -92,16 +116,31 @@ final class ProjectFiles
             $record = $stored instanceof \stdClass ? get_object_vars($stored) : [];
             $revision = static fn (mixed $entry): int => is_object($entry) ? (int) ($entry->revision ?? 0) : (int) ($entry['revision'] ?? 0);
             if ($expected === null) {
-                if (max($revision($record['current'] ?? null), $revision($record['recovery'] ?? null)) >= $snapshot['revision']) return;
+                if (self::fromNewerApp($record['recovery'] ?? null)) throw new RuntimeException(self::NEWER_RECOVERY);
+                if (max($revision($record['current'] ?? null), $revision($record['recovery'] ?? null)) >= $snapshot['revision']) return self::holds($record, $snapshot);
                 $record['recovery'] = $snapshot;
             } else {
                 if ($revision($record['current'] ?? null) !== $expected || $snapshot['revision'] < $expected) throw new RuntimeException('This project changed in another window. Save As to preserve both versions.');
+                // Saving moves the current revision to Previous and drops the old Previous.
+                if (self::fromNewerApp($record['current'] ?? null) || (isset($record['current']) && self::fromNewerApp($record['previous'] ?? null))) throw new RuntimeException(self::NEWER_SAVED);
                 if (isset($record['current'])) $record['previous'] = $record['current'];
                 $record['current'] = $snapshot;
-                if ($revision($record['recovery'] ?? null) <= $snapshot['revision']) unset($record['recovery']);
+                if (!self::fromNewerApp($record['recovery'] ?? null) && $revision($record['recovery'] ?? null) <= $snapshot['revision']) unset($record['recovery']);
             }
             self::atomicWrite($path, json_encode($record, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+            return true;
         } finally { flock($lock, LOCK_UN); fclose($lock); }
+    }
+
+    /** The record already keeps this revision's music, as its saved copy or its recovery copy. */
+    private static function holds(array $record, array $snapshot): bool
+    {
+        $music = static fn (mixed $p): mixed => json_decode(json_encode($p, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+        foreach (['current', 'recovery'] as $slot) {
+            $entry = $record[$slot] ?? null;
+            if (is_object($entry) && ($entry->revision ?? null) === $snapshot['revision'] && $music($entry->project ?? null) === $music($snapshot['project'])) return true;
+        }
+        return false;
     }
 
     /** Write a project out where the person asked for it, keeping what was there as .bak. */

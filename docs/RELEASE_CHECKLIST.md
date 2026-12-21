@@ -320,3 +320,85 @@ review fixes `79c88f3` and `bc49f44`, from rc.4 `007b503`); MCP branch of the sa
 - [ ] **Listening on real speakers**: each preset at matched level; makeup values. Not done (no hardware attached).
 - [ ] Owner: review and merge the 1.1 PRs after 1.0 ships; release notes mention v6 files and 1.0.
 
+## 1.0 rollback guard (12-19-2026)
+
+Owner decision (Chris, 12-19-2026): before 1.0 ships, make it safe to roll back from 1.1 to 1.0
+against the same project store. 1.1 writes project v6, which 1.0 can't open. Without this guard,
+1.0 could retire that work. Saving from the older Previous or an import could move the v6
+current aside, and a second Save would drop it. Save or autosave could also replace a v6
+recovery copy. Branch `claude/1.0-keep-newer-project-records`, from rc.4 `007b503`. Nothing
+tagged, published, deployed or merged.
+
+- [x] All three stores (browser IndexedDB, desktop and phone `ProjectFiles`) keep any revision
+  written by a newer app (`fromNewerApp`: snapshot format above 1, or project version above this
+  build's). Save refuses to move one out of current or drop one from Previous, and says so:
+  Save As keeps the work as a new project. Save keeps a newer recovery copy at any revision.
+  Autosave refuses to replace one, and says Save or Save As keeps the changes.
+- [x] The Open warning ("Editing it will replace that work") no longer shows for a newer
+  recovery copy, because the store now keeps it.
+- [x] Desktop quit with unsaved work: the dialog says "A recovery copy stays in Projects" only
+  if one was written. When the store refuses it too, the dialog says quitting loses the
+  changes and points to Save As or Download project file. Before, it promised a copy whatever
+  happened (review on PR #40). `recover()` now reports whether the store holds these edits,
+  so this also covers a recovery write that did nothing because another window saved the
+  same revision first. That gap was already in rc.4.
+- [x] PHPUnit: six new store tests (five for the guard, four of which fail without it; one for
+  `recover()`). `verify-projects`: a seeded
+  rollback in IndexedDB (Previous → Save refused, both revisions intact, Save As works; newer
+  recovery kept through autosave and two Saves; no Open warning).
+- [x] Gates on build `a86c2abe335f`: `verify:web` 14/14, `verify:desktop` 16/16 (PHPUnit 352,
+  1 skipped), phone PHPUnit 49/49 and WebView 55/55 (emulation), typecheck clean, lint 5 old
+  warnings. The quit check's refused and not-kept cases fail without their fixes. Rust not rerun (`engine-core`
+  unchanged). No hardware run.
+- [x] Owner: this is `1.0.0-rc.5` (Chris, 12-19-2026). Cut on 12-20-2026; see below.
+- [ ] After merge: merge main into the 1.1 branch (`claude/night23-mix-bus-compression`), so 1.1
+  also keeps v7 and later.
+
+### 1.0.0-rc.5 (12-20-2026)
+
+Candidate `148f81a` (version `c0273e0`, build fixes `4c081cf` and `148f81a`). Release note:
+[releases/1.0.0-rc.5.md](releases/1.0.0-rc.5.md). Nothing tagged, published, deployed or merged.
+
+- [x] Build id `a4a7e986b074…`, `dirty: false`, in `public/` and `dist/`. A fresh worktree at
+  the full sha, with the engine rebuilt from source, built the same id and engine (`9fa823f3…`).
+- [x] Two build-hygiene fixes, found while packaging. `public/shared` and Vite's assets
+  folder now start empty, so another branch's build can't leak into the build id or the
+  desktop package.
+- [x] Gates on `148f81a`:
+  - `verify:web` 14/14 and `verify:desktop` 16/16 (PHPUnit 352 tests, 31,684 assertions,
+    1 skipped; UI 1,226 checks).
+  - Typecheck clean; lint 0 errors and the same 5 warnings.
+  - Phone PHPUnit 49 tests, 822 assertions, the same as at `007b503`. rc.4's record says
+    837; that came from another checkout. Phone WebView 55/55 (emulation).
+  - Rust not rerun: `engine-core` is unchanged, and the engine rebuilt from source is
+    byte-identical.
+- [x] Linux tar and `.deb` from `148f81a`; package audit 18/18. Both carry:
+  - the build id, the commit, `dirty: false`, the engine and the 20 variation files;
+  - an assets folder of 8 files with one engine, and no 1.1 code;
+  - no `.pnpm-store`, `test_files` or `mobile/`, and a `.env` with only `LOG_*`.
+
+  The `.deb` is `1.0.0~rc.5` amd64, category Audio/Music.
+- [x] Tar via `install-linux.sh` as a normal user: `verify-native` 3/3 in Xvfb (online, with
+  no network, and after remove + reinstall). The projects were unchanged by the reinstall
+  (8 files).
+- [x] `.deb` via apt (this Ubuntu 24.04 container): the installed manifest has the build id.
+  `verify-native` passed on `/opt/bckgrnd-msc/bckgrnd-msc`, and apt remove + install kept
+  the projects (12 files).
+- [x] Hosting image from `git archive 148f81a`: 22/22 on 127.0.0.1. The image is
+  `sha256:088cc00583b7…`; it was built with a local `Dockerfile` copy that adds only the
+  session's proxy CA, HTTPS Debian sources and a Composer cache mount (see SESSION_LOG).
+  Its build id differs only by the variation catalog, which the Dockerfile doesn't build.
+  Not pushed or deployed.
+- [x] MCP: no resync. Its 150 vendored files are byte-identical to the `148f81a` build, with
+  nothing extra; it stays `1.0.0-rc.3`.
+- [x] `SHA256SUMS` verifies all five files.
+- [ ] **Not run:** the rc.4 → rc.5 upgrade (no rc.4 package was at hand; both installs were
+  fresh), a real-desktop install and menu launch, a listening pass, a Pixel 5, Windows,
+  macOS and iOS.
+- [x] Known issue, kept out of rc.5 (Chris, 12-20-2026): at desktop quit after a failed save,
+  an edit made during the recovery write isn't in the copy, yet the dialog promises it. Fixed
+  after the candidate in `a6829e0`: the window stays open and says to close again. The new
+  `verify-projects` case fails on the old handler.
+- [ ] Owner: create tag `v1.0.0-rc.5` on `148f81a` if wanted (not created). Merging PR #40
+  is also the owner's call.
+
