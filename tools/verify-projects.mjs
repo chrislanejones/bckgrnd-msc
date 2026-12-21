@@ -94,14 +94,15 @@ async function rollback() {
     assert.deepEqual(r.recovery, unsaved, 'two saves past its revision leave the newer recovery copy as it was'); }
 
   // And back again: the newer app, now this build, finds the older app's saves past its
-  // unsaved work. Opening the saved copy asks first; Recover keeps that work above it.
+  // unsaved work. Opening the saved copy asks first, and Recover saves that work above it.
   const back = { ...saved, id: 'rollback-return', revision: saved.revision + 4, project: { ...saved.project, name: 'Return saved' } };
   const left = { ...back, revision: saved.revision + 2, project: { ...saved.project, name: 'Return unsaved' } };
   await put(back.id, { current: back, recovery: left });
   await page.reload(); await page.waitForFunction(() => !!window.__BCKGRND_PROJECT__?.()); await menu();
-  let asked = ''; const answer = (d) => { asked = d.message(); void d.dismiss(); }; page.on('dialog', answer);
+  // The page's own handler accepts the question, so Open goes ahead; this one only reads it.
+  let asked = ''; const answer = (d) => { asked = d.message(); }; page.on('dialog', answer);
   await row('Return saved').getByRole('button', { name: 'Open', exact: true }).click();
-  for (let i = 0; !asked && i < 50; i++) await page.waitForTimeout(100);
+  await said('Opened Return saved');
   page.off('dialog', answer);
   assert.match(asked, new RegExp(`unsaved work at r${left.revision} that the saved r${back.revision} doesn't include`), asked);
   assert.match(asked, /Choose Cancel, then Recover, to keep it/);
