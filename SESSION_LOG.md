@@ -1276,3 +1276,92 @@ worktree's vendored `.git` folders.
 2. Owner: GO or keep rc; then tag, deploy, publish. (Done: PRs #34 and #35 merged; MCP stays rc.3 and ADR-036 accepted, Chris, 12-14-2026.)
 3. After 1.0: `*/Tests` exclusion, native Save for JSON (new bridge action), phone mixer convergence,
    the Pixel 5 pass, dynamics (1.1).
+
+# 1.0 rollback guard (12-19-2026)
+
+The owner chose to guard 1.0 against the two rollback findings on 1.1's PR #38 (Chris,
+12-19-2026). Branch `claude/1.0-keep-newer-project-records` from rc.4 `007b503`. Details and
+gates: [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md), "1.0 rollback guard". The MCP has
+no project store and is unchanged.
+
+| Decision | Why |
+|---|---|
+| Keep, don't migrate or hide, a revision from a newer app | This build can't read it, so it can't tell whether the work was carried forward. |
+| Save refuses rather than writing a new identity itself | Save As already does that, with the person's say. |
+| Autosave refuses loudly | Writing nowhere quietly would claim a recovery copy that doesn't exist. |
+| Delete still deletes | An explicit, confirmed choice; unchanged from rc.4. |
+
+Run `verify-projects` through `verify:web` or `verify:desktop`. The suite sets
+`LANG=C.UTF-8` when the locale is empty. Run directly in a container without one, Chromium
+can't use the check's `é` temp path, and the file import never fires (main too).
+
+# 1.0.0-rc.5 (12-20-2026)
+
+Chris asked for rc.5 (12-19-2026): rc.4 plus the rollback guard. Candidate `148f81a` on
+`claude/1.0-keep-newer-project-records` (PR #40). Release note:
+[docs/releases/1.0.0-rc.5.md](docs/releases/1.0.0-rc.5.md). Record:
+[2026-12-20-1.0.0-rc.5.json](docs/releases/2026-12-20-1.0.0-rc.5.json). Nothing tagged,
+published, deployed or merged.
+
+| Commit | What |
+|---|---|
+| `c0273e0` | Desktop version `1.0.0-rc.5` |
+| `4c081cf` | `build-shared` empties `public/shared` first |
+| `148f81a` | Vite empties its assets folder first |
+
+**Two build-hygiene bugs, found while packaging.** Both folders are git-ignored, so the
+manifest said `dirty: false` both times.
+
+- **`public/shared`:** comparing the build with the MCP's vendored files turned up a
+  `dynamics.d.ts` that 1.1's branch had left there. It was in the 1.0 build id. A fresh
+  worktree at the same commit built `ebc87828…`, and the main checkout built `3e7d1f8c…`.
+- **`public/build/assets`:** it held five engine `.wasm` files and three export workers.
+  The desktop package copies `public/`, so a 1.1 engine would have shipped inside the 1.0
+  packages. The static `dist/` was clean: it copies only what the app references.
+
+Both fixes went in before any artifact was kept. The package audit now checks that the
+assets folder holds one engine.
+
+## How it was built here
+
+| | |
+|---|---|
+| Network | The session moved onto the `bckgrnd-msc` environment, which allows `bin.nativephp.com` (NativePHP's PHP binary), `sh.rustup.rs` and `deb.debian.org`. |
+| PHP + Node | `native:build` needs PHP 8.4 and Node together. Used a local image `FROM php:8.4-cli` with `zip`, `xz-utils`, `fakeroot`, `binutils` and Composer 2. The host's Node 22.23.5 and Rust 1.98.1 were mounted in. |
+| Composer dists | api.github.com and codeload.github.com zipballs are refused for repositories not attached to this session; anonymous git reads are allowed. Each of the 80 production packages was fetched over git at its locked commit and `git archive`d: the same export-ignore-aware archive GitHub's zipball is made from. These went into Composer's cache under its own key (`sha1(dist url)`; GitHub dists carry no checksum). Checked: 79 are strict subsets of the installed `vendor/` (which came from source), with every file identical. `nativephp/desktop` differs only in the files `prepare-native` and `native:install` patch in the host copy. |
+| Hosting image | Built from `git archive 148f81a` with a local copy of the `Dockerfile`. The copy adds the session proxy's CA and HTTPS Debian sources (plain HTTP is refused) to both stages, and bind-mounts the Composer cache for `composer install`. Nothing else changed, and the cache isn't in the image. So the image isn't byte-identical to one built elsewhere. |
+| Installs | A throwaway user `rc5tester`. The tar went through `install-linux.sh`; the `.deb` went through apt on this Ubuntu 24.04 container. `xdotool`, `xclip` and `iproute2` were installed for `verify-native`, and the offline run used `unshare -n` with only loopback up. |
+
+No rc.4 package was at hand, so both installs were fresh. **The rc.4 → rc.5 upgrade was not
+run.**
+
+# rc.5 review fixes (12-21-2026)
+
+CodeRabbit reviewed the guard as merged into the 1.1 PR (#38). Its findings, checked against
+the code and fixed on the guard branch (PR #40), after the rc.5 candidate:
+
+| Commit | What |
+|---|---|
+| `15af8dc` | Recovery writes compare an older version's stored copy after migrating it (PHP: `Contract::migrate`, as the request; browser: `asCurrentVersion`). Open asks before editing a saved copy that lacks a readable recovery copy, at any revision. |
+| `924ed35`, `953b314` | The return case's test names and dialog handling. |
+
+- **Held copy (inline, in rc.5).** `recover()` reported false for an older app's recovery
+  copy opened and written back unchanged, so the desktop quit dialog said quitting loses
+  the work. The copy was kept. The new PHPUnit case fails without the fix. The browser store
+  changed only to match the PHP one: its result is used only by the desktop quit dialog,
+  which goes through PHP.
+- **Return from a rollback (Major).** The guarded older build can save past a newer app's
+  unsaved work. Back on the newer app, Open warned only for unsaved work above the saved
+  revision, so editing replaced that work without asking. Normally a readable recovery copy
+  is always above the saved one, so the wider check changes nothing outside this state.
+  The new `verify-projects` case fails on the old warning (run against a static build with
+  `ProjectMenu.tsx` from `eb2753b`).
+- **Switching projects during a rollback (Minor).** Not changed. Switching with unsaved
+  edits always writes a recovery copy first, and never discards. When the store refuses
+  the copy, the notice names Save As, which always works and unblocks the switch.
+- Gates on `953b314`: `verify:web` 14/14, `verify:desktop` 16/16 (PHPUnit 353 tests, 31,687
+  assertions, 1 skipped), phone PHPUnit 49 tests / 822 assertions, WebView 55/55
+  (emulation), typecheck clean, lint 5 old warnings. Rust not rerun (`engine-core`
+  unchanged).
+- Owner decision (Chris, 12-21-2026): rc.5 stays at `148f81a`; the held-copy bug is a known
+  issue, fixed after the candidate.

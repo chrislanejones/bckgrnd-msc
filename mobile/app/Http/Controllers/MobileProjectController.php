@@ -39,9 +39,9 @@ final class MobileProjectController
                     return response()->json(['ok' => true]);
                 case 'recover':
                     $data = $request->validate(['snapshot' => 'required|array']);
-                    $files->write($data['snapshot'], null);
+                    $kept = $files->write($data['snapshot'], null);
 
-                    return response()->json(['ok' => true]);
+                    return response()->json(['ok' => true, 'kept' => $kept]);
                 case 'remove':
                     $files->remove((string) $request->input('id'));
 

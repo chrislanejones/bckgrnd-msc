@@ -18,7 +18,7 @@ export async function nativeAction<T = { cancelled?: boolean; path?: string; doc
 export class NativeProjectStore implements ProjectStore {
   list() { return nativeAction<ProjectRecord[]>('list'); }
   async write(snapshot: Snapshot, expectedRevision: number) { await nativeAction('write', { snapshot, expectedRevision }); }
-  async recover(snapshot: Snapshot) { await nativeAction('recover', { snapshot }); }
+  async recover(snapshot: Snapshot) { return (await nativeAction<{ kept?: boolean }>('recover', { snapshot })).kept === true; }
   async remove(id: string) { await nativeAction('remove', { id }); }
 }
 
@@ -35,7 +35,7 @@ async function mobileAction<T = unknown>(action: string, body: unknown = {}): Pr
 export class MobileProjectStore implements ProjectStore {
   list() { return mobileAction<ProjectRecord[]>('list'); }
   async write(snapshot: Snapshot, expectedRevision: number) { await mobileAction('write', { snapshot, expectedRevision }); }
-  async recover(snapshot: Snapshot) { await mobileAction('recover', { snapshot }); }
+  async recover(snapshot: Snapshot) { return (await mobileAction<{ kept?: boolean }>('recover', { snapshot })).kept === true; }
   async remove(id: string) { await mobileAction('remove', { id }); }
 }
 declare global {
