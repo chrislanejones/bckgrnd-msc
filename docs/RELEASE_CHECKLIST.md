@@ -351,8 +351,13 @@ tagged, published, deployed or merged.
   warnings. The quit check's refused and not-kept cases fail without their fixes. Rust not rerun (`engine-core`
   unchanged). No hardware run.
 - [x] Owner: this is `1.0.0-rc.5` (Chris, 12-19-2026). Cut on 12-20-2026; see below.
-- [ ] After merge: merge main into the 1.1 branch (`claude/night23-mix-bus-compression`), so 1.1
-  also keeps v7 and later.
+- [x] The guard is in the 1.1 branch (`claude/night23-mix-bus-compression`), so 1.1 also keeps
+  v7 and later. PR #40 wasn't merged yet, so the guard branch (`eb2753b`) was merged straight
+  in (`c6b2059`, 12-21-2026); merging main after PR #40 only adds the merge commit. Gates on
+  `c6b2059`: `verify:web` 16/16, `verify:desktop` 18/18 (PHPUnit 365, 1 skipped), phone
+  PHPUnit 49 tests / 831 assertions and WebView 55/55 (emulation), typecheck clean, lint 5 old
+  warnings. MCP: all 173 vendored files byte-identical to this build, so no resync.
+- [ ] After PR #40 merges: merge main into the 1.1 branch.
 
 ### 1.0.0-rc.5 (12-20-2026)
 

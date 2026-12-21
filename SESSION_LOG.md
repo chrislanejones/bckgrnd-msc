@@ -1385,3 +1385,20 @@ assets folder holds one engine.
 
 No rc.4 package was at hand, so both installs were fresh. **The rc.4 → rc.5 upgrade was not
 run.**
+
+# 1.1 branch: rollback guard merged in (12-21-2026)
+
+The 1.0 guard and rc.5 (`claude/1.0-keep-newer-project-records`, `eb2753b`, PR #40) were merged
+into `claude/night23-mix-bus-compression` as `c6b2059`. Main hadn't moved from `007b503` (PR #40
+is still open, and merging it is the owner's call), so merging main would have done nothing.
+
+- The guard compares against the build's own project version, so on 1.1 it keeps v7 and later
+  with no code change. Its PHPUnit and `verify-projects` cases already use `version + 1`.
+- Conflicts were only in `tools/verify-projects.mjs` (kept the guard's checks, with the 1.1
+  "v3/v1 → v6" label), `docs/RELEASE_CHECKLIST.md` and this log (both sections kept, by date).
+- Gates on `c6b2059`: `verify:web` 16/16, `verify:desktop` 18/18 (PHPUnit 365 tests, 31,712
+  assertions, 1 skipped; the late-edit quit case passes), phone PHPUnit 49 tests / 831
+  assertions, WebView 55/55 (emulation), typecheck clean, lint 0 errors and 5 old warnings.
+  Rust not rerun: `engine-core` is unchanged by the merge.
+- MCP: the 173 vendored files (engine, library, contracts, shared runtime, fixtures) are
+  byte-identical to this build, so the MCP branch (`fbbeed8`) needs no resync.
