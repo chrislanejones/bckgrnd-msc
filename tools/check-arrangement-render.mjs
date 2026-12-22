@@ -302,5 +302,57 @@ const refused = async (arrangement, settings = { sampleRate: 48000, tail: true }
   }
 }
 
+// ---- The worklet: what an arrangement moves reaches the idle deck (Night 26) ----------
+//
+// The real processor in Node, with the port and the base class stubbed. An auto mix starts
+// from the idle deck and the worklet's own copies, so both must hold the mix you hear.
+{
+  const out = await build({
+    entryPoints: [join(root, process.env.WORKLET_SOURCE ?? 'frontend/worklets/engine-processor.ts')], bundle: true, format: 'iife', platform: 'browser',
+    write: false, logLevel: 'silent', define: { 'import.meta.url': '""' }, alias: { '@wasm': wasmJs },
+  });
+  const posted = [];
+  let Processor;
+  const scope = {
+    AudioWorkletProcessor: class { port = { postMessage: (m) => posted.push(m), onmessage: null }; },
+    registerProcessor: (_, c) => { Processor = c; },
+  };
+  new Function(...Object.keys(scope), 'sampleRate', 'currentFrame', 'currentTime', out.outputFiles[0].text)(...Object.values(scope), 48000, 0, 0);
+  const p = new Processor();
+  const send = (m) => p.port.onmessage({ data: m });
+  const bytes = readFileSync(join(root, 'public/wasm/bckgrnd_msc_engine_bg.wasm'));
+  send({ type: 'init', wasm: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), sampleRate: 48000 });
+  const json = JSON.stringify(R.withFillStyles(source, lib.fillStyles, lib.beatFillStyles));
+  for (const deck of ['a', 'b']) send({ type: 'track', deck, json, generation: 1 });
+  const doc = R.emptyArrangement('warehouse', 126, { lengthBars: 4, initial, now: NOW });
+  doc.version = 2;
+  doc.events = [
+    { id: 's', kind: 'scene', at: 8, slot: 'sparse', crash: false },
+    { id: 'w', kind: 'sweep', at: 16, target: 'bass.volume', length: 32, from: 1, to: 0.25 },
+    { id: 'x', kind: 'sweep', at: 16, target: 'fx.filter', length: 32, to: 0.4 },
+  ];
+  const { compiled } = R.compileForRender(input(doc));
+  send({ type: 'arrangement', deck: 'a', cues: compiled.cues, scenes: compiled.scenes, length: compiled.lengthSteps, generation: 1 });
+  const block = [[new Float32Array(128), new Float32Array(128)]];
+  const [live, idle] = [new Float32Array(44), new Float32Array(44)];
+  const until = (step) => {
+    for (let i = 0; i < 20000 && p.engines.a.arrangement_step() < step && p.engines.a.arrangement_playing(); i += 1) p.process([], block, {});
+    // Past the next telemetry, which carries what moved.
+    for (let i = 0; i < 14; i += 1) p.process([], block, {});
+    p.engines.a.base_into(live); p.engines.b.base_into(idle);
+  };
+  const same = () => live.every((v, i) => Object.is(v, idle[i])) && p.stemVol[3] === live[12] && p.filterOpen === live[32];
+  until(9);
+  check('worklet: a scene the arrangement lands is on the idle deck and in the copies a mix starts from', same() && live.some((v, i) => i % 4 === 0 && i < 32 && Math.abs(v - Object.values(project.stems)[i / 4].volume) > 0.01));
+  until(24);
+  check('worklet: so is a sweep part way', same() && live[12] < 1 && live[12] > 0.25, `bass ${live[12].toFixed(3)}, idle ${idle[12].toFixed(3)}`);
+  until(50);
+  check('worklet: and its end, exactly', same() && live[12] === 0.25 && live[32] === Math.fround(0.4), `bass ${live[12]}, filter ${live[32]}`);
+  const pairs = posted.filter((m) => m.type === 'sweeps').map((m) => m.values);
+  const n = pairs.length;
+  for (let i = 0; i < 200; i += 1) p.process([], block, {});
+  check('worklet: the host is told while they move, and not after', n > 10 && pairs.every((v) => v.length % 2 === 0) && posted.filter((m) => m.type === 'sweeps').length === n && !posted.some((m) => m.type === 'error'), `${n} messages`);
+}
+
 console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');
 process.exit(failures.length ? 1 : 0);
