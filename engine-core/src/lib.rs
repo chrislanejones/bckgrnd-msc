@@ -1601,6 +1601,10 @@ impl Engine {
                 if self.build.is_some() {
                     self.build_onset(step);
                 }
+                //    Then an arrangement's sweeps, over whatever landed here.
+                if let Some(k) = arranged {
+                    self.arrangement_sweeps(k);
+                }
                 // 2. End a fill that has played its bar, and start one due here, after
                 //    the scene and before the notes, so the fill's first step plays.
                 self.scheduler.fill_onset(step);

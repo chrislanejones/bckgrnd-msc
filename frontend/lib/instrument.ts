@@ -26,6 +26,7 @@ import {
   type Project,
   type SceneSlotId,
   type Scenes,
+  SCENE_PARAMS,
 } from './contract';
 import {
   DYNAMICS_DEFAULT,
@@ -159,6 +160,7 @@ import {
   ARRANGEMENT_LOAD_REFUSAL,
   type CompiledArrangement,
 } from './arrangement-playback';
+import { sweepTarget } from './sweeps';
 
 /** The scene slot Fill → Drop leads into: the fourth, whatever it is named now. */
 const FILL_INTO_SLOT: SceneSlotId = 'drop';
@@ -948,6 +950,27 @@ export function useInstrument() {
       'fx.reverbDecay': p['fx.reverbDecay'],
       'fx.width': p['fx.width'],
     });
+  }
+
+  /**
+   * Move single controls to where an arrangement's sweeps have them, `[scene-vector slot,
+   * value]` pairs. Each goes through its own setter's updater, so two messages before a
+   * render add up. Display only, as `showMix`.
+   */
+  function showControls(pairs: readonly (readonly [number, number])[]) {
+    for (const [slot, value] of pairs) {
+      const stem = STEM_ORDER[slot >> 2];
+      if (stem) {
+        if (slot % 4 === 0) setVols((prev) => ({ ...(prev ?? ({} as Mix)), [stem]: value }));
+        else if (slot % 4 === 1) setSends((prev) => ({ ...prev, [stem]: value }));
+        continue;
+      }
+      const id = SCENE_PARAMS[slot - STEM_ORDER.length * 4];
+      if (id === 'fx.filter') setFilterState(value);
+      else if (id === 'fx.stereo') setStereoState(value);
+      else if (id === 'fx.low' || id === 'fx.mid' || id === 'fx.high') setBandsState((prev) => ({ ...prev, [id.slice(3)]: value }));
+      else if (id && id in EFFECT_DEFAULTS) setEffects((prev) => ({ ...prev, [id]: value }));
+    }
   }
 
   // Engine outcomes. Only `applied` changes what is active; everything else updates
@@ -2158,10 +2181,40 @@ export function useInstrument() {
       }),
     [],
   );
+  // Night 26: the controls an arrangement's sweeps move follow on screen, except one the
+  // user has moved since its sweep began, which is theirs (the engine lets go of it too).
+  // As for a Rise, a value sent before that write arrived must not undo it here.
+  const sweptByHand = useRef(new Set<number>());
+  useEffect(() => engine.onSceneWrite((slot) => void sweptByHand.current.add(slot)), []);
+  const showControlsRef = useRef(showControls);
+  showControlsRef.current = showControls;
+  useEffect(
+    () =>
+      engine.onSweeps((deck, values) => {
+        const current = playingDoc.current;
+        // Sent before a track or project load, delivered after it: not this run's.
+        if (!current || deck !== current.deck || generations.current[deck] !== current.generation) return;
+        const pairs: [number, number][] = [];
+        for (let i = 0; i + 1 < values.length; i += 2) {
+          const [slot, value] = [values[i]!, values[i + 1]!];
+          if (sweptByHand.current.has(slot)) continue;
+          // The engine speaks float32: at an end the document names, show that number itself.
+          const named = current.doc.events.flatMap((e) =>
+            e.kind === 'sweep' && sweepTarget(e.target)?.slot === slot ? [e.to, e.from ?? e.to] : []);
+          pairs.push([slot, named.find((v) => Math.fround(v) === value) ?? value]);
+        }
+        showControlsRef.current(pairs);
+      }),
+    [],
+  );
   useEffect(
     () =>
       engine.onSceneEvents((events) => {
         for (const e of events) {
+          if (e.kind === ARRANGEMENT_EVENT.sweepStarted) {
+            sweptByHand.current.delete(e.a);
+            continue;
+          }
           if (e.kind === ARRANGEMENT_EVENT.ended) {
             const why = ARRANGEMENT_END[e.a] ?? `reason ${e.a}`;
             setPlayback((p) => (p.status === 'playing' ? { ...p, status: 'ended', step: e.b, endedBy: e.a, message: e.a === 0 ? 'Arrangement played to the end.' : `Arrangement ended: ${why}.` } : p));
@@ -2228,6 +2281,7 @@ export function useInstrument() {
       const mix = start.mix as SceneMix;
       sendMix(mix);
       showMix(mix);
+      sweptByHand.current.clear();
       playingDoc.current = { doc, compiled, slots: scenes.slots, deck: liveDeck, generation: generations.current[liveDeck] };
       setPlayback({ status: 'playing', step: -1, lengthSteps: compiled.lengthSteps, seconds: compiled.seconds, notes: compiled.notes, endedBy: null, message: null });
       try {
@@ -2283,7 +2337,7 @@ export function useInstrument() {
     nudge: (id: string, dir: -1 | 1, by?: Snap) => arranger.nudge(id, dir, by),
     remove: (id: string) => arranger.remove(id),
     duplicate: (id: string) => arranger.duplicate(id),
-    insert: <K extends 'scene' | 'fill'>(kind: K, at: number, props?: InsertProps[K]) => arranger.insert(kind, at, props),
+    insert: <K extends 'scene' | 'fill' | 'sweep'>(kind: K, at: number, props?: InsertProps[K]) => arranger.insert(kind, at, props),
     update: (id: string, props: UpdateProps) => arranger.update(id, props),
     undo: () => arranger.undo(),
     redo: () => arranger.redo(),

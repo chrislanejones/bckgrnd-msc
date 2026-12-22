@@ -236,6 +236,7 @@ type WorkletMessage =
   | { type: 'patternsCancelResult'; deck: Deck; requestId: number; cancelled: boolean }
   | { type: 'buildCancelResult'; deck: Deck; requestId: number; cancelled: boolean }
   | { type: 'buildBase'; deck: Deck; requestId: number; values: number[] }
+  | { type: 'sweeps'; deck: Deck; values: number[] }
   | { type: 'gestureBeginResult'; deck: Deck; token: number; accepted: boolean }
   | { type: 'arrangementResult'; deck: Deck; refused: number };
 
@@ -253,6 +254,8 @@ const STALL_CHECK_MS = 250;
 type SceneEventListener = (events: readonly EngineEvent[]) => void;
 /** Where a running build has moved the live deck's base: 44 scene-vector values. */
 export type BuildBaseListener = (requestId: number, values: readonly number[]) => void;
+/** Where an arrangement's sweeps have moved `deck`: `[scene-vector slot, value]` pairs, flat. */
+export type SweepListener = (deck: Deck, pairs: readonly number[]) => void;
 /**
  * A scene-vector slot a mixer or effect setter wrote, and the value written: the slots
  * the engine's `touch` marks (`engine-core/src/build.rs`), told as the setter is called,
@@ -277,6 +280,7 @@ export class EngineHost {
   private errorListeners = new Set<ErrorListener>();
   private sceneListeners = new Set<SceneEventListener>();
   private buildBaseListeners = new Set<BuildBaseListener>();
+  private sweepListeners = new Set<SweepListener>();
   private sceneWriteListeners = new Set<SceneWriteListener>();
   /** `cancelScene` callers waiting on the worklet's answer, by request id. */
   private cancelWaiters = new Map<number, Array<(cancelled: boolean) => void>>();
@@ -488,6 +492,10 @@ export class EngineHost {
     }
     if (message.type === 'buildBase') {
       for (const listener of this.buildBaseListeners) listener(message.requestId, message.values);
+      return;
+    }
+    if (message.type === 'sweeps') {
+      for (const listener of this.sweepListeners) listener(message.deck, message.values);
       return;
     }
     if (message.type === 'gestureBeginResult') {
@@ -1065,6 +1073,12 @@ export class EngineHost {
   onBuildBase(listener: BuildBaseListener): () => void {
     this.buildBaseListeners.add(listener);
     return () => this.buildBaseListeners.delete(listener);
+  }
+
+  /** Controls an arrangement's sweeps are moving, ~30 Hz. Returns an unsubscribe function. */
+  onSweeps(listener: SweepListener): () => void {
+    this.sweepListeners.add(listener);
+    return () => this.sweepListeners.delete(listener);
   }
 
   /**

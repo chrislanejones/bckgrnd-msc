@@ -26,7 +26,7 @@ export {
 } from './arrangement';
 export type {
   Conflict as ArrangementConflict, Result as ArrangementEditResult, InsertProps, InsertKind, UpdateProps, Snap, SceneSlot,
-  SceneChange, Opened as OpenedArrangement, SceneEvent, FillEvent, RiseEvent, RepeatEvent,
+  SceneChange, Opened as OpenedArrangement, SceneEvent, FillEvent, RiseEvent, RepeatEvent, SweepEvent,
 } from './arrangement';
 export { withFillStyles } from './fills';
 export { stepsToSeconds } from './arrangement-playback';
@@ -56,3 +56,6 @@ export type { Sidechain, SidechainPreset } from './sidechain';
 // project or arrangement export with the app's own rule.
 export { checkNormalize, normalizeGainDb, LOUDNESS_TARGETS, LOUDNESS_LIMITS } from './loudness';
 export type { NormalizeSettings, LoudnessResult, LoudnessTarget, FileLoudness } from './loudness';
+// Night 26 (1.1): what an arrangement's sweeps can move, with their ranges and words.
+export { SWEEP_TARGETS, sweepTarget, sweepText } from './sweeps';
+export type { SweepSpec } from './sweeps';

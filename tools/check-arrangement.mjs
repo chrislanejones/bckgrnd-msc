@@ -34,6 +34,12 @@ async function load(source) {
   return import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`);
 }
 
+/** lib/sweeps.ts, bundled on its own. */
+async function sweepsModule() {
+  const out = await build({ entryPoints: [join(root, 'frontend/lib/sweeps.ts')], bundle: true, format: 'esm', platform: 'neutral', write: false, logLevel: 'silent' });
+  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
+}
+
 const perfSchema = JSON.parse(readFileSync(join(root, 'contracts/performance.json'), 'utf8'));
 const arrSchema = JSON.parse(readFileSync(join(root, 'contracts/arrangement.json'), 'utf8'));
 const AT = '2026-11-26T21:07:00.000Z';
@@ -81,8 +87,8 @@ async function runChecks(a, check) {
   // Contract.
   check('contract: initial, stemSettings and fillLength are the take contract\'s, word for word',
     ['initial', 'stemSettings', 'fillLength'].every((k) => JSON.stringify(arrSchema.$defs[k]) === JSON.stringify(perfSchema.$defs[k])));
-  check('contract: format and version', a.ARRANGEMENT_FORMAT === 'bckgrnd-msc/arrangement' && a.ARRANGEMENT_VERSION === 1
-    && arrSchema.properties.format.const === a.ARRANGEMENT_FORMAT && arrSchema.properties.version.const === 1);
+  check('contract: format and version', a.ARRANGEMENT_FORMAT === 'bckgrnd-msc/arrangement' && a.ARRANGEMENT_VERSION === 2
+    && arrSchema.properties.format.const === a.ARRANGEMENT_FORMAT && JSON.stringify(arrSchema.properties.version.enum) === '[1,2]');
 
   // fromTake.
   const take = takeWithEverything();
@@ -300,6 +306,48 @@ async function runChecks(a, check) {
     })());
   }
 
+  // Sweeps (Night 26, ADR-040).
+  {
+    const enumOf = arrSchema.$defs.sweep.properties.target.enum;
+    const { SWEEP_TARGETS } = await sweepsModule();
+    check('sweep: the contract names exactly the targets the app offers', JSON.stringify([...enumOf].sort()) === JSON.stringify(SWEEP_TARGETS.map((t) => t.id).sort()) && enumOf.length === 27);
+    check('sweep: every target has its own scene-vector slot, and a first value in its range', new Set(SWEEP_TARGETS.map((t) => t.slot)).size === 27
+      && SWEEP_TARGETS.every((t) => t.slot >= 0 && t.slot < 44 && t.to >= t.min && t.to <= t.max && t.max <= 6 && t.min >= 0));
+    const doc = { ...empty, lengthBars: 8, events: [] };
+    const el = editor(doc);
+    el.setSnap('beat');
+    check('sweep: an arrangement without one is still version 1', el.insert('scene', 0).ok && el.working.version === 1);
+    el.undo();
+    const r = el.insert('sweep', 18);
+    const get = () => el.working.events.find((e) => e.id === r.id);
+    check('sweep: inserted on the snap, the filter over 4 bars from where it is', r.ok && JSON.stringify({ ...get(), id: 0 }) === '{"id":0,"kind":"sweep","at":20,"target":"fx.filter","length":64,"to":0.3}', JSON.stringify(get()));
+    check('sweep: the document is version 2 with it, 1 again after undo, 2 after redo', el.working.version === 2 && el.undo() && el.working.version === 1 && el.redo() && el.working.version === 2);
+    check('sweep: named by its control and end', /^Filter sweep to .*Hz$/.test(a.eventName(get())), a.eventName(get()));
+    check('sweep: near the end it takes what is left', (() => { const e2 = editor(doc); const x = e2.insert('sweep', 120); return x.ok && e2.working.events[0].length === 8; })());
+    refuses('sweep: a second on the same control over it', el.insert('sweep', 40), /overlap: a control does one sweep at a time/);
+    check('sweep: one on another control over it, and one after it, are fine', el.insert('sweep', 40, { target: 'bass.volume', to: 0 }).ok && el.insert('sweep', 84, { length: 8 }).ok);
+    refuses('sweep: under a Rise', el.insert('rise', 32), /a Rise moves every control itself/);
+    refuses('sweep: a value out of its range', el.update(r.id, { to: 1.5 }), /Filter goes from 0 to 1/);
+    refuses('sweep: a start out of its range', el.update(r.id, { from: -1 }), /goes from/);
+    refuses('sweep: past the end', el.update(r.id, { length: 400 }), /end/);
+    refuses('sweep: a control it can\'t move', el.update(r.id, { target: 'fx.echoTime' }), /can't move fx.echoTime/);
+    refuses('sweep: no steps', el.update(r.id, { length: 0 }), /at least one step/);
+    refuses('sweep: a field it hasn\'t', el.update(r.id, { slot: 'drop' }), /./);
+    check('sweep: a start is set and cleared', el.update(r.id, { from: 1 }).ok && get().from === 1 && el.update(r.id, { from: null }).ok && !('from' in get()));
+    el.update(r.id, { from: 0.9, to: 0.1 });
+    check('sweep: another control starts from its own end, from where it is', el.update(r.id, { target: 'fx.reverbDecay' }).ok && get().to === 1.5 && !('from' in get()));
+    check('sweep: a control and its values in one edit', el.update(r.id, { target: 'lead.send', to: 0.5, from: 0 }).ok && get().to === 0.5 && get().from === 0);
+
+    const text = a.exportArrangement(el.working, NOW).json;
+    const back = a.openArrangementText(text);
+    check('sweep: saves and opens the same, and fits the contract', back.ok && JSON.stringify(back.arrangement.events) === JSON.stringify(el.working.events) && arrValid(JSON.parse(text)).length === 0, back.reason ?? arrValid(JSON.parse(text)).join('; '));
+    const file = (over, ev) => JSON.stringify({ ...JSON.parse(text), ...over, events: [{ id: 'x', kind: 'sweep', at: 0, target: 'fx.filter', length: 4, to: 0.5, ...ev }] });
+    refuses('sweep: a version 1 file with one', a.openArrangementText(file({ version: 1 }, {})), /version 1 but has a sweep/);
+    refuses('sweep: a file out of its control\'s range', a.openArrangementText(file({}, { to: 3 })), /out of range. Filter goes from 0 to 1/);
+    refuses('sweep: a file with an unknown control', a.openArrangementText(file({}, { target: 'master.level' })), /./);
+    refuses('sweep: a newer version', a.openArrangementText(file({ version: 3 }, {})), /version 3, newer than this app reads \(2\)/);
+  }
+
   // Duplicate in a long arrangement (CodeRabbit on MCP #6): each place it tries is an
   // indexed check, not two whole validations, and that check is validate's own answer.
   {
@@ -315,7 +363,7 @@ async function runChecks(a, check) {
     const slots = ['full', 'sparse', 'build', 'drop'];
     const randomEvent = (id, bars) => {
       const at = rnd(bars * 16 + 4);
-      switch (rnd(4)) {
+      switch (rnd(5)) {
         case 0: return { id, kind: 'scene', at, slot: slots[rnd(4)], crash: false };
         case 1: {
           const length = rnd(2) ? 'beat' : 'bar';
@@ -323,6 +371,7 @@ async function runChecks(a, check) {
           return { id, kind: 'fill', at, style: null, length, ...into };
         }
         case 2: return { id, kind: 'rise', at, slot: slots[rnd(4)], bars: [2, 4, 8][rnd(3)], withFill: rnd(2) === 1, crash: false };
+        case 3: return { id, kind: 'sweep', at, target: ['fx.filter', 'bass.volume'][rnd(2)], length: 1 + rnd(32), to: 0.5 };
         default: return { id, kind: 'repeat', at, division: [4, 8, 16][rnd(3)], length: 1 + rnd(12) };
       }
     };
@@ -386,8 +435,8 @@ async function runChecks(a, check) {
     };
     no('open: refuses garbage', 'not json at all', /not JSON/);
     no('open: refuses a project file', JSON.stringify({ format: 'bckgrnd-msc/project', version: 4 }), /This is a project file/);
-    no('open: refuses a newer version', JSON.stringify({ ...doc, version: 2 }), /version 2, newer than this app reads \(1\)/);
-    no('open: refuses version 0', JSON.stringify({ ...doc, version: 0 }), /version 0; this app reads version 1/);
+    no('open: refuses a newer version', JSON.stringify({ ...doc, version: 3 }), /version 3, newer than this app reads \(2\)/);
+    no('open: refuses version 0', JSON.stringify({ ...doc, version: 0 }), /version 0; this app reads versions 1 to 2/);
     no('open: refuses another format', JSON.stringify({ format: 'something/else' }), /Not an arrangement or a take/);
     no('open: refuses a schema miss, naming it', JSON.stringify({ ...doc, events: [{ ...doc.events[0], slot: 'chorus' }] }), /arrangement format \(events\[0\]/);
     no('open: refuses duplicate ids', JSON.stringify({ ...doc, events: [doc.events[0], { ...doc.events[1], id: doc.events[0].id }] }), /share the id/);
@@ -453,6 +502,13 @@ const MUTANTS = [
   ['newer versions open', 'if (d.version > ARRANGEMENT_VERSION) {', 'if (d.version > 99) {'],
   ['project files open as nothing in particular', "if (d.format === 'bckgrnd-msc/project') {", "if (d.format === 'nope') {"],
   ['schema misses open', 'if (errors.length > 0) {', 'if (errors.length > 99) {'],
+  ['a sweep file says version 1', "events.some((e) => e.kind === 'sweep') ? 2 : 1", '1'],
+  ['a version 1 file with a sweep opens', 'if (a.version < 2) return', 'if (false) return'],
+  ['an out-of-range sweep opens', 'if (bad) return { ok: false, reason: `The sweep at', 'if (false) return { ok: false, reason: `The sweep at'],
+  ['no overlapping-sweeps rule', 'j < group.length && group[j]!.at < spanOf(group[i]!)[1]', 'j < 0'],
+  ['no sweep-under-a-Rise rule', 'if (!overlaps(spanOf(group[i]!), spanOf(r))) continue;', 'continue;'],
+  ['a new control keeps the old value', 'n.to = target.to;', ''],
+  ['the indexed check misses overlapping sweeps', '|| (byTarget.get(x.target)?.(from, to) ?? false)', ''],
   ['duplicate ids open', 'if (ids.has(e.id)) return', 'if (false) return'],
 ];
 

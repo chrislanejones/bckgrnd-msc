@@ -250,3 +250,19 @@ A v7 project may carry it, after `dynamics`, only when it differs from the defau
 - It is separate from the tracks' built-in pump and from the MCP's ducking under a voice.
 - Fixtures: `tests/fixtures/contract/v7-*`, `v6-carrying-sidechain`. The decision is
   [ADR-038](../docs/adr/038-kick-sidechain-and-project-version-7.md) (draft).
+
+## Arrangement sweeps (arrangement version 2)
+
+`contracts/arrangement.json` is its own document, not part of a project. Version 2 adds the
+`sweep` event: one continuous control, from `at` to `to` over `length` steps.
+
+- A writer writes `"version": 2` only when there is a sweep, else 1. A reader takes both, and
+  refuses a version 1 file that carries one.
+- The schema bounds `from` and `to` loosely (0 to 6). A reader also checks them against the
+  target's range in `contracts/parameters.json`. Nothing is clamped.
+- `target` names 27 controls: each stem's `volume` and `send`, and the 11 continuous effects in
+  the scene vector. It never names the echo time, a mute, a solo, the master level, the tempo,
+  `dynamics` or `sidechain`.
+- Meaning and wire format: [ARRANGEMENT.md](../docs/ARRANGEMENT.md),
+  [ARRANGEMENT_PLAYBACK.md](../docs/ARRANGEMENT_PLAYBACK.md). The decision is
+  [ADR-040](../docs/adr/040-arrangement-sweeps-and-document-version-2.md) (draft).
