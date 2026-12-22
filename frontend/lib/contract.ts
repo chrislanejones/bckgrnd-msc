@@ -25,9 +25,10 @@ import {
 import type { StemId, TrackArrangement, TrackSummary } from './types';
 import { originalHarmony, readHarmony, type Harmony } from './harmony';
 import { dynamicsOf, readDynamics, type Dynamics } from './dynamics';
+import { readSidechain, sidechainOf, type Sidechain } from './sidechain';
 
 export const PROJECT_FORMAT = 'bckgrnd-msc/project';
-export const PROJECT_VERSION = 6;
+export const PROJECT_VERSION = 7;
 
 type Option = { value: number; label: string };
 
@@ -196,6 +197,11 @@ export type Project = {
    * leaves it out then, so an untouched project renders exactly as before.
    */
   dynamics?: Dynamics;
+  /**
+   * The kick sidechain (version 7, ADR-038, `contracts/sidechain.json`). Project-global
+   * and left out while it is the default, exactly as `dynamics` is.
+   */
+  sidechain?: Sidechain;
 };
 
 const PROJECT_PARAMS = PARAMETERS.filter((p) => p.scope === 'project').map((p) => p.id as ParamId);
@@ -381,7 +387,8 @@ const isEmptyMap = (v: unknown) => (isObj(v) && Object.keys(v).length === 0) || 
 /**
  * Read any supported document into a complete current-version project.
  *
- * Accepts version 6; version 5 (no `dynamics`, so off: only `version` changes);
+ * Accepts version 7; version 6 (no `sidechain`, so off: only `version` changes);
+ * version 5 (no `dynamics`, so off: only `version` changes);
  * version 4 (no `harmony`, so the track's own: nothing changes);
  * version 3 (every scene gains `crash: false`); version 2 (adds
  * empty `locks`); version 1 (adds the track's factory scenes, changing nothing else);
@@ -420,6 +427,7 @@ export function migrateProject(
   }
   if (version < 5 && 'harmony' in doc) throw new Error(`A version ${version} project cannot carry harmony.`);
   if (version < 6 && 'dynamics' in doc) throw new Error(`A version ${version} project cannot carry dynamics.`);
+  if (version < 7 && 'sidechain' in doc) throw new Error(`A version ${version} project cannot carry sidechain.`);
 
   const track = lookup(String(doc.trackId ?? ''));
   if (!track) throw new Error(`Unknown track: ${String(doc.trackId ?? '')}`);
@@ -458,6 +466,7 @@ export function migrateProject(
   }
   // Read strictly and kept as written: a malformed setting refuses the project.
   const dynamics = version >= 6 && 'dynamics' in doc ? readDynamics(doc.dynamics) : undefined;
+  const sidechain = version >= 7 && 'sidechain' in doc ? readSidechain(doc.sidechain) : undefined;
 
   const out: Project = {
     format: PROJECT_FORMAT,
@@ -489,6 +498,7 @@ export function migrateProject(
     scenes: out.scenes,
     ...(harmony !== undefined ? { harmony } : {}),
     ...(dynamics !== undefined ? { dynamics } : {}),
+    ...(sidechain !== undefined ? { sidechain } : {}),
   };
 }
 
@@ -534,6 +544,7 @@ export function sameMusic(a: Project, b: Project): boolean {
   }
   if (JSON.stringify(a.harmony ?? null) !== JSON.stringify(b.harmony ?? null)) return false;
   if (JSON.stringify(dynamicsOf(a)) !== JSON.stringify(dynamicsOf(b))) return false;
+  if (JSON.stringify(sidechainOf(a)) !== JSON.stringify(sidechainOf(b))) return false;
   for (const id of PROJECT_PARAMS) if (Math.abs(a.params[id] - b.params[id]) > 1e-6) return false;
   for (const id of STEMS) {
     const x = a.stems[id];

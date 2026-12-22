@@ -16,6 +16,7 @@ import { usingStaticLibrary } from './api';
 import type { TrackArrangement } from './types';
 import { SCENE_PARAMS, STEMS, type ParamId } from './contract';
 import { dynamicsVector, type Dynamics } from './dynamics';
+import { sidechainVector, type Sidechain } from './sidechain';
 
 export type Deck = 'a' | 'b';
 
@@ -41,7 +42,14 @@ export type Telemetry = {
    * shows null as no reading, never as 0 dB.
    */
   dynamicsReduction: number | null;
+  /** The kick sidechain's deepest gain reduction on a target, by the same rule. */
+  sidechainReduction: number | null;
+  /** The loudest kick it heard, in dBFS after the fader (-160 for silence), or null. */
+  sidechainKey: number | null;
 };
+
+/** A stage's reading: NaN (it did not run) or a frame without the slot is no reading. */
+const reading = (v: number | undefined): number | null => (v !== undefined && Number.isFinite(v) ? v : null);
 
 /** The telemetry frame's index for the last transport command the worklet handled. */
 const TELEMETRY_SERIAL = 15;
@@ -295,6 +303,8 @@ export class EngineHost {
     clipped: false,
     arrangementStep: -1,
     dynamicsReduction: null,
+    sidechainReduction: null,
+    sidechainKey: null,
   };
 
   private bootPromise: Promise<void> | null = null;
@@ -420,7 +430,9 @@ export class EngineHost {
         peak: [f[12] ?? 0, f[13] ?? 0],
         clipped: f[14] === 1,
         arrangementStep: f[16] ?? -1,
-        dynamicsReduction: f.length > 17 && Number.isFinite(f[17]) ? f[17]! : null,
+        dynamicsReduction: reading(f[17]),
+        sidechainReduction: reading(f[18]),
+        sidechainKey: reading(f[19]),
       };
       for (const listener of this.listeners) listener(this.telemetry);
       return;
@@ -1163,6 +1175,11 @@ export class EngineHost {
    */
   setDynamics(d: Dynamics): void {
     this.postParam('dynamics', { type: 'dynamics', values: Array.from(dynamicsVector(d)) });
+  }
+
+  /** The kick sidechain (Night 24): the project's whole setting, sent as the compressor's is. */
+  setSidechain(d: Sidechain): void {
+    this.postParam('sidechain', { type: 'sidechain', values: Array.from(sidechainVector(d)) });
   }
 
   /** Stereo width: 0 mono, 1 as mixed, 1.5 wider. */

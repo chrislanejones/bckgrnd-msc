@@ -266,7 +266,7 @@ try {
   const path = join(temp, d.suggestedFilename());
   await d.saveAs(path);
   const saved = JSON.parse(readFileSync(path, 'utf8'));
-  check('save: version 6 with the compressor', saved.project.version === 6 && isDeepStrictEqual(saved.project.dynamics, preset('parallel')));
+  check('save: version 7 with the compressor', saved.project.version === 7 && isDeepStrictEqual(saved.project.dynamics, preset('parallel')));
   check('save: the field follows the contract order', isDeepStrictEqual(Object.keys(saved.project.dynamics), lib.DYNAMICS_VECTOR));
   const reread = await lib.readSnapshot(saved, library.tracks, source);
   check('save: the file reads back canonically', isDeepStrictEqual(reread.project, saved.project));

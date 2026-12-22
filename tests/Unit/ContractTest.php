@@ -10,6 +10,7 @@ use App\Support\Project\Dynamics;
 use App\Support\Project\ProjectFiles;
 use App\Support\Project\Harmony;
 use App\Support\Project\Patterns;
+use App\Support\Project\Sidechain;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -240,12 +241,12 @@ final class ContractTest extends TestCase
     public function test_an_unknown_future_version_is_refused_not_half_read(): void
     {
         $doc = json_decode((string) file_get_contents(dirname(__DIR__).'/fixtures/contract/v4-crash.input.json'), true);
-        $doc['version'] = 7;
+        $doc['version'] = 8;
         try {
             Contract::migrate($doc);
-            $this->fail('A version 7 project was read');
+            $this->fail('A version 8 project was read');
         } catch (\InvalidArgumentException $e) {
-            $this->assertSame('Project version 7 is newer than this app understands (6).', $e->getMessage());
+            $this->assertSame('Project version 8 is newer than this app understands (7).', $e->getMessage());
         }
     }
 
@@ -271,18 +272,18 @@ final class ContractTest extends TestCase
         $this->assertSame(array_key_last($once), 'harmony', 'written after the scenes, as the UI writes it');
     }
 
-    public function test_migrating_version_5_to_6_changes_only_the_version(): void
+    public function test_migrating_version_5_forward_changes_only_the_version(): void
     {
         $doc = json_decode((string) file_get_contents(dirname(__DIR__).'/fixtures/contract/v5-harmony.input.json'), true);
         $v6 = json_decode((string) json_encode(Contract::migrate($doc)), true);
-        $this->assertSame(6, $v6['version']);
+        $this->assertSame(Contract::VERSION, $v6['version']);
         $this->assertArrayNotHasKey('dynamics', $v6, 'no dynamics: off, so nothing that plays changes');
         $doc['version'] = 6;
         $this->assertSame($v6, json_decode((string) json_encode(Contract::migrate($doc)), true));
         $this->assertSame(ProjectFiles::asCurrentVersion($v6), $v6);
         $v5 = $doc;
         $v5['version'] = 5;
-        $this->assertSame(6, ProjectFiles::asCurrentVersion($v5)['version'], 'a stored v5 revision states v6 with nothing else changed');
+        $this->assertSame(Contract::VERSION, ProjectFiles::asCurrentVersion($v5)['version'], 'a stored v5 revision states the current version with nothing else changed');
     }
 
     public function test_dynamics_round_trip_after_the_harmony_in_contract_order(): void
@@ -306,6 +307,29 @@ final class ContractTest extends TestCase
             $this->assertEquals(0, $read['makeupDb'], "{$preset['id']} adds no makeup");
         }
         $this->assertSame(Dynamics::contract()['default'], Dynamics::read(Dynamics::contract()['default']));
+    }
+
+    public function test_migrating_version_6_to_7_keeps_the_compressor_and_changes_only_the_version(): void
+    {
+        $v6 = json_decode((string) file_get_contents(dirname(__DIR__).'/fixtures/contract/v6-dynamics.input.json'), true);
+        $v7 = json_decode((string) json_encode(Contract::migrate($v6)), true);
+        $this->assertSame(7, $v7['version']);
+        $this->assertArrayNotHasKey('sidechain', $v7, 'no sidechain: off, so nothing that plays changes');
+        $this->assertEquals($v6['dynamics'], $v7['dynamics']);
+        $stored = [...$v7, 'version' => 6];
+        $this->assertSame($v7, ProjectFiles::asCurrentVersion($stored));
+        $stored['sidechain'] = Sidechain::contract()['default'];
+        $this->assertSame($stored, ProjectFiles::asCurrentVersion($stored), 'a v6 revision cannot carry one, so it is left for the reader to refuse');
+    }
+
+    public function test_every_sidechain_preset_reads_back_in_contract_order(): void
+    {
+        foreach (Sidechain::contract()['presets'] as $preset) {
+            $read = Sidechain::read([...array_reverse($preset['values']), 'enabled' => true]);
+            $this->assertSame(Sidechain::contract()['vector'], array_keys($read), $preset['id']);
+        }
+        $this->assertSame(Sidechain::contract()['default'], Sidechain::read(Sidechain::contract()['default']));
+        $this->assertNotSame(Sidechain::contract(), Dynamics::contract(), 'each setting reads its own contract');
     }
 
     public function test_every_library_track_records_its_harmony(): void

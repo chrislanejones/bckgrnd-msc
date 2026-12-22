@@ -46,6 +46,8 @@ type Inbound =
   | { type: 'reverbDecay'; value: number }
   /** The mix bus compressor's setting, `contracts/dynamics.json` `vector` order. */
   | { type: 'dynamics'; values: number[] }
+  /** The kick sidechain's setting, `contracts/sidechain.json` `vector` order. */
+  | { type: 'sidechain'; values: number[] }
   | { type: 'send'; index: number; value: number }
   | { type: 'volume'; index: number; value: number }
   | { type: 'mute'; index: number; value: boolean }
@@ -183,7 +185,7 @@ type DeckId = 'a' | 'b';
  *
  * Telemetry is transient: none of it is ever saved (contracts/README.md).
  */
-const TELEMETRY_LEN = 18;
+const TELEMETRY_LEN = 20;
 
 /** Stem indices, in the order of `Stem::ALL` in the engine. */
 const STEM_KICK = 0;
@@ -274,6 +276,7 @@ class EngineProcessor extends AudioWorkletProcessor {
   private levels = new Float32Array(8);
   /** The compressor setting, copied here so the message handler builds no array. */
   private dynamics = new Float32Array(8);
+  private sidechain = new Float32Array(10);
   private telemetry = new Float32Array(TELEMETRY_LEN);
   /** The last transport command's `serial` (telemetry `[15]`). */
   private transportSerial = 0;
@@ -496,6 +499,13 @@ class EngineProcessor extends AudioWorkletProcessor {
         if (!Array.isArray(message.values) || message.values.length !== this.dynamics.length) return;
         this.dynamics.set(message.values);
         for (const engine of this.liveEngines()) engine.set_dynamics(this.dynamics);
+        return;
+
+      // As the compressor. Each deck keys on its own kick, so a mix never cross-triggers.
+      case 'sidechain':
+        if (!Array.isArray(message.values) || message.values.length !== this.sidechain.length) return;
+        this.sidechain.set(message.values);
+        for (const engine of this.liveEngines()) engine.set_sidechain(this.sidechain);
         return;
 
       case 'send':
@@ -1332,11 +1342,17 @@ class EngineProcessor extends AudioWorkletProcessor {
       this.telemetry[16] = live ? live.arrangement_step() : -1;
       // Both decks are drained every interval, so the deck a mix promotes does not
       // carry a reading from before it went live; only the live deck's is shown.
-      const a = this.engines.a;
-      const b = this.engines.b;
-      const reductionA = a ? a.take_dynamics_reduction() : Number.NaN;
-      const reductionB = b ? b.take_dynamics_reduction() : Number.NaN;
-      this.telemetry[17] = !live ? Number.NaN : live === a ? reductionA : live === b ? reductionB : Number.NaN;
+      this.telemetry[17] = this.telemetry[18] = this.telemetry[19] = Number.NaN;
+      for (const engine of [this.engines.a, this.engines.b]) {
+        if (!engine) continue;
+        const reduction = engine.take_dynamics_reduction();
+        const ducked = engine.take_sidechain_reduction();
+        const key = engine.take_sidechain_key();
+        if (engine !== live) continue;
+        this.telemetry[17] = reduction;
+        this.telemetry[18] = ducked;
+        this.telemetry[19] = key;
+      }
       this.telemetry[15] = this.transportSerial;
       this.peakL = 0;
       this.peakR = 0;

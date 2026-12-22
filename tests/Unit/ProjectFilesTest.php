@@ -145,7 +145,7 @@ final class ProjectFilesTest extends TestCase
         ProjectFiles::validate($old);
         $store = new ProjectFiles($this->dir); $store->write($old, 0);
         $current = $store->records()[0]->current->project;
-        $this->assertSame(Contract::VERSION, $current->version, 'writers always write the current version (6)');
+        $this->assertSame(Contract::VERSION, $current->version, 'writers always write the current version (7)');
         foreach ($current->scenes->slots as $scene) $this->assertFalse($scene->crash);
     }
     public function test_saving_keeps_the_older_v3_revision_byte_for_byte(): void
@@ -186,9 +186,9 @@ final class ProjectFilesTest extends TestCase
     }
     public function test_a_future_project_version_is_refused_by_name(): void
     {
-        $future = $this->snapshot(1); $future['project']['version'] = 7;
-        try { ProjectFiles::validate($future); $this->fail('A version 7 project was accepted'); }
-        catch (\RuntimeException $e) { $this->assertStringContainsString('Project version 7 is newer than this app understands (6)', $e->getMessage()); }
+        $future = $this->snapshot(1); $future['project']['version'] = 8;
+        try { ProjectFiles::validate($future); $this->fail('A version 8 project was accepted'); }
+        catch (\RuntimeException $e) { $this->assertStringContainsString('Project version 8 is newer than this app understands (7)', $e->getMessage()); }
     }
     /** A revision a newer app wrote: this build can't read it (a rollback after an upgrade). */
     private function newerSnapshot(int $revision): array

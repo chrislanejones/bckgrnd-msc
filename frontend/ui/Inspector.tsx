@@ -38,10 +38,11 @@ import type { StemId, StemMeta } from '../lib/types';
 import { ControlLabel, Fader, PerformancePad, Segmented, StatusIndicator, useRangeGesture } from './controls';
 import { CompressorRack } from './CompressorRack';
 import { Knob } from './Knob';
+import { SidechainRack } from './SidechainRack';
 import { useKnobDragSetting, type KnobDrag } from './knobPrefs';
 
-/** Master rack, the mix bus compressor (Night 23), or the selected stem. */
-export type InspectorTab = 'master' | 'dynamics' | 'stem';
+/** Master rack, the mix bus compressor (Night 23), the kick sidechain (Night 24), or the selected stem. */
+export type InspectorTab = 'master' | 'dynamics' | 'sidechain' | 'stem';
 
 const ECHO_NAMES: Record<string, string> = {
   '1/16': 'sixteenth',
@@ -59,6 +60,7 @@ const ECHO_NAMES: Record<string, string> = {
 const OUTPUT_KEY = 'bckgrnd-msc:output-open';
 /** The compressor's Advanced row: a viewer preference too, folded until chosen. */
 const COMP_ADVANCED_KEY = 'bckgrnd-msc:compressor-advanced-open';
+const SIDECHAIN_ADVANCED_KEY = 'bckgrnd-msc:sidechain-advanced-open';
 
 function readOpen(key: string): boolean {
   try {
@@ -108,6 +110,7 @@ export function Inspector({
   // and remembered between sessions.
   const [outputOpen, setOutputOpen] = useRememberedOpen(OUTPUT_KEY);
   const [compAdvancedOpen, setCompAdvancedOpen] = useRememberedOpen(COMP_ADVANCED_KEY);
+  const [sidechainAdvancedOpen, setSidechainAdvancedOpen] = useRememberedOpen(SIDECHAIN_ADVANCED_KEY);
   return (
     <div className="inspector-body">
       {/* The tabs, then the panel's one setting as a header action, so the rack below
@@ -121,6 +124,7 @@ export function Inspector({
           options={[
             { value: 'master', label: 'Master' },
             { value: 'dynamics', label: 'Comp', aria: 'Compressor' },
+            { value: 'sidechain', label: 'Side', aria: 'Sidechain' },
             { value: 'stem', label: STEM_NAMES[stem], aria: `Stem: ${STEM_NAMES[stem]}` },
           ]}
         />
@@ -130,6 +134,8 @@ export function Inspector({
         <MasterRack inst={inst} outputOpen={outputOpen} onOutputOpen={setOutputOpen} />
       ) : tab === 'dynamics' ? (
         <CompressorRack inst={inst} advancedOpen={compAdvancedOpen} onAdvancedOpen={setCompAdvancedOpen} />
+      ) : tab === 'sidechain' ? (
+        <SidechainRack inst={inst} advancedOpen={sidechainAdvancedOpen} onAdvancedOpen={setSidechainAdvancedOpen} />
       ) : (
         <StemControls
           stem={stem}
@@ -459,7 +465,7 @@ function KnobDragSetting() {
     <div className="inspector-setting">
       <Segmented<KnobDrag>
         label="Knobs turn by dragging"
-        shortLabel="Drag"
+        hideLabel
         title="Knobs turn by dragging"
         value={mode}
         onPick={setMode}

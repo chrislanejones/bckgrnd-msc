@@ -34,6 +34,8 @@
     "verify:projects": "node tools/verify-projects.mjs",
     "verify:dynamics": "node tools/verify-ui-dynamics.mjs",
     "check:dynamics-render": "node tools/check-dynamics-render.mjs",
+    "verify:sidechain": "node tools/verify-ui-sidechain.mjs",
+    "check:sidechain-render": "node tools/check-sidechain-render.mjs",
     "build:shared": "node scripts/build-shared.mjs",
     "check:dist": "node tools/check-dist.mjs",
     "verify:web": "node tools/verify-suite.mjs web",

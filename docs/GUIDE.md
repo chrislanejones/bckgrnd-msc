@@ -385,12 +385,53 @@ never turns it on plays exactly as it did in 1.0.
 Every preset has makeup at 0 dB, so turning one on makes the mix a few dB quieter
 (Gentle Glue about 4 dB on Warehouse). Turn Makeup or Master up to match by ear.
 **Podcast Bed does not duck to a voice**: it listens only to the music. Ducking under a
-voice is the MCP companion's job.
+voice is the MCP companion's job. Ducking under the kick is the
+[Kick sidechain](#kick-sidechain-version-11).
 
 The setting is saved with the project, comes back with undo and redo, and stays when you
 change tracks, like Master. Scenes, fills, takes and arrangements don't change it.
-Projects that use it are version 6, which a 1.0 app refuses by name rather than
-opening without the compressor.
+A 1.0 app refuses 1.1 projects by name rather than opening them without the compressor.
+
+## Kick sidechain (version 1.1)
+
+The inspector's **Side** tab turns the bass, or all the music, down each time the kick
+hits, then lets it back up. It starts bypassed, and a project that never turns it on plays
+exactly as before. The drums are never turned down.
+
+| Control | What it does |
+|---|---|
+| On / Bypassed | Turns it on or off, with a 10 ms fade. Bypassed keeps your values. |
+| Preset | Picking one turns the sidechain on and sets every value, as one undo step. **Custom** means you have moved a value since. |
+| Reset | Back to the default: bypassed, the Kick Space values. |
+| Trigger | The kick, as you hear it: after its fader, Cut and Solo. Cut the kick and nothing ducks. |
+| Ducks | **Bass** alone, or **Music**: bass, stab, lead, pad and arp. |
+| Kick meter | How loud the kick reaches the detector. "quiet" when there is none. |
+| GR meter | How far the music is turned down right now. Both show **—** while bypassed. |
+| Amount | The most it may turn down, 0 to 24 dB. |
+| Attack / Release | How fast it dips (0.1–100 ms) and comes back (20–1000 ms). A long release under a fast kick never quite comes back. |
+| Mix | Blends the ducked signal with the original. |
+| Advanced: Threshold, Ratio, Knee | How loud the kick must be, and how much of the Amount it earns. |
+| Advanced: Key filter | Takes the lowest notes out of what the detector hears (20–500 Hz). You never hear this filter. |
+
+| Preset | Ducks | Amount | Attack | Release | For |
+|---|---|---|---|---|---|
+| Subtle Space | Music | 3 dB | 5 ms | 100 ms | A small dip under each kick |
+| Kick Space | Music | 6 dB | 2 ms | 180 ms | Clear room for the kick |
+| Deep Pump | Music | 12 dB | 2 ms | 250 ms | Music that breathes with the kick |
+| Tight Bass | Bass | 6 dB | 2 ms | 80 ms | Only the bass, back quickly |
+
+- **The tracks already pump a little.** Each has a fixed dip built into its sound. The
+  sidechain adds to it, so a House track with Deep Pump moves a lot.
+- **Echo and room tails ring through.** What a ducked sound sends to the echo is ducked too,
+  but the tails are shared with the drums and are left alone.
+- During a **Beat Repeat** you hear the ducking that was captured in the loop, while the
+  meters follow the music running silently underneath.
+- In a deck mix, each track ducks only to its own kick.
+- The MCP's ducking under a narration is separate and comes after: use both and the music
+  dips for the kick and for the voice.
+
+Like the compressor, it is saved with the project, undoes, stays when you change tracks,
+and is not changed by scenes, fills, takes or arrangements.
 
 ## Mixing
 
