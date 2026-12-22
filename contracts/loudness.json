@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Loudness metering and export normalization (version 1.1, ADR-039, docs/NIGHT25_SPEC.md). The meter is engine-core/src/loudness.rs, the one implementation for the live readout, the app's exports and the MCP's project and arrangement renders. Normalization is a choice made for one export: it is not project data, no project, scene, take or arrangement carries it, and the default is none. Read by frontend/lib/loudness.ts, engine-core/tests/loudness_contract.rs and the MCP.",
+  "contract": "bckgrnd-msc/loudness",
+  "version": 1,
+  "scope": "export",
+  "standard": "ITU-R BS.1770-4 (K-weighting, gating, true peak) with the EBU R128 windows",
+  "reading": ["momentaryLufs", "shortTermLufs", "integratedLufs", "truePeakDbtp", "seconds"],
+  "noReading": "NaN: the window is not filled, or nothing passed the gate. -160 is measured silence. Neither is ever shown as a level.",
+  "silence": -160,
+  "absoluteGateLufs": -70,
+  "relativeGateLu": -10,
+  "momentarySeconds": 0.4,
+  "shortTermSeconds": 3,
+  "parameters": [
+    { "id": "targetLufs", "label": "Target", "min": -30, "max": -9, "default": -16, "unit": "LUFS" },
+    { "id": "truePeakDbtp", "label": "Ceiling", "min": -9, "max": -0.5, "default": -1, "unit": "dBTP" }
+  ],
+  "targets": [
+    { "id": "streaming", "label": "Streaming", "targetLufs": -14, "truePeakDbtp": -1 },
+    { "id": "podcast", "label": "Podcast", "targetLufs": -16, "truePeakDbtp": -1 },
+    { "id": "broadcast", "label": "Broadcast", "targetLufs": -23, "truePeakDbtp": -1 }
+  ],
+  "normalizeRule": "One constant gain over the whole file: the target minus the measured integrated loudness, or less when that would lift the true peak past the ceiling. Rounded down to 0.01 dB. Never a limiter, a compressor or a moving gain, so the mix's dynamics are unchanged; a file held under its target by the ceiling says so. A file with no integrated loudness (silent, or under 0.4 s) is written as mixed, and says so.",
+  "toleranceLu": 0.1
+}

@@ -38,6 +38,7 @@ import type { StemId, StemMeta } from '../lib/types';
 import { ControlLabel, Fader, PerformancePad, Segmented, StatusIndicator, useRangeGesture } from './controls';
 import { CompressorRack } from './CompressorRack';
 import { Knob } from './Knob';
+import { LoudnessReadout } from './LoudnessReadout';
 import { SidechainRack } from './SidechainRack';
 import { useKnobDragSetting, type KnobDrag } from './knobPrefs';
 
@@ -133,7 +134,10 @@ export function Inspector({
       {tab === 'master' ? (
         <MasterRack inst={inst} outputOpen={outputOpen} onOutputOpen={setOutputOpen} />
       ) : tab === 'dynamics' ? (
-        <CompressorRack inst={inst} advancedOpen={compAdvancedOpen} onAdvancedOpen={setCompAdvancedOpen} />
+        <>
+          <CompressorRack inst={inst} advancedOpen={compAdvancedOpen} onAdvancedOpen={setCompAdvancedOpen} />
+          <LoudnessReadout />
+        </>
       ) : tab === 'sidechain' ? (
         <SidechainRack inst={inst} advancedOpen={sidechainAdvancedOpen} onAdvancedOpen={setSidechainAdvancedOpen} />
       ) : (

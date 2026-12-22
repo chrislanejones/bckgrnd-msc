@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { useProjects } from '../lib/projects';
+import { LOUDNESS_TARGETS, lufsText, peakText } from '../lib/loudness';
 import {
   ARRANGEMENT_RATES, ARRANGEMENT_TAIL_SECONDS, DEFAULT_ARRANGEMENT_RENDER, estimateArrangement, formatBytes, formatDuration,
   type ArrangementRate,
@@ -27,6 +28,7 @@ export function ExportGroup({ p }: { p: Projects }) {
     : p.arrangementConflicts ? `Fix the arrangement's ${p.arrangementConflicts === 1 ? 'conflict' : `${p.arrangementConflicts} conflicts`} first.`
     : est?.refusal ?? null;
   const arrangement = source === 'arrangement';
+  const target = LOUDNESS_TARGETS.find((t) => t.id === p.exportTarget);
   return (
     <div className="project-group" role="group" aria-label="Export">
       <div className="export-head">
@@ -68,6 +70,20 @@ export function ExportGroup({ p }: { p: Projects }) {
           )}
           {refusal && <p className="export-refusal" role="note" data-testid="export-refusal">{refusal}</p>}
         </div>
+      )}
+      <label className="export-loudness">
+        <span>Loudness</span>
+        <select value={p.exportTarget ?? ''} disabled={busy} onChange={(e) => p.setExportTarget(e.target.value || null)}>
+          <option value="">As mixed</option>
+          {LOUDNESS_TARGETS.map((t) => (
+            <option key={t.id} value={t.id}>{t.label}, {lufsText(t.targetLufs)}</option>
+          ))}
+        </select>
+      </label>
+      {target && (
+        <p className="export-meta" data-testid="export-loudness-note">
+          One gain for the whole file, never past {peakText(target.truePeakDbtp)}. The mix isn’t limited or compressed to get there.
+        </p>
       )}
       <div className="project-group-row">
         {arrangement

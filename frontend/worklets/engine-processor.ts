@@ -18,7 +18,7 @@
  * once in `startParam()` from the block size the host reports, and reused.
  */
 
-import { initSync, Engine } from '@wasm';
+import { initSync, Engine, type LoudnessMeter } from '@wasm';
 
 /** Message protocol from the main thread. */
 type Inbound =
@@ -29,6 +29,7 @@ type Inbound =
   | { type: 'swing'; value: number }
   /** Beat Repeat's division, 4, 8 or 16 (docs/NIGHT10_PROTOCOL.md). Both decks. */
   | { type: 'repeatDivision'; value: number }
+  | { type: 'loudnessReset' }
   | { type: 'master'; value: number }
   | { type: 'filter'; value: number }
   | { type: 'bands'; low: number; mid: number; high: number }
@@ -185,7 +186,7 @@ type DeckId = 'a' | 'b';
  *
  * Telemetry is transient: none of it is ever saved (contracts/README.md).
  */
-const TELEMETRY_LEN = 20;
+const TELEMETRY_LEN = 24;
 
 /** Stem indices, in the order of `Stem::ALL` in the engine. */
 const STEM_KICK = 0;
@@ -278,6 +279,9 @@ class EngineProcessor extends AudioWorkletProcessor {
   private dynamics = new Float32Array(8);
   private sidechain = new Float32Array(10);
   private telemetry = new Float32Array(TELEMETRY_LEN);
+  /** Loudness of what leaves the worklet (Night 25): it reads the output, never writes it. */
+  private meter: LoudnessMeter | null = null;
+  private loudness = new Float32Array(5);
   /** The last transport command's `serial` (telemetry `[15]`). */
   private transportSerial = 0;
 
@@ -397,6 +401,7 @@ class EngineProcessor extends AudioWorkletProcessor {
         // releases its held gestures, all inside the engine (`track`).
         if (engine) engine.load_track_wasm(message.json);
         if (message.deck === this.live) {
+          this.meter?.reset();
           this.scenePendingId = -1;
           this.buildPendingId = -1;
         }
@@ -406,6 +411,8 @@ class EngineProcessor extends AudioWorkletProcessor {
       case 'transport': {
         const engine = this.engines[message.deck];
         if (!engine) return;
+        // Integrated loudness is of one listen: it starts again when playback does.
+        if (message.action === 'play' && message.deck === this.live && !engine.is_playing()) this.meter?.reset();
         if (message.action === 'play') engine.play();
         else engine.stop();
         return;
@@ -422,6 +429,7 @@ class EngineProcessor extends AudioWorkletProcessor {
             : message.lanes?.length
             ? engine.arrangement_load_lanes(message.cues, message.scenes, message.lanes, message.length >>> 0)
             : engine.arrangement_load(message.cues, message.scenes, message.length >>> 0);
+        if (refused === 0 && message.deck === this.live) this.meter?.reset();
         const played = refused === 0 && engine!.arrangement_play();
         this.port.postMessage({ type: 'arrangementResult', deck: message.deck, refused: played ? 0 : refused || 1 });
         this.drainEvents(message.deck, engine);
@@ -438,6 +446,10 @@ class EngineProcessor extends AudioWorkletProcessor {
 
       case 'repeatDivision':
         for (const engine of this.liveEngines()) engine.set_repeat_division(message.value);
+        return;
+
+      case 'loudnessReset':
+        this.meter?.reset();
         return;
 
       case 'master':
@@ -1056,6 +1068,7 @@ class EngineProcessor extends AudioWorkletProcessor {
     this.engines.b = new Engine(ctxSampleRate || sampleRate);
     this.engines.a.set_output_gain(1);
     this.engines.b.set_output_gain(0);
+    this.meter = this.engines.a.loudness_meter();
     this.ready = true;
   }
 
@@ -1138,6 +1151,7 @@ class EngineProcessor extends AudioWorkletProcessor {
       this.engines[this.live]?.release_gestures();
       this.scenePendingId = -1;
       this.buildPendingId = -1;
+      this.meter?.reset();
     }
     this.live = deck;
   }
@@ -1223,6 +1237,7 @@ class EngineProcessor extends AudioWorkletProcessor {
     }
     this.peakL = peakL;
     this.peakR = peakR;
+    this.meter?.process(left, right);
 
     this.frames += frames;
     this.drainEvents(this.live, live);
@@ -1292,6 +1307,8 @@ class EngineProcessor extends AudioWorkletProcessor {
       this.openIncoming(job.incoming, 1);
       this.live = job.incoming;
       this.mix = null;
+      // From here it is the new track's loudness, not a blend of the two.
+      this.meter?.reset();
       this.port.postMessage({ type: 'mixEnd', deck: job.incoming });
       return;
     }
@@ -1352,6 +1369,10 @@ class EngineProcessor extends AudioWorkletProcessor {
         this.telemetry[17] = reduction;
         this.telemetry[18] = ducked;
         this.telemetry[19] = key;
+      }
+      if (this.meter) {
+        this.meter.read_into(this.loudness);
+        for (let i = 0; i < 4; i += 1) this.telemetry[20 + i] = this.loudness[i]!;
       }
       this.telemetry[15] = this.transportSerial;
       this.peakL = 0;

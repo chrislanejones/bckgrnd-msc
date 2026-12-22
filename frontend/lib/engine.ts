@@ -16,6 +16,7 @@ import { usingStaticLibrary } from './api';
 import type { TrackArrangement } from './types';
 import { SCENE_PARAMS, STEMS, type ParamId } from './contract';
 import { dynamicsVector, type Dynamics } from './dynamics';
+import { level } from './loudness';
 import { sidechainVector, type Sidechain } from './sidechain';
 
 export type Deck = 'a' | 'b';
@@ -46,6 +47,12 @@ export type Telemetry = {
   sidechainReduction: number | null;
   /** The loudest kick it heard, in dBFS after the fader (-160 for silence), or null. */
   sidechainKey: number | null;
+  /**
+   * Loudness of the output (Night 25): LUFS over 400 ms, over 3 s and since playback
+   * started or Reset, and the highest true peak in dBTP over the same stretch. Null is no
+   * reading: silence, or a window not filled yet.
+   */
+  loudness: { momentary: number | null; shortTerm: number | null; integrated: number | null; truePeak: number | null };
 };
 
 /** A stage's reading: NaN (it did not run) or a frame without the slot is no reading. */
@@ -305,6 +312,7 @@ export class EngineHost {
     dynamicsReduction: null,
     sidechainReduction: null,
     sidechainKey: null,
+    loudness: { momentary: null, shortTerm: null, integrated: null, truePeak: null },
   };
 
   private bootPromise: Promise<void> | null = null;
@@ -433,6 +441,7 @@ export class EngineHost {
         dynamicsReduction: reading(f[17]),
         sidechainReduction: reading(f[18]),
         sidechainKey: reading(f[19]),
+        loudness: { momentary: level(f[20]), shortTerm: level(f[21]), integrated: level(f[22]), truePeak: level(f[23]) },
       };
       for (const listener of this.listeners) listener(this.telemetry);
       return;
@@ -1180,6 +1189,11 @@ export class EngineHost {
   /** The kick sidechain (Night 24): the project's whole setting, sent as the compressor's is. */
   setSidechain(d: Sidechain): void {
     this.postParam('sidechain', { type: 'sidechain', values: Array.from(sidechainVector(d)) });
+  }
+
+  /** Start the integrated loudness and true peak again. */
+  resetLoudness(): void {
+    this.post({ type: 'loudnessReset' });
   }
 
   /** Stereo width: 0 mono, 1 as mixed, 1.5 wider. */

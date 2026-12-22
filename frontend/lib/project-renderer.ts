@@ -4,9 +4,12 @@ import { sceneVector } from './scenes';
 import { dynamicsOf, dynamicsVector } from './dynamics';
 import { sidechainOf, sidechainVector } from './sidechain';
 import { RENDERER_VERSION, type Snapshot } from './snapshot';
+import { readMeter, withLoudness, type Meter, type NormalizeSettings } from './loudness';
 import type { TrackArrangement } from './types';
 
-export type RenderSettings = { startSeconds: number; seconds: number; fadeInSeconds: number; fadeOutSeconds: number; tailSeconds: number; sampleRate: number };
+export type RenderSettings = { startSeconds: number; seconds: number; fadeInSeconds: number; fadeOutSeconds: number; tailSeconds: number; sampleRate: number;
+  /** Bring the file to a loudness with one constant gain (Night 25). Absent or null: as mixed. */
+  normalize?: NormalizeSettings | null };
 export const DEFAULT_RENDER: RenderSettings = { startSeconds: 0, seconds: 30, fadeInSeconds: 0, fadeOutSeconds: 0.02, tailSeconds: 0, sampleRate: 48000 };
 export interface RenderEngine {
   load_track_wasm(json: string): boolean; set_bpm(value: number): void; set_swing(value: number): void;
@@ -19,6 +22,8 @@ export interface RenderEngine {
   set_dynamics?(values: Float32Array): boolean;
   /** The kick sidechain (Night 24). Engines before it lack it. */
   set_sidechain?(values: Float32Array): boolean;
+  /** A loudness meter at the engine's rate (Night 25). Engines before it lack it. */
+  loudness_meter?(): Meter;
 }
 
 export function applyProject(engine: RenderEngine, snapshot: Snapshot, source: TrackArrangement) {
@@ -51,6 +56,17 @@ export async function renderProject(
   EngineClass: new (rate: number) => RenderEngine, snapshot: Snapshot, source: TrackArrangement, settings: RenderSettings,
   signal?: AbortSignal, progress?: (percent: number) => void,
 ) {
+  const { normalize, ...range } = settings;
+  const { result, loudness } = await withLoudness(normalize, progress,
+    (gain, write, report) => renderPass(EngineClass, snapshot, source, range, gain, write, signal, report));
+  return { ...result, loudness };
+}
+
+/** One render of the range, times `gain`. Without `write` it is only measured. */
+async function renderPass(
+  EngineClass: new (rate: number) => RenderEngine, snapshot: Snapshot, source: TrackArrangement, settings: Omit<RenderSettings, 'normalize'>,
+  level: number, write: boolean, signal?: AbortSignal, progress?: (percent: number) => void,
+) {
   const s = { ...settings };
   for (const [key, value] of Object.entries(s)) if (!Number.isFinite(value) || value < 0) throw new Error(`Invalid export setting: ${key}.`);
   if (![44100, 48000].includes(s.sampleRate) || s.seconds <= 0 || s.seconds > 600 || s.startSeconds > 600 || s.tailSeconds > 30 || s.fadeInSeconds + s.fadeOutSeconds > s.seconds) throw new Error('Unsupported export range, sample rate, fade or tail. Maximum range is ten minutes.');
@@ -58,7 +74,7 @@ export async function renderProject(
   const musicFrames = Math.round(s.seconds * s.sampleRate);
   const frames = musicFrames + Math.round(s.tailSeconds * s.sampleRate);
   const skip = Math.round(s.startSeconds * s.sampleRate);
-  const wav = new Uint8Array(44 + frames * 4);
+  const wav = new Uint8Array(44 + (write ? frames * 4 : 0));
   const view = new DataView(wav.buffer);
   const text = (offset: number, value: string) => [...value].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
   text(0, 'RIFF'); view.setUint32(4, wav.length - 8, true); text(8, 'WAVE'); text(12, 'fmt ');
@@ -66,6 +82,9 @@ export async function renderProject(
   view.setUint32(24, s.sampleRate, true); view.setUint32(28, s.sampleRate * 4, true);
   view.setUint16(32, 4, true); view.setUint16(34, 16, true); text(36, 'data'); view.setUint32(40, frames * 4, true);
   const engine = new EngineClass(s.sampleRate);
+  const meter = engine.loudness_meter?.();
+  const heardL = new Float32Array(128), heardR = new Float32Array(128);
+  let measured = null;
   let peak = 0; let sum = 0;
   try {
     applyProject(engine, structuredClone(snapshot), source);
@@ -81,20 +100,26 @@ export async function renderProject(
       const boundary = at < skip + musicFrames ? skip + musicFrames : skip + frames;
       const count = Math.min(128, boundary - at);
       engine.process(left.subarray(0, count), right.subarray(0, count));
+      let heard = 0;
       for (let i = 0; i < count; i++) {
         const n = at + i - skip;
         if (n < 0 || n >= frames) continue;
         const fadeIn = s.fadeInSeconds * s.sampleRate, fadeOut = s.fadeOutSeconds * s.sampleRate;
-        let gain = 1;
+        let gain = level;
         if (fadeIn > 0 && n < fadeIn) gain *= 0.5 - 0.5 * Math.cos(Math.PI * n / fadeIn);
         if (fadeOut > 0 && frames - 1 - n < fadeOut) gain *= 0.5 - 0.5 * Math.cos(Math.PI * (frames - 1 - n) / fadeOut);
         for (let ch = 0; ch < 2; ch++) {
           const value = (ch ? right[i] : left[i]) * gain;
           if (!Number.isFinite(value)) throw new Error('Engine produced a non-finite sample. Export discarded.');
           peak = Math.max(peak, Math.abs(value)); sum += value * value;
-          view.setInt16(44 + n * 4 + ch * 2, Math.round(Math.max(-1, Math.min(1, value)) * 32767), true);
+          const pcm = Math.round(Math.max(-1, Math.min(1, value)) * 32767);
+          if (write) view.setInt16(44 + n * 4 + ch * 2, pcm, true);
+          (ch ? heardR : heardL)[heard] = pcm / 32768;
         }
+        heard++;
       }
+      // The samples as written, so the reading is the file's.
+      if (meter && heard) meter.process(heardL.subarray(0, heard), heardR.subarray(0, heard));
       at += count;
       if (at >= yieldAt) {
         yieldAt = at + 16384;
@@ -103,8 +128,9 @@ export async function renderProject(
         signal?.throwIfAborted();
       }
     }
-  } finally { engine.free(); }
+    if (meter) measured = readMeter(meter);
+  } finally { meter?.free(); engine.free(); }
   signal?.throwIfAborted(); progress?.(100);
-  return { wav, projectId: snapshot.id, revision: snapshot.revision, renderer: RENDERER_VERSION,
+  return { measured, wav, projectId: snapshot.id, revision: snapshot.revision, renderer: RENDERER_VERSION,
     frames, sampleRate: s.sampleRate, seconds: frames / s.sampleRate, format: 'wav/pcm16/stereo', peak, rms: Math.sqrt(sum / (frames * 2)), warnings: [] as string[] };
 }

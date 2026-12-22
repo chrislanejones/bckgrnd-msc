@@ -430,6 +430,41 @@ exactly as before. The drums are never turned down.
 - The MCP's ducking under a narration is separate and comes after: use both and the music
   dips for the kick and for the voice.
 
+## Loudness (version 1.1)
+
+The master meter shows peaks. **Loudness** shows how loud the music sounds, in LUFS, the
+scale streaming services and broadcasters use. It sits under the compressor in the **Comp**
+tab, so you can compare a setting on and off at the same loudness.
+
+| Reading | What it is |
+|---|---|
+| M | Momentary: the last 400 ms |
+| S | Short-term: the last 3 seconds |
+| I | Integrated: the whole listen, with quiet stretches left out |
+| TP | True peak: the highest level so far, between the samples too, in dBTP |
+
+**I** and **TP** start again when you press Play, start an arrangement, load a track, finish an
+auto mix, or press Reset. Stop keeps them. **—** means there is nothing to read yet, or silence.
+
+### Exporting at a loudness
+
+In **Projects → Export**, choose **Loudness**. It works for the current mix and the arrangement.
+
+| Choice | Target | For |
+|---|---|---|
+| As mixed | none | The file as you hear it. The default |
+| Streaming | −14 LUFS | Music services |
+| Podcast | −16 LUFS | Spoken word and beds |
+| Broadcast | −23 LUFS | Television and radio (EBU R128) |
+
+- The whole file is turned up or down by **one amount**. It is never limited or compressed, so
+  the mix sounds the same, only louder or quieter.
+- It stops before the true peak passes −1 dBTP. Many tracks stop a little short of −14 for that
+  reason, and the message after the export says so.
+- Every export says what the file measures. Normalizing takes twice as long, because the music
+  is measured first.
+- The choice is for this window's exports. It isn't saved in the project.
+
 Like the compressor, it is saved with the project, undoes, stays when you change tracks,
 and is not changed by scenes, fills, takes or arrangements.
 

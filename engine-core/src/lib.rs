@@ -68,6 +68,7 @@ mod dsp;
 mod dynamics;
 mod fills;
 mod gesture;
+pub mod loudness;
 mod mixer;
 mod patterns;
 mod repeat;
@@ -2373,6 +2374,12 @@ impl Engine {
     #[wasm_bindgen(constructor)]
     pub fn new_wasm(sample_rate: f32) -> Engine {
         Engine::new(sample_rate)
+    }
+
+    /// A meter at this engine's rate (`contracts/loudness.json`). It is the caller's: the
+    /// engine never feeds it, so asking for one changes nothing the engine plays.
+    pub fn loudness_meter(&self) -> loudness::LoudnessMeter {
+        loudness::LoudnessMeter::new(self.sample_rate)
     }
 
     pub fn load_track_wasm(&mut self, json: &str) -> bool {
