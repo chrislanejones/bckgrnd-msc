@@ -302,6 +302,24 @@ rollback: [releases/1.0.0-rc.4.md](releases/1.0.0-rc.4.md); hands-on list:
 - [ ] Mobile: Pixel 5 with `PIXEL5_ACCEPTANCE.md` and `NATIVEPHP_EVENTS_SIGNED=1`. Preview until then.
 - [x] Owner: ADR-036 accepted (Chris, 12-14-2026).
 
+## Night 23 — mix bus compressor, version 1.1 (12-16-2026)
+
+Not part of 1.0. App branch `claude/night23-mix-bus-compression` (`281b8d2` code and
+review fixes `79c88f3` and `bc49f44`, from rc.4 `007b503`); MCP branch of the same name, from rc.3 `2c8e564`. Details:
+[NIGHT23_SPEC.md](NIGHT23_SPEC.md). Nothing published, deployed, tagged or merged.
+
+- [x] Audit: the fixed glue compressor stays; the new stage shares its knee curve. Remote
+  state rechecked before the resync: both mains unchanged, no open PRs.
+- [x] Engine stage, tests (416 passed / 1 ignored), no allocation on the audio path, clippy and fmt clean.
+- [x] Compressor off: 24 rc.4 renders byte-identical; 40 stock MCP renders match the rc.3 bundle.
+- [x] Project v6, TS and PHP readers agree (contract fixtures, PHPUnit 359).
+- [x] Comp tab: undo/redo, save/reopen, six sizes, 24/44 px targets, Echo and Loop unmoved (86/86).
+- [x] `verify:web` 16/16, `verify:desktop` 18/18, phone 49/49 and WebView 55/55 (emulation).
+- [x] MCP resynced from `71dede5` with `pnpm run resync`; vitest 108/108; parity 60/60 with the compressor on; `test:package` passed.
+- [ ] Owner: ADR-037 (draft).
+- [ ] **Listening on real speakers**: each preset at matched level; makeup values. Not done (no hardware attached).
+- [ ] Owner: review and merge the 1.1 PRs after 1.0 ships; release notes mention v6 files and 1.0.
+
 ## 1.0 rollback guard (12-19-2026)
 
 Owner decision (Chris, 12-19-2026): before 1.0 ships, make it safe to roll back from 1.1 to 1.0

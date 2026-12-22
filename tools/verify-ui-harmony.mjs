@@ -153,7 +153,7 @@ try {
   const path = join(temp, d.suggestedFilename());
   await d.saveAs(path);
   const saved = JSON.parse(readFileSync(path, 'utf8'));
-  check('save: version 5 with the harmony', saved.project.version === 5 && isDeepStrictEqual(saved.project.harmony, p.harmony));
+  check('save: version 6 with the harmony', saved.project.version === 6 && isDeepStrictEqual(saved.project.harmony, p.harmony));
   const reread = await lib.readSnapshot(saved, library.tracks, source);
   check('save: the file reads back canonically', isDeepStrictEqual(reread.project, saved.project));
   await page.getByRole('button', { name: 'Close projects', exact: true }).click();
