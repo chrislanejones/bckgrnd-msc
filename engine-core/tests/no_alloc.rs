@@ -695,3 +695,47 @@ fn the_mix_bus_compressor_allocates_and_frees_nothing() {
     }
     assert!(rig.allocs.is_empty(), "allocations: {:?}", rig.allocs);
 }
+
+/// Night 24: the kick sidechain on the audio path, with the compressor on after it. The
+/// setting arriving (on the audio thread, in the worklet's message handler), the target
+/// changing, both meters read, fading out and in, a Stop and a Play.
+#[test]
+fn the_kick_sidechain_allocates_and_frees_nothing() {
+    let mut rig = Rig::with_track(library("warehouse"));
+    let on = [1.0f32, 1.0, 12.0, 2.0, 250.0, 1.0, -30.0, 4.0, 6.0, 20.0];
+    let mut bass = on;
+    bass[1] = 0.0;
+    let mut off = on;
+    off[0] = 0.0;
+    assert!(rig
+        .e
+        .set_dynamics(&[1.0, -20.0, 4.0, 25.0, 100.0, 6.0, 0.0, 1.0]));
+    let set = |rig: &mut Rig, v: &[f32]| {
+        let (accepted, n) = counted(|| rig.e.set_sidechain(v));
+        assert!(accepted);
+        assert_eq!(n, 0, "set_sidechain allocated");
+    };
+    set(&mut rig, &on);
+    for i in 0..(48_000 * 4 / 128) {
+        rig.block();
+        if i % 12 == 0 {
+            let (_, n) = counted(|| (rig.e.take_sidechain_reduction(), rig.e.take_sidechain_key()));
+            assert_eq!(n, 0, "a meter read allocated");
+        }
+        match i {
+            300 => set(&mut rig, &bass),
+            500 => set(&mut rig, &off),
+            700 => set(&mut rig, &on),
+            _ => {}
+        }
+    }
+    let (_, n) = counted(|| {
+        rig.e.stop();
+        rig.e.play();
+    });
+    assert_eq!(n, 0, "Stop and Play with the sidechain on allocated");
+    for _ in 0..(48_000 / 128) {
+        rig.block();
+    }
+    assert!(rig.allocs.is_empty(), "allocations: {:?}", rig.allocs);
+}

@@ -56,7 +56,7 @@ pub const BYPASS_GLIDE: f32 = 0.01;
 /// Time constant of the threshold, ratio, knee, makeup and mix glides, in seconds.
 pub const PARAM_GLIDE: f32 = 0.02;
 /// The detector's floor for silence, in dB: far under any threshold.
-const SILENCE_DB: f32 = -160.0;
+pub(crate) const SILENCE_DB: f32 = -160.0;
 
 /// Whether `values` is a complete, finite, in-range setting. `enabled` must be
 /// exactly 0 or 1. The same rule the project readers apply; nothing is clamped.
@@ -71,14 +71,23 @@ pub fn valid(values: &[f32]) -> bool {
 }
 
 #[inline]
-fn db_to_gain(db: f32) -> f32 {
+pub(crate) fn db_to_gain(db: f32) -> f32 {
     10f32.powf(db / 20.0)
 }
 
 /// One-pole coefficient for a time constant in milliseconds.
 #[inline]
-fn ballistic(ms: f32, sample_rate: f32) -> f32 {
+pub(crate) fn ballistic(ms: f32, sample_rate: f32) -> f32 {
     (-1.0 / ((ms * 0.001).max(1e-6) * sample_rate)).exp()
+}
+
+/// One sample of the ballistics: the reduction (dB, 0 or negative) moves toward `target`
+/// at the attack rate when it deepens and at the release rate when it recovers. Shared
+/// with the kick ducker (`sidechain.rs`).
+#[inline]
+pub(crate) fn follow(reduction: f32, target: f32, attack: f32, release: f32) -> f32 {
+    let coef = if target < reduction { attack } else { release };
+    flush(target + coef * (reduction - target)).min(0.0)
 }
 
 #[derive(Clone, Debug)]
@@ -217,12 +226,7 @@ impl BusCompressor {
             SILENCE_DB
         };
         let target = knee_reduction_db(level_db - threshold, knee, slope).min(0.0);
-        let coef = if target < self.reduction {
-            self.attack_coef
-        } else {
-            self.release_coef
-        };
-        self.reduction = flush(target + coef * (self.reduction - target)).min(0.0);
+        self.reduction = follow(self.reduction, target, self.attack_coef, self.release_coef);
         self.ran = true;
         if self.reduction < self.deepest {
             self.deepest = self.reduction;

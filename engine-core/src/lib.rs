@@ -73,6 +73,7 @@ mod patterns;
 mod repeat;
 mod scheduler;
 mod scratch;
+mod sidechain;
 mod tone;
 mod track;
 mod transition;
@@ -139,6 +140,15 @@ pub mod bus_dynamics {
     pub use crate::dynamics::{
         valid, ATTACK_MS, BYPASS_GLIDE, DEFAULT, ENABLED, KNEE_DB, MAKEUP_DB, MIX, PARAM_GLIDE,
         RANGES, RATIO, RELEASE_MS, THRESHOLD_DB, VECTOR_LEN,
+    };
+}
+
+/// The kick sidechain's setting vector, ranges, defaults and stem groups (Night 24,
+/// `contracts/sidechain.json`), exported for the same reason.
+pub mod kick_sidechain {
+    pub use crate::sidechain::{
+        valid, AMOUNT_DB, ATTACK_MS, DEFAULT, ENABLED, KEY, KEY_HPF_HZ, KNEE_DB, MIX, RANGES,
+        RATIO, RELEASE_MS, TARGET, TARGETS, THRESHOLD_DB, VECTOR_LEN,
     };
 }
 
@@ -499,6 +509,8 @@ pub struct Engine {
     master: Master,
     channels: [Channel; 8],
     ducker: Ducker,
+    /// The project's kick-keyed ducking (Night 24). Off by default, and then not run.
+    sidechain: sidechain::KickDucker,
     voices: Vec<Option<Voice>>,
     ring: Ring,
     /// The scratch gesture's reader over the frozen ring.
@@ -623,6 +635,7 @@ impl Engine {
             master: Master::new(sr),
             channels,
             ducker: Ducker::new(track.kind, 126.0, sr),
+            sidechain: sidechain::KickDucker::new(sr),
             voices: (0..MAX_VOICES).map(|_| None).collect(),
             ring: Ring::new(sr),
             scratch: scratch::Scratch::new(sr),
@@ -688,6 +701,7 @@ impl Engine {
         // for another second after Stop reads as a bug rather than a tail, and the
         // next Play would start on top of it.
         self.master.reset();
+        self.sidechain.reset();
     }
 
     /// Offline end of score: stop new events, release notes, retain effect tails.
@@ -985,6 +999,27 @@ impl Engine {
     /// at telemetry rate; it does not allocate.
     pub fn take_dynamics_reduction(&mut self) -> f32 {
         self.master.take_dynamics_reduction()
+    }
+
+    /// The kick sidechain (Night 24): enabled (0 or 1), target (0 bass, 1 music), amount
+    /// dB, attack ms, release ms, mix 0..1, threshold dB, ratio, knee dB, key highpass Hz,
+    /// in that order (`contracts/sidechain.json` `vector`). Returns false, changing
+    /// nothing, unless all ten are finite and in range. Project-global, and kept, as
+    /// [`Engine::set_dynamics`] is. It does not touch the track's built-in pump.
+    pub fn set_sidechain(&mut self, values: &[f32]) -> bool {
+        self.sidechain.set(values)
+    }
+
+    /// The deepest gain reduction the kick sidechain gave its targets since the last
+    /// call, in dB (0 or negative, Mix included), or NaN if it did not run (bypassed).
+    pub fn take_sidechain_reduction(&mut self) -> f32 {
+        self.sidechain.take_reduction()
+    }
+
+    /// The loudest kick the sidechain heard since the last call, in dBFS after the fader
+    /// and the key filter (-160 for silence), or NaN if it did not run (bypassed).
+    pub fn take_sidechain_key(&mut self) -> f32 {
+        self.sidechain.take_key()
     }
 
     /// Post-master output trim.
@@ -1954,10 +1989,22 @@ impl Engine {
         let mut return_l = 0.0f32;
         let mut return_r = 0.0f32;
         let coef = self.channel_coef;
-        for c in self.channels.iter_mut() {
+        // The kick is the first channel, so its finished signal keys the ones after it
+        // (`sidechain.rs`). Off and settled, the stage is not touched: a true bypass.
+        let keyed = !self.sidechain.idle();
+        let mut duck = sidechain::Gains::UNITY;
+        for (i, c) in self.channels.iter_mut().enumerate() {
             let g = c.step_gain(any_solo, coef) * self.music;
             c.bus.left *= g;
             c.bus.right *= g;
+            if keyed {
+                if i == sidechain::KEY as usize {
+                    duck = self.sidechain.process(c.bus.left, c.bus.right);
+                }
+                let g = duck.of(i);
+                c.bus.left *= g;
+                c.bus.right *= g;
+            }
             // Sends tap post-fader so cutting a stem also cuts its echo. One call per
             // stem: the line advances once per sample, inside `Master::process`.
             // Solo flushes shared history. Excluded channels may glide their dry
