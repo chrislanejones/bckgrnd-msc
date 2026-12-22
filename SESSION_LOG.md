@@ -1482,3 +1482,38 @@ merged. Details: [docs/NIGHT24_SPEC.md](docs/NIGHT24_SPEC.md); decision: ADR-038
 2. Listen to the sidechain and compressor presets at matched loudness on three tracks.
 3. Night 25: loudness metering and export normalization (audit the MCP's loudness first).
    Night 26: arrangement automation. Night 27: synchronized stem export.
+
+# Night 25: loudness metering and export normalization, 1.1 (12-22-2026)
+
+Version 1.1 work, stacked on Night 24 (app `77cf397`, MCP `cb8ef90`). Nothing tagged, published,
+deployed or merged. Details and the audit: [docs/NIGHT25_SPEC.md](docs/NIGHT25_SPEC.md);
+decision: ADR-039 (draft).
+
+| Commit | What |
+|---|---|
+| `17e8046` | Engine meter, two-pass normalization, the Comp tab reading, the export menu, checks |
+| `e26e1fb` | Contract docs, guide, ADR-039; the commit the MCP is synced from |
+| MCP `5571906` | Resync; `normalize_lufs` and `loudness` on WAV renders; `mastering_mode` |
+| docs | Spec, this log, parking lot, checklist |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| One constant gain, never a limiter | The mix stays as made; a limiter is mastering, and nobody has listened to one |
+| Not project data; the format stays at 7 | It describes a file being made, not the music |
+| Report the MCP's mastering mode, don't change it | Changing it changes what narration users hear |
+| The live reading goes in the Comp tab | Comparing a compressor by ear needs matched loudness |
+
+## Results
+
+- The MCP's measuring is sound. Its `final_lufs` can leave linear mode silently; now it says so.
+- Rust 449 / 1 ignored; web steps 20/20, desktop steps 22/22; phone 49/49 and WebView 55/55
+  (emulation); MCP vitest 117/117, parity 68/68.
+- NOT RUN: listening, phone or desktop hardware.
+
+## Next
+
+1. Chris: ADR-037, ADR-038 and ADR-039.
+2. Listen to the presets at matched loudness, which the new reading makes possible.
+3. Night 26: arrangement automation. Night 27: synchronized stem export.

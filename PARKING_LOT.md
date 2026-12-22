@@ -1133,3 +1133,16 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   screen size would let it run in parallel. (tests)
 - **`acid`, `kettle` and `warehouse`** are good tracks for the listening pass: fast, sparse and
   long-tailed kicks. (sound)
+
+## Found on Night 25: loudness, 1.1 (12-22-2026)
+
+- **Narration mastering can move the gain without being asked to.** `final_lufs` asks ffmpeg for
+  one linear gain; past the peak ceiling ffmpeg switches to a moving gain and a limiter. It is
+  reported now (`mastering_mode`). Keep it, or stop at one gain as the app does? (MCP, owner)
+- **Most stock tracks stop short of −14 LUFS** with one gain, by up to about 2.4 LU. A true-peak
+  limiter would get them there and would need listening. (sound, owner)
+- **The narration mix's last limiter holds sample peaks, not true peaks.** A −9 LUFS voice target
+  reached −0.4 dBTP. The rc.2 note about a default ceiling still stands. (MCP)
+- **A short narration reads below its target** because of the quiet music around it: 8 s aimed at
+  −16 reads −17.4. The voice is on target. Documented, not changed. (MCP)
+- **The meter's cost on a phone is unmeasured.** Here it is 16 µs of each 2,667 µs block. (performance)

@@ -336,6 +336,19 @@ deployed, tagged or merged.
 - [ ] A real phone and an installed desktop app. **NOT RUN**
 - [ ] Owner: ADR-037, ADR-038, and v7 or a folded v6 before 1.1 is cut.
 
+## Night 25 — loudness, version 1.1 (12-22-2026)
+
+Not part of 1.0. Stacked on Night 24; app `e26e1fb`, MCP `5571906`. Details:
+[NIGHT25_SPEC.md](NIGHT25_SPEC.md). Nothing published, deployed, tagged or merged.
+
+- [x] Meter: EBU Tech 3341 cases, agreement with ffmpeg on 20 tracks at both rates, no allocation (Rust 449 / 1 ignored).
+- [x] Exports as mixed byte-identical to before; normalized ones are one gain and never pass the ceiling.
+- [x] Live reading and export menu, six sizes (41/41 on both builds). Web steps 20/20, desktop steps 22/22.
+- [x] Phone 49/49 and WebView 55/55 (emulation). MCP 117/117, parity 68/68, packed stdio test passed.
+- [ ] Listening. **NOT RUN**
+- [ ] A real phone and an installed desktop app. **NOT RUN**
+- [ ] Owner: ADR-039, and whether narration mastering keeps its dynamic mode.
+
 ## 1.0 rollback guard (12-19-2026)
 
 Owner decision (Chris, 12-19-2026): before 1.0 ships, make it safe to roll back from 1.1 to 1.0
