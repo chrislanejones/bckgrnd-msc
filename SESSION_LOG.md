@@ -1444,3 +1444,41 @@ the code and fixed on the guard branch (PR #40), after the rc.5 candidate:
   object `70b133b`) and points at `148f81a`, checked with `git ls-remote`.
 - Nothing published or deployed. The packages are still only in this session's scratch
   folder.
+
+# Night 24: kick sidechain ducking, 1.1 (12-22-2026)
+
+Version 1.1 work, stacked on Night 23 (PR #38 `4b66b77`, MCP PR #13 `fc78fc8`), on
+`claude/amazing-meitner-sh85o0` in both repositories. Nothing tagged, published, deployed or
+merged. Details: [docs/NIGHT24_SPEC.md](docs/NIGHT24_SPEC.md); decision: ADR-038 (draft).
+
+| Commit | What |
+|---|---|
+| `3573119` | Engine: the kick sidechain stage, `contracts/sidechain.json`, Rust tests |
+| `2a2c158` | Project v7, TS/PHP readers, worklet and renderers, the Side tab, checks, ADR-038, guide |
+| MCP `cb8ef90` | Resync from `2a2c158`; tests to v7; a v7 sidechain fixture in tests and parity |
+| docs | Spec, this log, parking lot, checklist |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Key from the kick you hear (post-fader, mute, solo) | A kick nobody hears should not move the music |
+| Leave the built-in pump alone; the two multiply | It is part of how every 1.0 project sounds |
+| Project v7, not an extended v6 | A Night 23 reader would drop the setting silently on one path |
+| Threshold −30 dB on every preset | All 20 kicks reach 12 dB; a higher one costs the lofi kicks and barely helps recovery |
+| "Side" tab; the word "Drag" now for screen readers only | Four tabs did not fit a 1024 px window |
+
+## Results
+
+- Rust 439 passed / 1 ignored. Engine `0305369a…` (Night 23 `0a19961f…`), reproducible.
+- Off: 48 renders byte-identical to Night 23, 24 to rc.4.
+- Web steps 18/18, desktop steps 20/20 (ui 1,226; PHPUnit 379, 1 skipped), sidechain UI 87/87, phone 49/49 and
+  WebView 55/55 (emulation). MCP: vitest 111/111, parity 62/62, packed test passed.
+- NOT RUN: listening, phone or desktop hardware.
+
+## Next
+
+1. Chris: ADR-037 and ADR-038, and whether 1.1 keeps v7 or folds both fields into v6.
+2. Listen to the sidechain and compressor presets at matched loudness on three tracks.
+3. Night 25: loudness metering and export normalization (audit the MCP's loudness first).
+   Night 26: arrangement automation. Night 27: synchronized stem export.
