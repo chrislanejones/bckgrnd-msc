@@ -13,6 +13,7 @@ should all agree on these files. None of them should keep a private copy.
 | [`scenes.json`](scenes.json) | The four scene slots, the parameters a scene holds (`sceneVector`, also the engine's vector order) and the factory recipes. | The same, plus `engine-core/tests` |
 | [`dynamics.json`](dynamics.json) | The mix bus compressor (version 6, project-global): the engine vector order, each value's range, step and default, the four presets and the telemetry rule. | `frontend/lib/dynamics.ts`, `App\Support\Project\Dynamics`, `engine-core/tests/dynamics_contract.rs`, the MCP |
 | [`sidechain.json`](sidechain.json) | The kick sidechain (version 7, project-global): the engine vector order, what it keys from, the two target groups, each value's range, step and default, the four presets and the telemetry rule. | `frontend/lib/sidechain.ts`, `App\Support\Project\Sidechain`, `engine-core/tests/sidechain_contract.rs`, the MCP |
+| [`loudness.json`](loudness.json) | Loudness (version 1.1), not project data: the meter's reading order, the export targets and ceiling, and the one-gain normalizing rule. | `frontend/lib/loudness.ts`, `engine-core/tests/loudness_contract.rs`, the MCP's shared runtime |
 | [`performance.json`](performance.json) | A performance recording, version 1: the scenes, fills, Rises and Fill intos the engine applied, at engine steps. Not part of a project. Details: [`docs/PERFORMANCE_EVENTS.md`](../docs/PERFORMANCE_EVENTS.md). | `frontend/lib/recording.ts`, `tools/check-recording.mjs` |
 
 ## Saved data vs. telemetry
