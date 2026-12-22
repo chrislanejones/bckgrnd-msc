@@ -11,11 +11,35 @@ The DSP is Rust compiled to WebAssembly, running inside an `AudioWorklet`. The m
 song form, note grid, swing, stem mix — is PHP. React draws the meters and sends intent,
 and holds no audio state of its own.
 
+- [Who is this for?](#who-is-this-for)
 - [Platforms](#platforms)
 - [Status](#status)
 - [Quick start](#quick-start)
 - [How it's split](#how-its-split)
 - [Documentation](#documentation)
+
+## Who is this for?
+
+bckgrnd-msc is a beat machine for people who want music that keeps running while they do
+something else, and who like to shape it by hand without learning a DAW.
+
+- **Streamers and video makers** can play it between YouTube clips or under a stream, and
+  cut the drums while they talk. The music is synthesized on your device by the app's own
+  engine: no samples and no streaming service.
+- **Anyone who likes light mixing** can work it like a small DJ setup: cut and solo stems,
+  switch scenes on the bar, hold Echo, Filter or Repeat, loop a few bars, and mix into the
+  next track.
+- **Podcasters and narrators** who need a music bed under a voice can use the
+  [MCP companion](https://github.com/chrislanejones/bckgrnd-msc-mcp), which renders a track
+  to the right length and dips it while the voice talks.
+- **People who just want background music** can pick one of the twenty tracks, press Play
+  and leave it going. On a computer it keeps playing behind other windows;
+  the phone app stops the music when it goes to the background or the screen locks.
+
+**No account and no upload.** Projects are saved in your browser or, on the desktop, in the
+app's own folder.
+
+[Open bckgrnd-msc](https://bckgrnd-msc.netlify.app) · [Read the player's guide](docs/GUIDE.md)
 
 ## Platforms
 
