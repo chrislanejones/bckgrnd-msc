@@ -80,16 +80,27 @@ export function ExportGroup({ p }: { p: Projects }) {
           )}
         </div>
       )}
-      <div className="export-head">
-        <span className="export-label" aria-hidden="true">Files</span>
-        <div className="segmented export-source" role="radiogroup" aria-label="Files">
-          {([false, true] as const).map((v) => (
-            <button key={String(v)} type="button" role="radio" className="segment" onKeyDown={radioKey} aria-checked={stems === v} tabIndex={stems === v ? 0 : -1}
-              disabled={busy} onClick={() => setStems(v)}>
-              {v ? 'Stems' : 'One file'}
-            </button>
-          ))}
+      <div className="export-choices">
+        <div className="export-files">
+          <span className="export-label" aria-hidden="true">Files</span>
+          <div className="segmented export-source" role="radiogroup" aria-label="Files">
+            {([false, true] as const).map((v) => (
+              <button key={String(v)} type="button" role="radio" className="segment" onKeyDown={radioKey} aria-checked={stems === v} tabIndex={stems === v ? 0 : -1}
+                disabled={busy} onClick={() => setStems(v)}>
+                {v ? 'Stems' : 'One file'}
+              </button>
+            ))}
+          </div>
         </div>
+        <label className="export-loudness">
+          <span>Loudness</span>
+          <select value={p.exportTarget ?? ''} disabled={busy} onChange={(e) => p.setExportTarget(e.target.value || null)}>
+            <option value="">As mixed</option>
+            {LOUDNESS_TARGETS.map((t) => (
+              <option key={t.id} value={t.id}>{t.label}, {lufsText(t.targetLufs)}</option>
+            ))}
+          </select>
+        </label>
       </div>
       {stems && (
         <p className="export-meta" data-testid="export-stems-note">
@@ -97,15 +108,6 @@ export function ExportGroup({ p }: { p: Projects }) {
         </p>
       )}
       {refusal && <p className="export-refusal" role="note" data-testid="export-refusal">{refusal}</p>}
-      <label className="export-loudness">
-        <span>Loudness</span>
-        <select value={p.exportTarget ?? ''} disabled={busy} onChange={(e) => p.setExportTarget(e.target.value || null)}>
-          <option value="">As mixed</option>
-          {LOUDNESS_TARGETS.map((t) => (
-            <option key={t.id} value={t.id}>{t.label}, {lufsText(t.targetLufs)}</option>
-          ))}
-        </select>
-      </label>
       {target && (
         <p className="export-meta" data-testid="export-loudness-note">
           One gain for {stems ? 'every stem, so together they’re' : 'the whole file,'} never past {peakText(target.truePeakDbtp)}. The mix isn’t limited or compressed to get there.
