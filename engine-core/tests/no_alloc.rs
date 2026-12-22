@@ -739,3 +739,22 @@ fn the_kick_sidechain_allocates_and_frees_nothing() {
     }
     assert!(rig.allocs.is_empty(), "allocations: {:?}", rig.allocs);
 }
+
+#[test]
+fn the_loudness_meter_allocates_and_frees_nothing() {
+    let mut meter = bckgrnd_msc_engine::loudness::LoudnessMeter::new(48_000.0);
+    let (l, r) = ([0.25f32; 128], [-0.5f32; 128]);
+    let mut out = [0.0; 5];
+    let (_, n) = counted(|| {
+        // Past the 3 s window, reading at the telemetry's rate, then a reset.
+        for i in 0..(48_000 * 4 / 128) {
+            meter.process(&l, &r);
+            if i % 12 == 0 {
+                meter.read_into(&mut out);
+            }
+        }
+        meter.reset();
+        meter.process(&l, &r);
+    });
+    assert_eq!(n, 0, "the meter allocated");
+}

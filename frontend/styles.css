@@ -3714,6 +3714,39 @@ body {
   }
 }
 
+/* The live loudness reading (Night 25), under the compressor: one row of four numbers. */
+.loudness-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.loudness-values {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.loudness-values > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+}
+
+.loudness-values dt {
+  color: var(--color-muted);
+  font-weight: 800;
+}
+
+.loudness-values dd {
+  margin: 0;
+  font-weight: 700;
+}
+
 /* The mix bus compressor (Night 23), the inspector's Comp tab: one header row (switch,
    preset, reset), a note, the meter, four knobs and a folded Advanced row. 24px targets
    with a mouse; 44px on touch and the phone sheet. */
@@ -3783,7 +3816,8 @@ body {
   min-width: 0;
 }
 
-.comp-preset select {
+.comp-preset select,
+.project-dialog .export-loudness select {
   width: 100%;
   min-height: 1.5rem;
   appearance: none;
@@ -3914,6 +3948,7 @@ body {
 @media (pointer: coarse), (max-width: 899.98px) {
   .comp-switch,
   .comp-advanced-toggle,
+  .project-dialog .export-loudness select,
   .comp-preset select {
     min-height: var(--control-md);
   }
@@ -7442,6 +7477,20 @@ html[data-control-drag="yes"] * {
   color: var(--color-muted);
   font-size: var(--text-value);
   font-variant-numeric: tabular-nums;
+}
+
+.project-dialog label.export-loudness {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.project-dialog .export-loudness select {
+  flex: 0 1 16rem;
+  min-width: 0;
 }
 
 .export-options {

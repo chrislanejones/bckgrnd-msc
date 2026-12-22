@@ -33,6 +33,7 @@ import type { Project } from './contract';
 import { withFillStyles } from './fills';
 import { applyProject, type RenderEngine } from './project-renderer';
 import { RENDERER_VERSION, type Snapshot } from './snapshot';
+import { readMeter, withLoudness, type LoudnessResult, type NormalizeSettings } from './loudness';
 import type { Fill, TrackArrangement } from './types';
 
 /** The effect tail kept after the music with "Include effect tail", in seconds. */
@@ -50,7 +51,12 @@ export const BYTES_PER_FRAME = 4;
 export const CHUNK_FRAMES = 65536;
 export const ARRANGEMENT_RENDERER_VERSION = 'arrangement-renderer-1';
 
-export type ArrangementRenderSettings = { sampleRate: ArrangementRate; tail: boolean };
+export type ArrangementRenderSettings = {
+  sampleRate: ArrangementRate;
+  tail: boolean;
+  /** Bring the file to a loudness with one constant gain (Night 25). Absent or null: as mixed. */
+  normalize?: NormalizeSettings | null;
+};
 export const DEFAULT_ARRANGEMENT_RENDER: ArrangementRenderSettings = { sampleRate: 48000, tail: true };
 
 /** The engine calls the render makes beyond the mix export's. */
@@ -195,6 +201,8 @@ export type ArrangementRenderResult = {
   peak: number;
   rms: number;
   notes: string[];
+  /** What the written file measures; null on an engine with no meter. */
+  loudness: LoudnessResult | null;
 };
 
 const EVENT_ROWS = 512;
@@ -216,6 +224,19 @@ export async function renderArrangement(
   settings: ArrangementRenderSettings,
   opts: ArrangementRenderOptions = {},
 ): Promise<ArrangementRenderResult> {
+  const { result, loudness } = await withLoudness(settings.normalize, opts.progress, (gain, write, progress) =>
+    renderPass(EngineClass, input, settings, gain, write ? { ...opts, progress } : { signal: opts.signal, progress, chunk: () => {} }));
+  return { ...result, loudness };
+}
+
+/** One render of the arrangement, times `level`. */
+async function renderPass(
+  EngineClass: new (rate: number) => ArrangementEngine,
+  input: ArrangementRenderInput,
+  settings: ArrangementRenderSettings,
+  level: number,
+  opts: ArrangementRenderOptions,
+) {
   const { signal, progress } = opts;
   const rate = settings.sampleRate;
   if (!ARRANGEMENT_RATES.includes(rate)) throw new Error('Arrangements export at 44.1 or 48 kHz.');
@@ -241,14 +262,17 @@ export async function renderArrangement(
   let written = 0;
   let peak = 0;
   let sum = 0;
+  const meter = engine.loudness_meter?.();
+  const heardL = new Float32Array(128), heardR = new Float32Array(128);
+  let measured = null;
   const emit = (frames: number, totalFrames: number | null) => {
     const pcm = new Uint8Array(frames * BYTES_PER_FRAME);
     const view = new DataView(pcm.buffer);
     for (let i = 0; i < frames; i++) {
       const n = written + i;
-      let gain = 1;
+      let gain = level;
       if (totalFrames !== null && fadeFrames > 0 && totalFrames - 1 - n < fadeFrames) {
-        gain = 0.5 - 0.5 * Math.cos((Math.PI * Math.max(0, totalFrames - 1 - n)) / fadeFrames);
+        gain *= 0.5 - 0.5 * Math.cos((Math.PI * Math.max(0, totalFrames - 1 - n)) / fadeFrames);
       }
       for (let ch = 0; ch < 2; ch++) {
         const value = pending[i * 2 + ch]! * gain;
@@ -256,8 +280,12 @@ export async function renderArrangement(
         const a = Math.abs(value);
         if (a > peak) peak = a;
         sum += value * value;
-        view.setInt16(i * 4 + ch * 2, Math.round(Math.max(-1, Math.min(1, value)) * 32767), true);
+        const pcm16 = Math.round(Math.max(-1, Math.min(1, value)) * 32767);
+        view.setInt16(i * 4 + ch * 2, pcm16, true);
+        (ch ? heardR : heardL)[i & 127] = pcm16 / 32768;
       }
+      // The samples as written, so the reading is the file's.
+      if (meter && ((i & 127) === 127 || i === frames - 1)) meter.process(heardL.subarray(0, (i & 127) + 1), heardR.subarray(0, (i & 127) + 1));
     }
     pending.copyWithin(0, frames * 2, held * 2);
     held -= frames;
@@ -319,12 +347,15 @@ export async function renderArrangement(
       }
     }
     while (held > 0) emit(Math.min(held, CHUNK_FRAMES), total);
+    if (meter) measured = readMeter(meter);
   } finally {
+    meter?.free();
     engine.free();
   }
   signal?.throwIfAborted();
   progress?.(100);
   return {
+    measured,
     header: wavHeader(total, rate),
     chunks,
     frames: total,
@@ -339,7 +370,7 @@ export async function renderArrangement(
     revision: input.snapshot.revision,
     arrangementCreatedAt: input.arrangement.createdAt,
     renderer: `${ARRANGEMENT_RENDERER_VERSION}+${RENDERER_VERSION}`,
-    format: 'wav/pcm16/stereo',
+    format: 'wav/pcm16/stereo' as const,
     peak,
     rms: Math.sqrt(sum / Math.max(1, total * 2)),
     notes: compiled.notes,

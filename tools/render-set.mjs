@@ -20,6 +20,7 @@ export async function loadRenderSet(root) {
   export { renderProject, DEFAULT_RENDER } from './project-renderer';
   ${has('dynamics')}
   ${has('sidechain')}
+  ${has('loudness')}
   `;
   const bundled = await build({
     stdin: { contents: entry, resolveDir: join(root, 'frontend/lib'), sourcefile: 'entry.ts', loader: 'ts' },

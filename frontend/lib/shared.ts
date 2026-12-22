@@ -52,3 +52,7 @@ export {
   SIDECHAIN_DEFAULT, SIDECHAIN_PRESETS, SIDECHAIN_SPECS, SIDECHAIN_TARGETS, SIDECHAIN_VECTOR,
 } from './sidechain';
 export type { Sidechain, SidechainPreset } from './sidechain';
+// Night 25 (1.1): the loudness contract and what a render reports, so the MCP normalizes a
+// project or arrangement export with the app's own rule.
+export { checkNormalize, normalizeGainDb, LOUDNESS_TARGETS, LOUDNESS_LIMITS } from './loudness';
+export type { NormalizeSettings, LoudnessResult, LoudnessTarget, FileLoudness } from './loudness';

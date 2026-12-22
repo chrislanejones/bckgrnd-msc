@@ -6,6 +6,7 @@ import { asCurrentVersion, canonical, readSnapshot, snapshotOf, type Snapshot } 
 import { DEFAULT_RENDER } from './project-renderer';
 import { exportArrangementWav, exportProject } from './export';
 import { DEFAULT_ARRANGEMENT_RENDER, formatDuration, type ArrangementRenderSettings } from './arrangement-renderer';
+import { LOUDNESS_TARGETS, lufsText, peakText, type LoudnessResult } from './loudness';
 import { isPending } from './scenes';
 import { nativeAction } from './native-projects';
 import { detectPlatform, download, type Platform } from './platform';
@@ -13,6 +14,13 @@ import { detectPlatform, download, type Platform } from './platform';
 export { download };
 
 const RECOVERY_DELAY_MS = 400;
+
+/** What an export's notice says about its loudness: the file's reading, then any shortfall. */
+function loudnessNote(l: LoudnessResult | null): string {
+  if (!l) return '';
+  const read = l.integratedLufs === null || l.truePeakDbtp === null ? '' : ` · ${lufsText(l.integratedLufs)}, ${peakText(l.truePeakDbtp)}`;
+  return `${read}${l.normalize?.note ? ` · ${l.normalize.note}` : ''}`;
+}
 
 export function useProjects(inst: Instrument) {
   // The shell's adapter (platform.ts), chosen once. Shared code below asks it, not the shell.
@@ -36,6 +44,11 @@ export function useProjects(inst: Instrument) {
   const [records, setRecords] = useState<ProjectRecord[]>([]);
   const [, refresh] = useState(0);
   const [exportProgress, setExportProgress] = useState<number | null>(null);
+  // How loud exports come out: a target's id, or null for as mixed. A choice for this
+  // window's exports, not project data (contracts/loudness.json).
+  const [exportTarget, setExportTarget] = useState<string | null>(null);
+  const target = LOUDNESS_TARGETS.find((t) => t.id === exportTarget);
+  const normalize = target ? { targetLufs: target.targetLufs, truePeakDbtp: target.truePeakDbtp } : null;
   const exportJob = useRef<AbortController | null>(null);
   const closing = useRef(false);
   const exportFinished = useRef<Promise<void> | null>(null);
@@ -199,10 +212,10 @@ export function useProjects(inst: Instrument) {
       // handover during SHA-256 must not pair this revision with another source.
       const source = structuredClone(latest.current.track!);
       const s = await snapshot();
-      const result = await exportProject(s, source, { ...DEFAULT_RENDER, seconds: seconds ?? 64 * 60 / s.project.params['transport.bpm'] }, controller.signal, setExportProgress);
+      const result = await exportProject(s, source, { ...DEFAULT_RENDER, seconds: seconds ?? 64 * 60 / s.project.params['transport.bpm'], normalize }, controller.signal, setExportProgress);
       const out = await platform.saveFile(result.wav.buffer as ArrayBuffer, `${s.project.name}-r${s.revision}.wav`, 'audio/wav');
       if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
-      setNotice(`Exported ${s.project.name} · r${s.revision} · ${formatDuration(result.frames / DEFAULT_RENDER.sampleRate)} WAV`);
+      setNotice(`Exported ${s.project.name} · r${s.revision} · ${formatDuration(result.frames / DEFAULT_RENDER.sampleRate)} WAV${loudnessNote(result.loudness)}`);
     } catch (e) { setNotice(controller.signal.aborted ? 'Export cancelled; project unchanged' : `Export failed: ${(e as Error).message}`); }
     finally { exportJob.current = null; setExportProgress(null); finish(); exportFinished.current = null; }
   }
@@ -227,11 +240,11 @@ export function useProjects(inst: Instrument) {
       const fillStyles = i.fillLibrary.styles ? structuredClone(i.fillLibrary.styles) : undefined;
       const beatFills = i.fillLibrary.beats ? structuredClone(i.fillLibrary.beats) : undefined;
       const s = await snapshot();
-      const { blob, result } = await exportArrangementWav({ snapshot: s, source, fillStyles, beatFills, arrangement }, settings, controller.signal, setExportProgress);
+      const { blob, result } = await exportArrangementWav({ snapshot: s, source, fillStyles, beatFills, arrangement }, { ...settings, normalize }, controller.signal, setExportProgress);
       const name = `${s.project.name}-arrangement-r${s.revision}.wav`;
       const out = await platform.saveFile(blob, name, 'audio/wav');
       if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
-      setNotice(`Exported arrangement · ${result.lengthBars} bars · ${formatDuration(result.seconds)} · ${result.sampleRate / 1000} kHz WAV${result.notes.length ? ` · ${result.notes[0]}` : ''}`);
+      setNotice(`Exported arrangement · ${result.lengthBars} bars · ${formatDuration(result.seconds)} · ${result.sampleRate / 1000} kHz WAV${loudnessNote(result.loudness)}${result.notes.length ? ` · ${result.notes[0]}` : ''}`);
     } catch (e) { setNotice(controller.signal.aborted ? 'Export cancelled; project unchanged' : `Export failed: ${(e as Error).message}`); }
     finally { exportJob.current = null; setExportProgress(null); finish(); exportFinished.current = null; }
   }
@@ -297,7 +310,7 @@ export function useProjects(inst: Instrument) {
     native: platform.capabilities.nativeFileDialogs, nativeOpen,
     async reveal() { try { await nativeAction('reveal'); } catch (e) { setNotice((e as Error).message); } },
     async recoveryFolder() { try { await nativeAction('recovery-folder'); } catch (e) { setNotice((e as Error).message); } },
-    save, open, list, exportWav, exportArrangement,
+    save, open, list, exportWav, exportArrangement, exportTarget, setExportTarget,
     /** The working arrangement, for the export panel's Arrangement source. */
     arrangement: inst.arrangement.working,
     arrangementConflicts: inst.arrangement.conflicts.length,
