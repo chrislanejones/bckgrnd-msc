@@ -3573,7 +3573,17 @@ body {
   flex: 1 1 auto;
 }
 
-/* A short word beside its pills, one row high. */
+/* The four tabs take the width of their words, so none is cut in a 1024px window. */
+.inspector-head > .segmented-block:first-child > .segmented {
+  display: flex;
+}
+
+.inspector-head > .segmented-block:first-child .segment {
+  flex: 1 1 auto;
+  padding-inline: var(--space-1);
+}
+
+/* Its pills in one row; the icons carry the words (label and tooltip). */
 .inspector-setting {
   flex: none;
 }
@@ -3693,7 +3703,7 @@ body {
     min-height: var(--control-md);
   }
 
-  .inspector-head .segment-icon {
+  .inspector-head .segment {
     min-width: var(--control-md);
   }
 }
@@ -3857,6 +3867,12 @@ body {
   background: var(--color-warn);
 }
 
+/* A level grows from the left. */
+.comp-meter[data-from="left"] .comp-meter-fill {
+  transform-origin: left center;
+  background: var(--color-acid);
+}
+
 .comp-meter-value {
   text-align: end;
   font-weight: 700;
@@ -3912,6 +3928,36 @@ body {
   .comp-switch-thumb {
     transition: none;
   }
+}
+
+/* The kick sidechain (Night 24), the Side tab: the compressor's rack plus one row for
+   what triggers it and what it ducks. */
+.sidechain-route {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-label);
+}
+
+.sidechain-trigger {
+  font-weight: 700;
+  color: var(--color-fg);
+}
+
+.sidechain-route-label {
+  margin-inline-end: var(--space-1);
+  font-weight: 700;
+  color: var(--color-muted);
+}
+
+.sidechain-route > .segmented-block {
+  grid-template-columns: auto auto;
+  align-items: center;
+}
+
+.inspector-sidechain .comp-meter {
+  grid-template-columns: 2.4rem 1fr 4.2rem;
 }
 
 /* Echo, with a mouse: the six divisions stand in the rack's third column, beside

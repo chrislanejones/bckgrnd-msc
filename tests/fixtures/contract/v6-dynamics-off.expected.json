@@ -1,6 +1,6 @@
 {
     "format": "bckgrnd-msc/project",
-    "version": 6,
+    "version": 7,
     "name": "Warehouse, crash on Drop",
     "trackId": "warehouse",
     "params": {

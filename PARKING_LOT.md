@@ -1116,3 +1116,20 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   The checks ran with `PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium`; the suite already
   honours it. (environment)
 
+## Found on Night 24: kick sidechain, 1.1 (12-22-2026)
+
+- **The sidechain presets have not been listened to.** They are the plan's values with a
+  measured threshold. On four-to-the-floor tracks Deep Pump doesn't fully recover between kicks
+  (median 1.5–3 dB down; Warehouse at times about 7.5). If that sounds held down rather than pumping,
+  shorten its release first. (sound)
+- **1.1 has moved the project format twice before release** (v6, v7). The owner can fold
+  both into v6 while no 1.1 file matters; after release it's too late. (release)
+- **The built-in pump has no control** and adds to the sidechain. A listener who wants only the
+  sidechain can't turn the pump off without changing 1.0's voicing rules. (sound)
+- **During a Beat Repeat the meters show the music underneath**, not the loop you hear. In the
+  guide; a meter on the captured loop would need its own capture. (UI)
+- **The MCP has no input for the sidechain**, as for the compressor. (MCP)
+- **`verify-ui.mjs` takes about 12 minutes** and is most of the desktop suite. Splitting it by
+  screen size would let it run in parallel. (tests)
+- **`acid`, `kettle` and `warehouse`** are good tracks for the listening pass: fast, sparse and
+  long-tailed kicks. (sound)

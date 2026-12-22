@@ -320,6 +320,22 @@ review fixes `79c88f3` and `bc49f44`, from rc.4 `007b503`); MCP branch of the sa
 - [ ] **Listening on real speakers**: each preset at matched level; makeup values. Not done (no hardware attached).
 - [ ] Owner: review and merge the 1.1 PRs after 1.0 ships; release notes mention v6 files and 1.0.
 
+## Night 24 — kick sidechain, version 1.1 (12-22-2026)
+
+Not part of 1.0. Stacked on Night 23 in both repositories (`claude/amazing-meitner-sh85o0`;
+app code `2a2c158`, MCP `cb8ef90`). Details: [NIGHT24_SPEC.md](NIGHT24_SPEC.md). Nothing published,
+deployed, tagged or merged.
+
+- [x] Engine stage, tests (439 passed / 1 ignored), no allocation on the audio path, clippy and fmt clean.
+- [x] Sidechain off: 48 renders byte-identical to Night 23, 24 to rc.4, 40 stock MCP renders to rc.3.
+- [x] Project v7, TS and PHP readers agree (contract fixtures, PHPUnit 379).
+- [x] Side tab: undo/redo, both decks, Panic, save/reopen/recovery, six sizes, 24/44 px targets, Echo and Loop unmoved (87/87).
+- [x] Web steps 18/18, desktop steps 20/20, phone 49/49 and WebView 55/55 (emulation).
+- [x] MCP resynced from `2a2c158`; vitest 111/111; parity 62/62; packed stdio test passed.
+- [ ] Listening at matched loudness on three tracks. **NOT RUN**
+- [ ] A real phone and an installed desktop app. **NOT RUN**
+- [ ] Owner: ADR-037, ADR-038, and v7 or a folded v6 before 1.1 is cut.
+
 ## 1.0 rollback guard (12-19-2026)
 
 Owner decision (Chris, 12-19-2026): before 1.0 ships, make it safe to roll back from 1.1 to 1.0

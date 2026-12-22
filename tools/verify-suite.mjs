@@ -53,6 +53,7 @@ step('harmony', 'node', ['tools/check-harmony.mjs']);
 step('arrangement render', 'node', ['tools/check-arrangement-render.mjs']);
 step('harmony render', 'node', ['tools/check-harmony-render.mjs']);
 step('compressor render (1.0 bypass bytes, presets, limiter)', 'node', ['tools/check-dynamics-render.mjs']);
+step('sidechain render (Night 23 bypass bytes, presets, arrangement)', 'node', ['tools/check-sidechain-render.mjs']);
 step('typecheck', process.execPath, ['node_modules/typescript/bin/tsc', '--noEmit']);
 step('lint', process.execPath, ['node_modules/eslint/bin/eslint.js', '.']);
 
@@ -64,6 +65,7 @@ if (target === 'web') {
     step('static browser: projects, save/reopen, export', 'node', ['tools/verify-projects.mjs', url]);
     step('static browser: chords and melodic variation', 'node', ['tools/verify-ui-harmony.mjs', url]);
     step('static browser: compressor', 'node', ['tools/verify-ui-dynamics.mjs', url]);
+    step('static browser: kick sidechain', 'node', ['tools/verify-ui-sidechain.mjs', url]);
   });
 } else {
   step('phpunit', 'php', ['vendor/bin/phpunit']);
@@ -75,6 +77,7 @@ if (target === 'web') {
     step('projects', 'node', ['tools/verify-projects.mjs', url]);
     step('chords and melodic variation', 'node', ['tools/verify-ui-harmony.mjs', url]);
     step('compressor', 'node', ['tools/verify-ui-dynamics.mjs', url]);
+    step('kick sidechain', 'node', ['tools/verify-ui-sidechain.mjs', url]);
   });
   if (process.env.VERIFY_NATIVE === '1') step('installed native app', 'node', ['tools/verify-native.mjs']);
   else console.log('\n(skipped installed native app: set VERIFY_NATIVE=1 on a machine with the app installed)');

@@ -1,5 +1,5 @@
 /** Portable immutable project file. The envelope versions persistence separately
- * from the musical contract (project version 6); old apps refuse its unknown format
+ * from the musical contract (project version 7); old apps refuse its unknown format
  * safely. Every snapshot written before Night 8 holds a version 3 project: it is
  * migrated on read and never rewritten until the user saves (ADR-023). */
 import { migrateProject, PROJECT_VERSION, type Project } from './contract';
@@ -24,20 +24,26 @@ export type Snapshot = {
  */
 export const OLDEST_SNAPSHOT_PROJECT = 3;
 
+/** Each optional field and the project version that added it. */
+const FIELD_SINCE: ReadonlyArray<[string, number]> = [['harmony', 5], ['dynamics', 6], ['sidechain', 7]];
+
 /**
  * A stored project as the current version would state it, without reading or
  * repairing anything: v3 → v4 only says `crash: false` on every scene, v4 → v5
- * only changes the version (no `harmony` is the track's own), and v5 → v6 only
- * changes the version (no `dynamics` is off). Used to hold a
+ * only changes the version (no `harmony` is the track's own), and so do v5 → v6 (no
+ * `dynamics` is off) and v6 → v7 (no `sidechain` is off). A version carrying a field it
+ * never had is returned as it is, for the reader to refuse. Used to hold a
  * migrated snapshot to the canonical check, and to see that a stored older revision
  * and its migrated reading are the same music. Anything else is returned as it is.
  */
 export function asCurrentVersion(project: unknown): unknown {
   const p = project as { version?: unknown; scenes?: { slots?: unknown } } | null;
   if (!p || typeof p !== 'object' || !Array.isArray(p.scenes?.slots)) return project;
-  if (p.version === 5 && !('dynamics' in p)) return { ...p, version: PROJECT_VERSION };
-  if (p.version === 4 && !('harmony' in p) && !('dynamics' in p)) return { ...p, version: PROJECT_VERSION };
-  if (p.version !== 3) return project;
+  const v = p.version;
+  if (typeof v === 'number' && v >= 4 && v < PROJECT_VERSION) {
+    return FIELD_SINCE.some(([field, since]) => v < since && field in p) ? project : { ...p, version: PROJECT_VERSION };
+  }
+  if (v !== 3) return project;
   return { ...p, version: PROJECT_VERSION,
     scenes: { ...p.scenes, slots: p.scenes.slots.map((slot) => (slot && typeof slot === 'object' ? { ...slot, crash: false } : slot)) } };
 }

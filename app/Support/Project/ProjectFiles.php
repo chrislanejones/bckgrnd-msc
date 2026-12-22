@@ -26,11 +26,15 @@ final class ProjectFiles
      */
     public const OLDEST_SNAPSHOT_PROJECT = 3;
 
+    /** Each optional field and the project version that added it. */
+    private const FIELD_SINCE = ['harmony' => 5, 'dynamics' => 6, 'sidechain' => 7];
+
     /**
      * A stored project as the current version states it, reading and repairing
-     * nothing: v3 -> v4 only says `crash: false` on every scene (ADR-023); v4 -> v5
-     * and v5 -> v6 only change the version (no `harmony` is the track's own, no
-     * `dynamics` is off). Mirrors `asCurrentVersion()` in frontend/lib/snapshot.ts.
+     * nothing: v3 -> v4 only says `crash: false` on every scene (ADR-023); v4 -> v5,
+     * v5 -> v6 and v6 -> v7 only change the version (no `harmony` is the track's own,
+     * no `dynamics` or `sidechain` is off). A version carrying a field it never had is
+     * returned as it is, for the reader to refuse. Mirrors `asCurrentVersion()` in frontend/lib/snapshot.ts.
      *
      * @param  array<string, mixed>  $project
      * @return array<string, mixed>
@@ -39,8 +43,10 @@ final class ProjectFiles
     {
         if (!is_array($project['scenes']['slots'] ?? null)) return $project;
         $v = $project['version'] ?? null;
-        if (($v === 5 && !array_key_exists('dynamics', $project))
-            || ($v === 4 && !array_key_exists('harmony', $project) && !array_key_exists('dynamics', $project))) {
+        if (is_int($v) && $v >= 4 && $v < Contract::VERSION) {
+            foreach (self::FIELD_SINCE as $field => $since) {
+                if ($v < $since && array_key_exists($field, $project)) return $project;
+            }
             $project['version'] = Contract::VERSION;
             return $project;
         }

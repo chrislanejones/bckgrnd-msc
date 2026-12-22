@@ -37,6 +37,16 @@ import {
   type DynamicsValueKey,
 } from './dynamics';
 import {
+  SIDECHAIN_DEFAULT,
+  isDefaultSidechain,
+  sidechainOf,
+  withSidechainPreset,
+  withSidechainValue,
+  type Sidechain,
+  type SidechainTarget,
+  type SidechainValueKey,
+} from './sidechain';
+import {
   EVENT,
   REASON,
   BUILD_BAR_CHOICES,
@@ -282,6 +292,10 @@ export function useInstrument() {
   const [dynamics, setDynamicsState] = useState<Dynamics>(() => ({ ...DYNAMICS_DEFAULT }));
   const dynamicsRef = useRef(dynamics);
   dynamicsRef.current = dynamics;
+  /** The kick sidechain (project-global; off unless the person turns it on). */
+  const [sidechain, setSidechainState] = useState<Sidechain>(() => ({ ...SIDECHAIN_DEFAULT }));
+  const sidechainRef = useRef(sidechain);
+  sidechainRef.current = sidechain;
   /** Each stem's echo send. A track change puts them back to the stems' own amounts. */
   const [sends, setSends] = useState<Record<StemId, number>>(defaultSends);
   const [mixing, setMixing] = useState<string | null>(null);
@@ -670,6 +684,7 @@ export function useInstrument() {
     setBpm(p.params['transport.bpm']); setSwing(p.params['transport.swing']);
     setMaster(p.params['master.level']);
     setDynamics(dynamicsOf(p));
+    setSidechain(sidechainOf(p));
     sendMix(p); showMix(p);
     patternsRef.current.restore(arranged, p.patterns, p.locks, false, p.harmony ?? null);
   }
@@ -1561,6 +1576,34 @@ export function useInstrument() {
     setDynamics({ ...DYNAMICS_DEFAULT });
   }
 
+  /** The whole sidechain setting at once, as the compressor's. */
+  function setSidechain(next: Sidechain) {
+    setSidechainState(next);
+    engine.setSidechain(next);
+  }
+
+  function setSidechainValue(key: SidechainValueKey, value: number) {
+    setSidechain(withSidechainValue(sidechainRef.current, key, value));
+  }
+
+  function setSidechainTarget(target: SidechainTarget) {
+    setSidechain({ ...sidechainRef.current, target });
+  }
+
+  function setSidechainEnabled(enabled: boolean) {
+    setSidechain({ ...sidechainRef.current, enabled });
+  }
+
+  /** A preset is one edit: it turns the sidechain on and sets every value it names. */
+  function applySidechainPreset(id: string) {
+    setSidechain(withSidechainPreset(id));
+  }
+
+  /** Back to the default setting, bypassed. */
+  function resetSidechain() {
+    setSidechain({ ...SIDECHAIN_DEFAULT });
+  }
+
   function setBand(id: keyof Bands, value: number) {
     setBandsState((prev) => {
       const next = { ...prev, [id]: value };
@@ -1902,8 +1945,9 @@ export function useInstrument() {
     if (scenes) p.scenes = scenes;
     if (patterns.harmony) p.harmony = structuredClone(patterns.harmony);
     if (!isDefaultDynamics(dynamics)) p.dynamics = { ...dynamics };
+    if (!isDefaultSidechain(sidechain)) p.sidechain = { ...sidechain };
     return p;
-  }, [track, vols, sends, bpm, swing, master, dynamics, bands, filter, stereo, effects, echoBeats, muted, solo, patterns.working, patterns.locks, patterns.harmony, scenes]);
+  }, [track, vols, sends, bpm, swing, master, dynamics, sidechain, bands, filter, stereo, effects, echoBeats, muted, solo, patterns.working, patterns.locks, patterns.harmony, scenes]);
 
   // The checks read the project as a save would write it, and round-trip it.
   const projectRef = useRef(project);
@@ -1916,6 +1960,7 @@ export function useInstrument() {
   const projectHistory = useProjectHistory(project, historyEpoch, !!mixing || !!patterns.preview || !!compare?.listening || isPending(sceneRequest), patterns.undoLabel, (p) => {
     setBpm(p.params['transport.bpm']); setSwing(p.params['transport.swing']); setMaster(p.params['master.level']);
     setDynamics(dynamicsOf(p));
+    setSidechain(sidechainOf(p));
     setScenes(structuredClone(p.scenes));
     const lanes: ScenePatterns = {};
     for (const lane of LANE_IDS) lanes[lane] = p.patterns[lane] ?? { factory: true };
@@ -2303,6 +2348,11 @@ export function useInstrument() {
     setDynamicsEnabled,
     applyDynamicsPreset,
     resetDynamics,
+    setSidechainValue,
+    setSidechainTarget,
+    setSidechainEnabled,
+    applySidechainPreset,
+    resetSidechain,
     setBand,
     setFilter,
     setStereo,
@@ -2369,6 +2419,8 @@ export function useInstrument() {
     master,
     /** The mix bus compressor setting (project-global). */
     dynamics,
+    /** The kick sidechain setting (project-global). */
+    sidechain,
     bands,
     filter,
     stereo,

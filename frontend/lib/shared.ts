@@ -46,3 +46,9 @@ export {
   DYNAMICS_DEFAULT, DYNAMICS_PRESETS, DYNAMICS_SPECS, DYNAMICS_VECTOR,
 } from './dynamics';
 export type { Dynamics, DynamicsPreset } from './dynamics';
+// Night 24 (1.1): the kick sidechain, for the same reason.
+export {
+  readSidechain, sidechainVector, sidechainOf, isDefaultSidechain, matchSidechainPreset, withSidechainPreset,
+  SIDECHAIN_DEFAULT, SIDECHAIN_PRESETS, SIDECHAIN_SPECS, SIDECHAIN_TARGETS, SIDECHAIN_VECTOR,
+} from './sidechain';
+export type { Sidechain, SidechainPreset } from './sidechain';

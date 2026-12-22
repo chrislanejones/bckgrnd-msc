@@ -2,6 +2,7 @@
 import { compileLanes, LANE_IDS } from './patterns';
 import { sceneVector } from './scenes';
 import { dynamicsOf, dynamicsVector } from './dynamics';
+import { sidechainOf, sidechainVector } from './sidechain';
 import { RENDERER_VERSION, type Snapshot } from './snapshot';
 import type { TrackArrangement } from './types';
 
@@ -16,6 +17,8 @@ export interface RenderEngine {
   reset_noise?(): void;
   /** The mix bus compressor (Night 23). Engines before 1.1 lack it. */
   set_dynamics?(values: Float32Array): boolean;
+  /** The kick sidechain (Night 24). Engines before it lack it. */
+  set_sidechain?(values: Float32Array): boolean;
 }
 
 export function applyProject(engine: RenderEngine, snapshot: Snapshot, source: TrackArrangement) {
@@ -32,6 +35,12 @@ export function applyProject(engine: RenderEngine, snapshot: Snapshot, source: T
     if (!engine.set_dynamics(dynamicsVector(dynamicsOf(p)))) throw new Error('Engine rejected the project\'s compressor settings.');
   } else if (p.dynamics) {
     throw new Error('This engine has no mix bus compressor; the project needs one (version 1.1).');
+  }
+  // The kick sidechain, by the same rule.
+  if (engine.set_sidechain) {
+    if (!engine.set_sidechain(sidechainVector(sidechainOf(p)))) throw new Error('Engine rejected the project\'s sidechain settings.');
+  } else if (p.sidechain) {
+    throw new Error('This engine has no kick sidechain; the project needs one (version 1.1).');
   }
   if (engine.queue_scene(1, 0, sceneVector(p)) !== 0) throw new Error('Engine rejected project mix settings.');
   const lanes = LANE_IDS.flatMap((l) => p.patterns[l] ? [p.patterns[l]!] : []);
