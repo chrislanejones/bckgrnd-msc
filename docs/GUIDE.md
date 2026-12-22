@@ -468,6 +468,31 @@ In **Projects → Export**, choose **Loudness**. It works for the current mix an
 Like the compressor, it is saved with the project, undoes, stays when you change tracks,
 and is not changed by scenes, fills, takes or arrangements.
 
+## Sweeps in an arrangement (version 1.1)
+
+A sweep moves one control over time: close the filter over eight bars, fade the bass out, open
+the echo into a drop. Open the **Arrangement** drawer, make or open an arrangement, and press
+**+ Sweep**.
+
+| Field | What it does |
+|---|---|
+| Control | What moves: an effect, a stem's level or a stem's echo send |
+| From | **Where it is** starts from wherever the control is then. **Set a value** jumps there first |
+| To | Where it ends |
+| Length | From one beat to 16 bars |
+
+- Sweeps on different controls can run together: the Sweeps lane adds a row for each.
+- One control does one sweep at a time, and a sweep can't sit under a Rise, which moves every
+  control itself.
+- For a shape, put sweeps end to end.
+- As it plays, the knobs and faders move. Move one yourself and it's yours until its next sweep.
+  Low, Mid and High go together.
+- A scene that lands during a sweep changes everything else. On the sweep's last step, the scene
+  wins.
+- After the end the control stays where the sweep left it, as after a scene.
+- Exports play the same sweeps.
+- An arrangement with a sweep needs version 1.1. Without one, 1.0 still opens it.
+
 ## Mixing
 
 | Control | What it does |

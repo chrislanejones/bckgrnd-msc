@@ -596,6 +596,42 @@ fn an_arrangement_playing_to_its_end_allocates_and_frees_nothing() {
     assert!(rig.saw(event::BUILD_APPLIED, 0xA000_0008));
 }
 
+/// Night 26: every control that can sweep, sweeping at once, twice, with a scene landing
+/// under them: nothing on the audio path allocates or frees, and no event is lost.
+#[test]
+fn an_arrangement_sweeping_every_control_allocates_and_frees_nothing() {
+    let mut rig = Rig::with_track(warehouse());
+    let scenes: Vec<f32> = [0.2, 0.4, 0.6, 0.9]
+        .iter()
+        .flat_map(|&k| a_scene(&rig.e, k))
+        .collect();
+    let faders = (0..32).filter(|i| i % 4 < 2);
+    let effects = (32..44).filter(|&i| i != 37);
+    let slots: Vec<usize> = faders.chain(effects).collect();
+    assert_eq!(slots.len(), 27);
+    let mut cues = Vec::new();
+    for at in [0, 32] {
+        for &i in &slots {
+            cues.extend([5.0, at as f32, i as f32, 32.0, 0.5, 0.0, 0.0, 0.0]);
+        }
+        if at == 0 {
+            cues.extend([1.0, 16.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        }
+    }
+    assert_eq!(rig.e.arrangement_load(&cues, &scenes, 80), 0);
+    assert!(rig.e.arrangement_play());
+    let mut pairs = [0.0f32; 88];
+    let mut read = 0;
+    while rig.e.arrangement_playing() {
+        rig.block();
+        read = read.max(rig.e.arrangement_sweeps_into(&mut pairs));
+    }
+    assert!(rig.allocs.is_empty(), "allocated: {:?}", rig.allocs);
+    assert_eq!(read, 27);
+    let ended = rig.seen.iter().filter(|e| e[0] == 73.0).count();
+    assert_eq!(ended, 54);
+}
+
 /// Night 17: the same arrangement with every slot setting lanes (a drum lane, and a note
 /// lane over notes that are sounding), played to its end twice: the lanes land with the
 /// scene cue, the Fill into and the Rise, and the audio path allocates and frees nothing.

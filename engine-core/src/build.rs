@@ -430,7 +430,7 @@ impl Engine {
     /// value has not changed are not touched, so a build that does not move the room
     /// never recomputes it.
     #[inline(never)]
-    fn write_base(&mut self, values: &[f32; SCENE_LEN], skip: u64) {
+    pub(crate) fn write_base(&mut self, values: &[f32; SCENE_LEN], skip: u64) {
         for (i, c) in self.channels.iter_mut().enumerate() {
             let at = i * STEM_FIELDS;
             if skip & bit(at) == 0 {
@@ -544,10 +544,11 @@ impl Engine {
         }
     }
 
-    /// A setter moved the slots in `mask`. While a build runs they are the user's from
+    /// A setter moved the slots in `mask`. An arrangement's sweeps on them let go. While a build runs they are the user's from
     /// now on; while one waits, a cancel keeps what the user set.
     #[inline]
     pub(crate) fn touch(&mut self, mask: u64) {
+        self.arrangement.release_sweeps(mask);
         if let Some(b) = self.build.as_mut() {
             if b.started {
                 b.touched |= mask;

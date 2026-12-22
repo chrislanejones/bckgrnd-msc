@@ -337,6 +337,8 @@ class EngineProcessor extends AudioWorkletProcessor {
   private buildPendingId = -1;
   /** The live engine's base, read back for that. */
   private baseBuf = new Float32Array(SCENE_LEN);
+  /** The slots an arrangement's sweeps moved since the last telemetry, with their values. */
+  private sweepBuf = new Float32Array(SCENE_LEN * 2);
   /**
    * The build whose base the host's knobs follow, until its last event is drained.
    * Kept apart from `buildPendingId`, which stop, panic, track load and a host cancel
@@ -983,6 +985,10 @@ class EngineProcessor extends AudioWorkletProcessor {
       for (let k = 0; k < n; k += 1) {
         const kind = buf[k * EVENT_WIDTH];
         const id = buf[k * EVENT_WIDTH + 1];
+        // What an arrangement lands has no pending request here: its base is the mix now.
+        if (id >= ARRANGEMENT_ID_BASE && (kind === EVENT_SCENE_APPLIED || kind === EVENT_BUILD_APPLIED)) {
+          if (!this.mix && engine.base_into(this.baseBuf)) this.followScene(this.baseBuf);
+        }
         if (id === this.scenePendingId) {
           if (kind === EVENT_SCENE_APPLIED) {
             this.followScene(this.scenePending);
@@ -1050,6 +1056,19 @@ class EngineProcessor extends AudioWorkletProcessor {
     idle?.set_scene(values);
   }
 
+  /**
+   * Where an arrangement's sweeps have moved the live deck (Night 26), for the host's
+   * knobs, the mirrors and the idle deck, as a build's base is. The message is the only
+   * allocation, and only while something sweeps.
+   */
+  private followSweeps(live: Engine | null): void {
+    const n = live?.arrangement_sweeps_into(this.sweepBuf) ?? 0;
+    if (!live || n === 0) return;
+    // During a mix the other deck is the incoming one, whose mix the fade is bringing in.
+    if (!this.mix && live.base_into(this.baseBuf)) this.followScene(this.baseBuf);
+    this.port.postMessage({ type: 'sweeps', deck: this.live, values: Array.from(this.sweepBuf.subarray(0, n * 2)) });
+  }
+
   /** Both engines once booted, so control changes reach the incoming deck too. */
   private *liveEngines(): Generator<Engine> {
     const a = this.engines.a;
@@ -1082,6 +1101,8 @@ class EngineProcessor extends AudioWorkletProcessor {
     const from = this.engines[this.live];
     const to = this.engines[message.deck];
     if (!from || !to || message.deck === this.live) return;
+    // What a sweep moved since the last telemetry goes with the mix.
+    this.followSweeps(from);
 
     if (typeof message.generation === 'number') {
       this.generation[message.deck] = message.generation;
@@ -1387,9 +1408,13 @@ class EngineProcessor extends AudioWorkletProcessor {
       ) {
         this.postBuildBase(this.live, this.buildPendingId);
       }
+      this.followSweeps(live);
     }
   }
 }
+
+/** Request ids from here up are the arrangement player's own (`arrange::ID_BASE`). */
+const ARRANGEMENT_ID_BASE = 0xa000_0000;
 
 /** Frames between telemetry posts: ~27 Hz at 44.1 kHz, ~33 Hz at 48 kHz. */
 const TELEMETRY_EVERY = 1600;

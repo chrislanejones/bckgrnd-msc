@@ -1146,3 +1146,14 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **A short narration reads below its target** because of the quiet music around it: 8 s aimed at
   −16 reads −17.4. The voice is on target. Documented, not changed. (MCP)
 - **The meter's cost on a phone is unmeasured.** Here it is 16 µs of each 2,667 µs block. (performance)
+
+## Found on Night 26: arrangement automation, 1.1 (12-22-2026)
+
+- **A sweep moves in sixteenths**, smoothed by the engine. A fast one on a resonant filter needs
+  listening. (sound)
+- **No fade-out of the whole mix.** The master level isn't in the engine's scene values, so a sweep
+  can't reach it. (feature)
+- **Only straight lines.** Curves can come if ears ask for them. (feature)
+- **Low, Mid and High let go together** when one is moved by hand: they share one setter. (behavior)
+- **A knob can flicker for up to 30 ms** when a scene lands during its sweep. The sound doesn't. (UI)
+- **`create_arrangement` doesn't write sweeps**, so its files still open in 1.0. (MCP, owner)
