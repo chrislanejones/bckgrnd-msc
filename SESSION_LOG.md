@@ -1517,3 +1517,37 @@ decision: ADR-039 (draft).
 1. Chris: ADR-037, ADR-038 and ADR-039.
 2. Listen to the presets at matched loudness, which the new reading makes possible.
 3. Night 26: arrangement automation. Night 27: synchronized stem export.
+
+# Night 26: arrangement automation, 1.1 (12-22-2026)
+
+Version 1.1 work, stacked on Night 25 (app `8f0f69b`, MCP `5571906`). Nothing tagged, published,
+deployed or merged. Details: [docs/NIGHT26_SPEC.md](docs/NIGHT26_SPEC.md); decision: ADR-040
+(draft).
+
+| Commit | What |
+|---|---|
+| `b9c6dce` | Sweeps: contract, engine, editor, drawer, checks, docs; the commit the MCP is synced from |
+| `713cc20` | A check that what an arrangement moves reaches the idle deck |
+| MCP `d6e0645` | Resync; sweeps in `bckgrnd_edit_arrangement`; baseline parity for arrangements |
+| docs | Spec, this log, parking lot, checklist |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| An event in the arrangement, not a separate automation file | It moves, copies, undoes and exports with the rest |
+| Version 2 only while there is a sweep | 1.0 refuses what it can't play, and still opens everything else |
+| The engine's player moves it, one value a sixteenth | Live, export and MCP are the same bytes |
+| A hand on the control wins | You can always take over |
+
+## Results
+
+- Rust 459 / 1 ignored; web steps 20/20, desktop steps 22/22; phone 49/49 and WebView 55/55
+  (emulation); MCP vitest 120/120, parity 70/70.
+- NOT RUN: listening, phone or desktop hardware.
+
+## Next
+
+1. Chris: ADR-037 to ADR-040.
+2. Listen to sweeps, with the presets still waiting from Nights 23 and 24.
+3. Night 27: synchronized stem export.

@@ -349,6 +349,19 @@ Not part of 1.0. Stacked on Night 24; app `e26e1fb`, MCP `5571906`. Details:
 - [ ] A real phone and an installed desktop app. **NOT RUN**
 - [ ] Owner: ADR-039, and whether narration mastering keeps its dynamic mode.
 
+## Night 26 — arrangement automation, version 1.1 (12-22-2026)
+
+Not part of 1.0. Stacked on Night 25; app `b9c6dce`, MCP `d6e0645`. Details:
+[NIGHT26_SPEC.md](NIGHT26_SPEC.md). Nothing published, deployed, tagged or merged.
+
+- [x] Engine: start, end, scene, Rise and hand rules, no allocation (Rust 459 / 1 ignored).
+- [x] Without sweeps, byte-identical to Night 25; with them, app and MCP byte-identical at both rates.
+- [x] Drawer at seven sizes. Web steps 20/20, desktop steps 22/22.
+- [x] Phone 49/49 and WebView 55/55 (emulation). MCP 120/120, parity 70/70, packed stdio test passed.
+- [ ] Listening. **NOT RUN**
+- [ ] A real phone and an installed desktop app. **NOT RUN**
+- [ ] Owner: ADR-040.
+
 ## 1.0 rollback guard (12-19-2026)
 
 Owner decision (Chris, 12-19-2026): before 1.0 ships, make it safe to roll back from 1.1 to 1.0
