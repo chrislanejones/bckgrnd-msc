@@ -110,6 +110,8 @@ pub struct BusCompressor {
     deepest: f32,
     /// Whether the stage ran since the last [`BusCompressor::take_reduction`].
     ran: bool,
+    /// The one gain the last frame got.
+    gain: f32,
     /// The setting as last accepted, in vector order.
     values: [f32; VECTOR_LEN],
 }
@@ -134,6 +136,7 @@ impl BusCompressor {
             release_coef: 0.0,
             reduction: 0.0,
             deepest: 0.0,
+            gain: 1.0,
             ran: false,
             values: DEFAULT,
         };
@@ -236,12 +239,19 @@ impl BusCompressor {
         // dry * (1 - mix) + dry * comp * mix, faded in by `blend`.
         let comp = db_to_gain(self.reduction + makeup);
         let gain = 1.0 + blend * mix * (comp - 1.0);
+        self.gain = gain;
 
         if !self.enabled && self.blend.settled() {
             // The fade out just finished: the next frame is the identity path.
             self.reduction = 0.0;
         }
         (l * gain, r * gain)
+    }
+
+    /// The gain the last compressed frame got. Meaningless while [`BusCompressor::idle`].
+    #[inline]
+    pub fn last_gain(&self) -> f32 {
+        self.gain
     }
 
     /// The deepest gain reduction since the last call, in dB (0 or negative), or NaN

@@ -7545,6 +7545,11 @@ html[data-control-drag="yes"] * {
   font-variant-numeric: tabular-nums;
 }
 
+.export-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
 .project-dialog label.export-loudness {
   display: flex;
   align-items: center;

@@ -75,6 +75,7 @@ struct Tail {
 }
 
 /// The Beat Repeat state. One per engine.
+#[derive(Clone)]
 pub struct Repeat {
     buf: Vec<[f32; CHANNELS]>,
     division: u8,
@@ -270,6 +271,28 @@ impl Repeat {
             down.min(i as f32 / self.seam)
         };
         g.min(1.0)
+    }
+
+    /// An empty recording for one more signal ([`Repeat::process_beside`]).
+    pub fn fresh_buffer(&self) -> Vec<[f32; CHANNELS]> {
+        vec![[0.0; CHANNELS]; self.buf.len()]
+    }
+
+    /// What [`Repeat::process`] is about to do, done to another signal with its own
+    /// recording, leaving this one where it is. The stutter's gains don't depend on the
+    /// signal, so parts that add up to `live` still add up to its result (stem export).
+    pub fn process_beside(
+        &mut self,
+        feed: &mut [f32; CHANNELS],
+        recording: &mut Vec<[f32; CHANNELS]>,
+    ) {
+        // With its buffer moved out the state is a few numbers: this copy allocates nothing.
+        let own = core::mem::take(&mut self.buf);
+        let mut beside = self.clone();
+        self.buf = own;
+        core::mem::swap(&mut beside.buf, recording);
+        *feed = beside.process(*feed);
+        core::mem::swap(&mut beside.buf, recording);
     }
 
     /// One sample. `live` is what the master would be fed; the return is what it is fed

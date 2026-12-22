@@ -147,6 +147,7 @@ final class MobileFileController
     {
         return match (strtolower(pathinfo($file, PATHINFO_EXTENSION))) {
             'wav' => 'audio/wav',
+            'zip' => 'application/zip',
             'json' => 'application/json',
             default => 'application/octet-stream',
         };

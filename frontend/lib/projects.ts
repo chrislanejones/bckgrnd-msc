@@ -4,8 +4,11 @@ import type { Instrument } from './instrument';
 import type { ProjectRecord } from './project-store';
 import { asCurrentVersion, canonical, readSnapshot, snapshotOf, type Snapshot } from './snapshot';
 import { DEFAULT_RENDER } from './project-renderer';
-import { exportArrangementWav, exportProject } from './export';
-import { DEFAULT_ARRANGEMENT_RENDER, formatDuration, type ArrangementRenderSettings } from './arrangement-renderer';
+import { exportArrangementWav, exportProject, exportStemsZip } from './export';
+import { STEM_LANES } from './stem-writer';
+import type { StemRenderInput } from './stem-renderer';
+import { DEFAULT_ARRANGEMENT_RENDER, formatDuration, type ArrangementRenderInput, type ArrangementRenderSettings } from './arrangement-renderer';
+import type { Arrangement } from './arrangement';
 import { LOUDNESS_TARGETS, lufsText, peakText, type LoudnessResult } from './loudness';
 import { isPending } from './scenes';
 import { nativeAction } from './native-projects';
@@ -14,6 +17,9 @@ import { detectPlatform, download, type Platform } from './platform';
 export { download };
 
 const RECOVERY_DELAY_MS = 400;
+
+/** How long an export of the current mix is: 64 beats. */
+const mixSeconds = (bpm: number) => (64 * 60) / bpm;
 
 /** What an export's notice says about its loudness: the file's reading, then any shortfall. */
 function loudnessNote(l: LoudnessResult | null): string {
@@ -203,50 +209,92 @@ export function useProjects(inst: Instrument) {
     finally { loading.current = false; refresh((v) => v + 1); }
   }
 
-  async function exportWav(seconds?: number) {
+  /**
+   * One export: the one job slot, its progress, cancel and quit guard, handing the file
+   * over and saying what happened. `render` runs in this same synchronous turn, so what it
+   * captures before its first `await` is one moment of the project.
+   */
+  async function exporting(render: (signal: AbortSignal) => Promise<{ data: Blob | ArrayBuffer; name: string; type: string; said: string } | { said: string }>) {
     if (blocked || exportJob.current || loading.current) return;
     const controller = new AbortController(); exportJob.current = controller; setExportProgress(0);
     let finish!: () => void; exportFinished.current = new Promise<void>((resolve) => { finish = resolve; });
     try {
-      // Capture the source in the same synchronous turn as the snapshot. A track
-      // handover during SHA-256 must not pair this revision with another source.
-      const source = structuredClone(latest.current.track!);
-      const s = await snapshot();
-      const result = await exportProject(s, source, { ...DEFAULT_RENDER, seconds: seconds ?? 64 * 60 / s.project.params['transport.bpm'], normalize }, controller.signal, setExportProgress);
-      const out = await platform.saveFile(result.wav.buffer as ArrayBuffer, `${s.project.name}-r${s.revision}.wav`, 'audio/wav');
-      if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
-      setNotice(`Exported ${s.project.name} · r${s.revision} · ${formatDuration(result.frames / DEFAULT_RENDER.sampleRate)} WAV${loudnessNote(result.loudness)}`);
+      const file = await render(controller.signal);
+      if ('data' in file) {
+        const out = await platform.saveFile(file.data, file.name, file.type);
+        if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
+      }
+      setNotice(file.said);
     } catch (e) { setNotice(controller.signal.aborted ? 'Export cancelled; project unchanged' : `Export failed: ${(e as Error).message}`); }
     finally { exportJob.current = null; setExportProgress(null); finish(); exportFinished.current = null; }
   }
 
+  // The source is captured in the same synchronous turn as the snapshot: a track handover
+  // during its SHA-256 must not pair this revision with another source.
+  async function captureMix() {
+    const track = structuredClone(latest.current.track!);
+    const s = await snapshot();
+    return { snapshot: s, track, settings: { ...DEFAULT_RENDER, seconds: mixSeconds(s.project.params['transport.bpm']!), normalize } };
+  }
+  /** Everything an arrangement render reads: this project's scenes, lanes and mix too. */
+  async function captureArrangement(working: Arrangement): Promise<ArrangementRenderInput> {
+    const i = latest.current;
+    const source = structuredClone(i.track!);
+    const arrangement = structuredClone(working);
+    const fillStyles = i.fillLibrary.styles ? structuredClone(i.fillLibrary.styles) : undefined;
+    const beatFills = i.fillLibrary.beats ? structuredClone(i.fillLibrary.beats) : undefined;
+    return { snapshot: await snapshot(), source, fillStyles, beatFills, arrangement };
+  }
+  const NO_ARRANGEMENT = 'No arrangement to export. Open or start one in the Arrangement drawer.';
+
+  const exportWav = () => exporting(async (signal) => {
+    const { snapshot: s, track, settings } = await captureMix();
+    const result = await exportProject(s, track, settings, signal, setExportProgress);
+    return {
+      data: result.wav.buffer as ArrayBuffer, name: `${s.project.name}-r${s.revision}.wav`, type: 'audio/wav',
+      said: `Exported ${s.project.name} · r${s.revision} · ${formatDuration(result.frames / DEFAULT_RENDER.sampleRate)} WAV${loudnessNote(result.loudness)}`,
+    };
+  });
+
   /**
    * Night 14: render the working arrangement (the Arrangement drawer's) to a WAV, against
-   * this project's scenes, lanes and mix, in a fresh worker. The same job slot, progress,
-   * cancel and quit guard as the mix export. On the phone, the download becomes the
-   * Save to device / Share sheet (mobile-shell.js, ADR-032).
+   * this project's scenes, lanes and mix, in a fresh worker. On the phone, the download
+   * becomes the Save to device / Share sheet (mobile-shell.js, ADR-032).
    */
   async function exportArrangement(settings: ArrangementRenderSettings = DEFAULT_ARRANGEMENT_RENDER) {
-    if (blocked || exportJob.current || loading.current) return;
-    const i = latest.current;
-    const working = i.arrangement.working;
-    if (!working) { setNotice('No arrangement to export. Open or start one in the Arrangement drawer.'); return; }
-    const controller = new AbortController(); exportJob.current = controller; setExportProgress(0);
-    let finish!: () => void; exportFinished.current = new Promise<void>((resolve) => { finish = resolve; });
-    try {
-      // Everything the render reads, captured in this one synchronous turn.
-      const source = structuredClone(i.track!);
-      const arrangement = structuredClone(working);
-      const fillStyles = i.fillLibrary.styles ? structuredClone(i.fillLibrary.styles) : undefined;
-      const beatFills = i.fillLibrary.beats ? structuredClone(i.fillLibrary.beats) : undefined;
-      const s = await snapshot();
-      const { blob, result } = await exportArrangementWav({ snapshot: s, source, fillStyles, beatFills, arrangement }, { ...settings, normalize }, controller.signal, setExportProgress);
-      const name = `${s.project.name}-arrangement-r${s.revision}.wav`;
-      const out = await platform.saveFile(blob, name, 'audio/wav');
-      if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
-      setNotice(`Exported arrangement · ${result.lengthBars} bars · ${formatDuration(result.seconds)} · ${result.sampleRate / 1000} kHz WAV${loudnessNote(result.loudness)}${result.notes.length ? ` · ${result.notes[0]}` : ''}`);
-    } catch (e) { setNotice(controller.signal.aborted ? 'Export cancelled; project unchanged' : `Export failed: ${(e as Error).message}`); }
-    finally { exportJob.current = null; setExportProgress(null); finish(); exportFinished.current = null; }
+    const working = latest.current.arrangement.working;
+    if (!working) { setNotice(NO_ARRANGEMENT); return; }
+    await exporting(async (signal) => {
+      const input = await captureArrangement(working);
+      const { snapshot: s } = input;
+      const { blob, result } = await exportArrangementWav(input, { ...settings, normalize }, signal, setExportProgress);
+      return {
+        data: blob, name: `${s.project.name}-arrangement-r${s.revision}.wav`, type: 'audio/wav',
+        said: `Exported arrangement · ${result.lengthBars} bars · ${formatDuration(result.seconds)} · ${result.sampleRate / 1000} kHz WAV${loudnessNote(result.loudness)}${result.notes.length ? ` · ${result.notes[0]}` : ''}`,
+      };
+    });
+  }
+
+  /** Night 27: the same two exports as a ZIP of stems (ADR-041). Null exports the mix's. */
+  async function exportStems(settings: ArrangementRenderSettings | null) {
+    const working = latest.current.arrangement.working;
+    if (settings && !working) { setNotice(NO_ARRANGEMENT); return; }
+    await exporting(async (signal) => {
+      const input: StemRenderInput = settings
+        ? { source: 'arrangement', input: await captureArrangement(working!), settings: { ...settings, normalize } }
+        : { source: 'mix', ...await captureMix() };
+      const s = input.source === 'mix' ? input.snapshot : input.input.snapshot;
+      const name = `${s.project.name}${settings ? '-arrangement' : ''}-r${s.revision}-stems`;
+      const { blob, result } = await exportStemsZip(input, name, signal, setExportProgress);
+      if (!blob) return { said: 'Nothing to export: every stem is silent.' };
+      const n = result.files.length;
+      const silent = result.silent.map((id) => STEM_LANES.find((l) => l.id === id)!.name);
+      return {
+        data: blob, name: `${name}.zip`, type: 'application/zip',
+        said: `Exported ${n} ${n === 1 ? 'stem' : 'stems'} · ${formatDuration(result.seconds)} · ${result.sampleRate / 1000} kHz${silent.length ? ` · Silent, so left out: ${silent.join(', ')}` : ''}`
+          + `${result.trimDb ? ` · All turned down ${(-result.trimDb).toFixed(1)} dB so none clips` : ''}${loudnessNote(result.loudness)}${result.notes.length ? ` · ${result.notes[0]}` : ''}`,
+      };
+    });
   }
 
   async function nativeOpen() {
@@ -310,12 +358,15 @@ export function useProjects(inst: Instrument) {
     native: platform.capabilities.nativeFileDialogs, nativeOpen,
     async reveal() { try { await nativeAction('reveal'); } catch (e) { setNotice((e as Error).message); } },
     async recoveryFolder() { try { await nativeAction('recovery-folder'); } catch (e) { setNotice((e as Error).message); } },
-    save, open, list, exportWav, exportArrangement, exportTarget, setExportTarget,
+    save, open, list, exportWav, exportArrangement, exportStems, exportTarget, setExportTarget,
     /** The working arrangement, for the export panel's Arrangement source. */
     arrangement: inst.arrangement.working,
     arrangementConflicts: inst.arrangement.conflicts.length,
     /** The loaded track, which an arrangement must be for. */
     trackId: inst.project?.trackId ?? null,
+    /** How long an export of the current mix comes out, and the largest file this shell can hand over. */
+    mixSeconds: mixSeconds(inst.project?.params['transport.bpm'] ?? 120),
+    maxExportBytes: platform.capabilities.maxExportBytes,
     cancelExport() { exportJob.current?.abort(); },
     async projectFile() { try { const s = await snapshot(); download(JSON.stringify(s, null, 2), `${s.project.name}-r${s.revision}.bckgrnd.json`, 'application/json'); } catch (e) { setNotice((e as Error).message); } },
     async remove(id: string) {

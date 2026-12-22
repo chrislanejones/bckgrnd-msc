@@ -6,6 +6,7 @@
 
 use crate::dsp::{approach, soft_clip, Compressor, Delay, Limiter, Reverb, Smoothed, StereoBiquad};
 use crate::dynamics::BusCompressor;
+use crate::stems::Tap;
 use crate::track::{Stem, TrackKind};
 
 /// Stereo accumulators for one stem.
@@ -152,6 +153,9 @@ pub struct Master {
     pub high: StereoBiquad,
     pub sweep: StereoBiquad,
     pub delay: Delay,
+    /// Record each sample's gains in `tap`, for a stem export (`stems.rs`).
+    pub tapping: bool,
+    pub tap: Tap,
     /// Output level, gliding.
     gain: Smoothed,
     /// Hardware-style balance, 0..1. At 0.5 (center) both channels pass at unity;
@@ -184,7 +188,7 @@ pub struct Master {
     /// gliding, so the held treatment is darker without being louder.
     filter_trim: Smoothed,
     /// Rumble filter on the sum, before the dynamics stage.
-    hp: StereoBiquad,
+    pub(crate) hp: StereoBiquad,
     comp: Compressor,
     /// The user's mix bus compressor, after the tape filter. Off by default, and then
     /// not run at all.
@@ -193,12 +197,12 @@ pub struct Master {
     /// Stereo: a lone `Biquad` run left-then-right shares one delay line between the
     /// channels, which is the contamination `StereoBiquad` exists to prevent. This
     /// filter and `echo_hp` were the two that the original conversion missed.
-    verb_pre: StereoBiquad,
-    verb: Reverb,
+    pub(crate) verb_pre: StereoBiquad,
+    pub(crate) verb: Reverb,
     verb_wet: Smoothed,
     /// Highpass on the echo throw, keeping the delay out of the sub band. Stereo for
     /// the same reason as `verb_pre`.
-    echo_hp: StereoBiquad,
+    pub(crate) echo_hp: StereoBiquad,
     dry: Smoothed,
     wet: Smoothed,
     /// Extra send into the delay when the echo throw is engaged. Zero when off, so
@@ -286,8 +290,10 @@ pub const DELAY_BEATS_DEFAULT: f32 = 0.75;
 /// Longest echo time, in seconds. A dotted quarter at the slowest tempo (70 bpm) is
 /// 1.29 s; the line holds 1.5 s.
 const DELAY_MAX_SECONDS: f32 = 1.45;
+/// The glue saturator's drive.
+const SATURATION: f32 = 1.35;
 /// Equal-power makeup for the ping-pong returns, each repeat being on one side only.
-const PING_PONG_GAIN: f32 = core::f32::consts::SQRT_2;
+pub(crate) const PING_PONG_GAIN: f32 = core::f32::consts::SQRT_2;
 /// The output limiter: untouched below the knee, never past the ceiling.
 const LIMIT_KNEE_DB: f32 = -3.0;
 const LIMIT_CEILING_DB: f32 = -0.3;
@@ -320,6 +326,8 @@ impl Master {
             high,
             sweep,
             delay,
+            tapping: false,
+            tap: Tap::default(),
             gain: Smoothed::new(0.78, GAIN_GLIDE, sample_rate),
             balance: Smoothed::new(0.5, BALANCE_GLIDE, sample_rate),
             width: Smoothed::new(1.0, BALANCE_GLIDE, sample_rate),
@@ -364,6 +372,7 @@ impl Master {
     /// Clear the echo and room history: both lines, the room, and the filters that
     /// feed them. No glide; callers duck the returns first.
     fn clear_returns(&mut self) {
+        self.tap.cleared = true;
         self.delay.reset();
         self.verb.reset();
         self.verb_pre.reset();
@@ -499,6 +508,16 @@ impl Master {
     pub fn feed_send(&mut self, left: f32, right: f32, amount: f32) {
         if amount > 0.0 && self.sends_on {
             self.send_acc += 0.5 * (left + right) * amount;
+        }
+    }
+
+    /// What [`Master::feed_send`] adds for one stem.
+    #[inline]
+    pub fn send_of(&self, left: f32, right: f32, amount: f32) -> f32 {
+        if amount > 0.0 && self.sends_on {
+            0.5 * (left + right) * amount
+        } else {
+            0.0
         }
     }
 
@@ -730,11 +749,21 @@ impl Master {
     /// of the *same* channel.
     #[inline]
     fn saturate(&mut self, ch: usize, x: f32) -> f32 {
-        const AMOUNT: f32 = 1.35;
         let prev = &mut self.shaper_prev[ch & 1];
         let up = 0.5 * (x + *prev);
         *prev = x;
-        0.5 * (soft_clip(up, AMOUNT) + soft_clip(x, AMOUNT))
+        0.5 * (soft_clip(up, SATURATION) + soft_clip(x, SATURATION))
+    }
+
+    /// The saturator as a gain: what its curve multiplies `x` by. Near zero the curve is
+    /// a straight line, and so is this.
+    #[inline]
+    fn saturator_gain(x: f32) -> f32 {
+        if x.abs() < 1e-4 {
+            SATURATION / SATURATION.tanh()
+        } else {
+            soft_clip(x, SATURATION) / x
+        }
     }
 
     /// Render one stereo sample through the master chain. `left`/`right` are the
@@ -754,6 +783,8 @@ impl Master {
         return_right: f32,
     ) -> (f32, f32) {
         // The filter and EQ glide at control rate; see `control_tick`.
+        self.tap.retuned = self.control == 0;
+        self.tap.cleared = false;
         if self.control == 0 {
             self.control_tick();
             self.control = CONTROL_EVERY;
@@ -802,6 +833,22 @@ impl Master {
         let dry = self.dry.next();
         l *= dry;
         r *= dry;
+        if self.tapping {
+            self.tap.throw = throw_gain;
+            self.tap.verb = verb_wet;
+            self.tap.wet = wet;
+            self.tap.glue = self.comp.last_gain() * dry;
+            self.tap.sat = [
+                [
+                    Self::saturator_gain(0.5 * (l + self.shaper_prev[0])),
+                    Self::saturator_gain(l),
+                ],
+                [
+                    Self::saturator_gain(0.5 * (r + self.shaper_prev[1])),
+                    Self::saturator_gain(r),
+                ],
+            ];
+        }
 
         l = self.saturate(0, l);
         r = self.saturate(1, r);
@@ -816,14 +863,19 @@ impl Master {
         // so the master fader does not change how hard it works. Not called while off.
         if !self.bus.idle() {
             (l, r) = self.bus.process(l, r);
+            self.tap.level = self.bus.last_gain();
+        } else {
+            self.tap.level = 1.0;
         }
 
         let gain = self.gain.next();
+        self.tap.level *= gain;
         l *= gain;
         r *= gain;
 
         // Width, by scaling the side signal: 0 folds to mono, 1 leaves the mix alone.
         let width = self.width.next();
+        self.tap.width = width;
         if width != 1.0 {
             let mid = 0.5 * (l + r);
             let side = 0.5 * (l - r) * width;
@@ -845,6 +897,10 @@ impl Master {
 
         // --- The safety ceiling, last of all, so nothing upstream can clip the output.
         (out_l, out_r) = self.limiter.process(out_l, out_r);
+        if self.tapping {
+            let g = trim * self.limiter.gain();
+            self.tap.out = [gain_l * g, gain_r * g];
+        }
 
         self.scope_t += 1.0;
         if self.scope_t >= self.sample_rate / 60.0 {

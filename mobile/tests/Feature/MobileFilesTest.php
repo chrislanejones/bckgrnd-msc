@@ -67,6 +67,20 @@ final class MobileFilesTest extends TestCase
         }
     }
 
+    public function test_a_zip_of_stems_is_saved_as_a_zip(): void
+    {
+        $id = (string) Str::uuid();
+        $this->call('POST', "/api/mobile/files/outbox/{$id}?offset=0", [], [], [], ['CONTENT_TYPE' => 'application/octet-stream'], "PK\x03\x04")->assertOk();
+        $this->postJson("/api/mobile/files/outbox/{$id}/finish", ['name' => 'Night drive-r3-stems.zip', 'size' => 4])->assertOk();
+        $bridge = FakeBridge::enable();
+        try {
+            $this->postJson("/api/mobile/files/outbox/{$id}/save")->assertOk();
+            $bridge->assertCalled('DocumentPicker.Save', fn (array $p) => $p['suggested_name'] === 'Night drive-r3-stems.zip' && $p['mime_type'] === 'application/zip');
+        } finally {
+            FakeBridge::disable();
+        }
+    }
+
     public function test_only_the_pickers_copy_can_be_read_back(): void
     {
         $dir = sys_get_temp_dir().'/bckgrnd-picked-'.Str::random(6).'/cache/picked-documents';

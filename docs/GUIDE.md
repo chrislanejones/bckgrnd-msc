@@ -465,6 +465,28 @@ In **Projects → Export**, choose **Loudness**. It works for the current mix an
   is measured first.
 - The choice is for this window's exports. It isn't saved in the project.
 
+## Exporting stems (version 1.1)
+
+Stems are the separate parts of the music (kick, clap, hats, bass, stab, lead, pad, arp), one
+file each, to take into another music program. In **Projects → Export**, choose the current mix
+or the arrangement, set **Files** to **Stems**, and press **Export stems**.
+
+You get one ZIP of WAV files, numbered like the mixer: `1 Kick.wav`, `4 Bass.wav`. Put them all
+at the start of the timeline. They are the same length, so they line up, and together they
+sound like the mix.
+
+- **`9 Transitions.wav`** holds the rises and crashes, which belong to no stem.
+- **A stem that is silent the whole way**, because you cut it or it has nothing to play, is left
+  out. The message after the export names it.
+- **Your echo, room and master settings are in the stems.** So is the ducking from the
+  compressor and sidechain, even with the kick's file turned off.
+- **Loudness** works as it does for one file: the mix is measured, and every stem gets the same
+  change.
+- If a stem would be too loud for a file on its own, all of them are turned down together, and
+  the message says by how much.
+- Files are 24-bit stereo. The limit is ten minutes of music. Stems are large, about 17 MB a
+  minute each, and a phone can save up to 768 MB at once, about five minutes.
+
 Like the compressor, it is saved with the project, undoes, stays when you change tracks,
 and is not changed by scenes, fills, takes or arrangements.
 

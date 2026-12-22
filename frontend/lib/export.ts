@@ -2,6 +2,9 @@ import type { Snapshot } from './snapshot';
 import type { TrackArrangement } from './types';
 import type { RenderSettings, renderProject } from './project-renderer';
 import type { ArrangementRenderInput, ArrangementRenderResult, ArrangementRenderSettings } from './arrangement-renderer';
+import { stemFileName, type StemRenderInput, type StemRenderResult } from './stem-renderer';
+import { STEM_LANES } from './stem-writer';
+import { crc32, crc32Join, zipLayout } from './zip';
 import { verifyEngine } from './build-identity';
 
 async function engineBytes(signal: AbortSignal) {
@@ -48,5 +51,25 @@ export async function exportArrangementWav(input: ArrangementRenderInput, settin
   }, progress);
   const blob = new Blob([result.header as BlobPart, ...(parts as BlobPart[])], { type: 'audio/wav' });
   if (blob.size !== result.bytes) throw new Error(`The rendered file is ${blob.size} bytes, not the ${result.bytes} expected. Export discarded.`);
+  return { blob, result };
+}
+
+/**
+ * Night 27: render the stems of the mix or the arrangement and pack them in one ZIP, in a
+ * folder called `folder`. No file when every stem is silent. Each chunk becomes a Blob as it arrives, so the audio waits in the
+ * browser's own store rather than in this page's memory.
+ */
+export async function exportStemsZip(input: StemRenderInput, folder: string, signal: AbortSignal, progress: (n: number) => void) {
+  const wasm = await engineBytes(signal);
+  let parts: Blob[][] = STEM_LANES.map(() => []);
+  const { result, crcs } = await inWorker<{ result: StemRenderResult; crcs: number[] }>({ stems: input }, wasm, signal, (data, done) => {
+    if (data.pcm) parts[data.lane as number]!.push(new Blob([data.pcm as BlobPart]));
+    else if (data.restart) parts = STEM_LANES.map(() => []);
+    else if (data.stemsResult) done({ result: data.stemsResult as StemRenderResult, crcs: data.crcs as number[] });
+  }, progress);
+  if (!result.files.length) return { blob: null, result };
+  const zip = zipLayout(result.files.map((f) => ({ name: `${folder}/${stemFileName(f.lane)}`, size: f.bytes, crc: crc32Join(crc32(f.header), crcs[f.lane]!, f.bytes - f.header.length) })));
+  const blob = new Blob([...result.files.flatMap((f, i) => [zip.headers[i] as BlobPart, f.header as BlobPart, ...parts[f.lane]!]), zip.end as BlobPart], { type: 'application/zip' });
+  if (blob.size !== zip.bytes) throw new Error(`The ZIP is ${blob.size} bytes, not the ${zip.bytes} expected. Export discarded.`);
   return { blob, result };
 }

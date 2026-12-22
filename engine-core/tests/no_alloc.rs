@@ -794,3 +794,26 @@ fn the_loudness_meter_allocates_and_frees_nothing() {
     });
     assert_eq!(n, 0, "the meter allocated");
 }
+
+#[test]
+fn a_stem_export_allocates_only_when_it_is_switched_on() {
+    let mut e = Engine::new(48_000.0);
+    e.load_track(warehouse());
+    assert!(e.set_stem_export(true));
+    e.play();
+    let (mut l, mut r) = ([0.0f32; 128], [0.0f32; 128]);
+    let mut rows = vec![0.0f32; 128 * 9 * 2];
+    let (_, n) = counted(|| {
+        for i in 0..(48_000 * 4 / 128) {
+            match i {
+                // Beat Repeat records and loops every lane.
+                200 => assert!(e.gesture_begin(1, 3)),
+                500 => assert!(e.gesture_end(1)),
+                _ => {}
+            }
+            e.process(&mut l, &mut r);
+            e.stems_into(&mut rows);
+        }
+    });
+    assert_eq!(n, 0, "rendering stems allocated");
+}

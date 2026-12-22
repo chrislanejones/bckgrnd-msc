@@ -75,6 +75,7 @@ mod repeat;
 mod scheduler;
 mod scratch;
 mod sidechain;
+mod stems;
 mod tone;
 mod track;
 mod transition;
@@ -535,6 +536,8 @@ pub struct Engine {
     /// Beat Repeat's stutter, between the stem sum and the master chain. Follows whether
     /// a kind 3 gesture is held; its division is a live setting, never saved.
     repeat: repeat::Repeat,
+    /// A stem export's lanes (Night 27). None, and nothing run, for all other playback.
+    stems: Option<Box<stems::Stems>>,
     /// The token `repeat started` (61) named for the stutter engaged now, until its
     /// `repeat ended` (62). None while armed, idle or fading out.
     repeat_token: Option<u32>,
@@ -648,6 +651,7 @@ impl Engine {
             echo_latch: false,
             gestures: gesture::Gestures::new(sr),
             repeat: repeat::Repeat::new(sr),
+            stems: None,
             repeat_token: None,
             solo_was: false,
             cut_gate: 1.0,
@@ -702,6 +706,9 @@ impl Engine {
         // for another second after Stop reads as a bug rather than a tail, and the
         // next Play would start on top of it.
         self.master.reset();
+        if let Some(s) = self.stems.as_deref_mut() {
+            s.reset();
+        }
         self.sidechain.reset();
     }
 
@@ -1536,6 +1543,9 @@ impl Engine {
     /// does no allocation on the audio path.
     pub fn process(&mut self, out_l: &mut [f32], out_r: &mut [f32]) {
         let n = out_l.len().min(out_r.len());
+        if let Some(s) = self.stems.as_deref_mut() {
+            s.begin();
+        }
         // A scene queued Now lands on the first sample of the render call after it was
         // accepted, ahead of anything on that sample.
         if let Some(p) = self.scheduler.take_now() {
@@ -1637,6 +1647,9 @@ impl Engine {
                 }
             }
             let (l, r) = self.render_sample();
+            if let Some(s) = self.stems.as_deref_mut() {
+                s.render(&self.master, self.output_gain);
+            }
             out_l[i] = l * self.output_gain;
             out_r[i] = r * self.output_gain;
             // Frozen under a scratch, so the reader's window stays put.
@@ -1656,6 +1669,31 @@ impl Engine {
         if self.gestures.tick(n as u32, &mut self.scheduler.events) {
             self.apply_overrides(repeat_ended::LEASE);
         }
+    }
+
+    /// Keep the stems of everything rendered from here on (`stems.rs`), or stop. For an
+    /// offline render, before Play on a fresh engine: refused (false) while playing, since
+    /// the echo and room already sounding belong to no one stem. Allocates.
+    pub fn set_stem_export(&mut self, on: bool) -> bool {
+        if on && self.transport.playing {
+            return false;
+        }
+        self.master.tapping = on;
+        self.stems = on.then(|| {
+            Box::new(stems::Stems::new(
+                self.sample_rate,
+                &self.master,
+                &self.repeat,
+            ))
+        });
+        true
+    }
+
+    /// The stems of the last [`Engine::process`] call (up to 512 frames), interleaved:
+    /// per frame, per lane in `contracts/stems.json` order, left and right. Returns the
+    /// frames written, 0 when no stem export is on.
+    pub fn stems_into(&self, out: &mut [f32]) -> u32 {
+        self.stems.as_deref().map_or(0, |s| s.read_into(out))
     }
 
     /// Whether any stem is soloed.
@@ -2023,6 +2061,20 @@ impl Engine {
             }
             sum_l += c.bus.left;
             sum_r += c.bus.right;
+            if let Some(s) = self.stems.as_deref_mut() {
+                let (l, r) = (c.bus.left, c.bus.right);
+                let heard = !any_solo || c.audible(any_solo);
+                let (send, ret) = if heard {
+                    (self.master.send_of(l, r, c.send_now), gate)
+                } else {
+                    (0.0, 0.0)
+                };
+                s.feed(i, [l * gate, r * gate, l * ret, r * ret, send]);
+            }
+        }
+        if let Some(s) = self.stems.as_deref_mut() {
+            let (l, r) = (fx_l * gate + direct_l, fx_r * gate + direct_r);
+            s.feed(stems::TRANSITIONS, [l, r, l, r, 0.0]);
         }
         let dry_l = (sum_l + fx_l) * gate + direct_l;
         let dry_r = (sum_r + fx_r) * gate + direct_r;
@@ -2032,6 +2084,9 @@ impl Engine {
         // filter, the echo, the reverb and their held overrides act on the stutter and
         // its tails stay natural. Inactive, it is not touched: a true bypass.
         if self.repeat.active() {
+            if let Some(s) = self.stems.as_deref_mut() {
+                s.repeat(&mut self.repeat);
+            }
             let send = self.master.pending_send();
             let [dl, dr, rl, rr, sd] = self.repeat.process([dry_l, dry_r, ret_l, ret_r, send]);
             self.master.set_pending_send(sd);

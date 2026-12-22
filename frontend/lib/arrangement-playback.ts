@@ -12,7 +12,7 @@ import { sceneVector, SCENE_VECTOR_LENGTH } from './scenes';
 import { FILL_STYLES, fillIndex, type FillLength, type FillStyle } from './fills';
 import { sweepTarget } from './sweeps';
 import type { Fill, TrackArrangement } from './types';
-import type { StemSettings } from './contract';
+import { PARAMETERS, type StemSettings } from './contract';
 import { compileLanes, factoryPattern, isFactoryRef, type LaneId, type ScenePatterns } from './patterns';
 
 /** Numbers per cue (`CUE_WIDTH` in arrange.rs). */
@@ -120,7 +120,8 @@ export function playbackStart(a: Arrangement, live: PlaybackContext['live'], not
     if (typeof v === 'number' && Number.isFinite(v)) mix.params[id] = v;
     else missing += 1;
   }
-  for (const id of Object.keys(params)) if (!(id in mix.params)) unknown += 1;
+  // The performance parameters (loop, echo throw) are the app's own, and no part of a mix.
+  for (const id of Object.keys(params)) if (!(id in mix.params) && !PARAMETERS.some((p) => p.id === id)) unknown += 1;
   const stems = (init.mix?.stems ?? {}) as Record<string, Partial<StemSettings> | undefined>;
   for (const [id, settings] of Object.entries(mix.stems)) {
     const from = stems[id];

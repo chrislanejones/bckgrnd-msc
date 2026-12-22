@@ -59,3 +59,9 @@ export type { NormalizeSettings, LoudnessResult, LoudnessTarget, FileLoudness } 
 // Night 26 (1.1): what an arrangement's sweeps can move, with their ranges and words.
 export { SWEEP_TARGETS, sweepTarget, sweepText } from './sweeps';
 export type { SweepSpec } from './sweeps';
+// Night 27 (1.1): stems of a project or arrangement render, in step with each other and
+// adding up to it, for the MCP to write as files.
+export { renderStems, stemFileName, stemBytesUpTo, stemRefusal, STEM_RENDERER_VERSION } from './stem-renderer';
+export type { StemRenderInput, StemRenderOptions, StemRenderResult, StemFile } from './stem-renderer';
+export { STEM_LANES, STEM_FORMAT, STEM_MAX_SECONDS } from './stem-writer';
+export type { StemLane, StemChunk } from './stem-writer';

@@ -318,7 +318,7 @@ export function Fader({
 }
 
 /** Arrow keys, Home and End inside a radio group: the next pill is focused and picked. */
-function radioKey(event: ReactKeyboardEvent<HTMLButtonElement>) {
+export function radioKey(event: ReactKeyboardEvent<HTMLButtonElement>) {
   const step =
     event.key === 'ArrowRight' || event.key === 'ArrowDown'
       ? 1
