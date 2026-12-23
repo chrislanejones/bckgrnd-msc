@@ -1551,3 +1551,36 @@ deployed or merged. Details: [docs/NIGHT26_SPEC.md](docs/NIGHT26_SPEC.md); decis
 1. Chris: ADR-037 to ADR-040.
 2. Listen to sweeps, with the presets still waiting from Nights 23 and 24.
 3. Night 27: synchronized stem export.
+
+# Night 27: synchronized stem export, 1.1 (12-22-2026)
+
+Version 1.1 work, stacked on Night 26 (app `9d3efde`, MCP `d6e0645`). Nothing tagged, published,
+deployed or merged. Details: [docs/NIGHT27_SPEC.md](docs/NIGHT27_SPEC.md); decision: ADR-041
+(draft).
+
+| Commit | What |
+|---|---|
+| `db86121` | Stems: engine, contract, renderer, ZIP, export panel, desktop saving, checks, docs; the commit the MCP is synced from |
+| `fce07fd` | The Export panel back under its height limit |
+| MCP `50448ec` | Resync; `bckgrnd_render_stems`; stem parity |
+| docs | Spec, this log, parking lot, checklist |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Apply the mix's own gains to each stem, in one pass | Soloed renders don't add up to the mix |
+| Wet stems, with a Transitions file | Together they have to be everything you hear |
+| One ZIP in the app, a folder from the MCP | One Save on every shell; files where a program wants them |
+| Silent stems left out | An empty file says nothing |
+
+## Results
+
+- Rust 470 / 1 ignored; web steps 22/22, desktop steps 24/24; phone 50/50 and WebView 56/56
+  (emulation); MCP vitest 125/125, parity 74/74, packed stdio test passed.
+- NOT RUN: listening, phone or desktop hardware, the stems in a music program.
+
+## Next
+
+1. Chris: ADR-037 to ADR-041.
+2. Open a set of stems in a music program and listen, with the presets and sweeps still waiting.
