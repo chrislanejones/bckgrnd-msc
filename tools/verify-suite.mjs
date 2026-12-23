@@ -55,6 +55,7 @@ step('harmony render', 'node', ['tools/check-harmony-render.mjs']);
 step('compressor render (1.0 bypass bytes, presets, limiter)', 'node', ['tools/check-dynamics-render.mjs']);
 step('sidechain render (Night 23 bypass bytes, presets, arrangement)', 'node', ['tools/check-sidechain-render.mjs']);
 step('loudness meter and export normalization', 'node', ['tools/check-loudness.mjs']);
+step('stem export (stems add up to the mix, ZIP)', 'node', ['tools/check-stems.mjs']);
 step('typecheck', process.execPath, ['node_modules/typescript/bin/tsc', '--noEmit']);
 step('lint', process.execPath, ['node_modules/eslint/bin/eslint.js', '.']);
 
@@ -68,6 +69,7 @@ if (target === 'web') {
     step('static browser: compressor', 'node', ['tools/verify-ui-dynamics.mjs', url]);
     step('static browser: kick sidechain', 'node', ['tools/verify-ui-sidechain.mjs', url]);
     step('static browser: loudness', 'node', ['tools/verify-ui-loudness.mjs', url]);
+    step('static browser: stem export', 'node', ['tools/verify-ui-stems.mjs', url]);
   });
 } else {
   step('phpunit', 'php', ['vendor/bin/phpunit']);
@@ -81,6 +83,7 @@ if (target === 'web') {
     step('compressor', 'node', ['tools/verify-ui-dynamics.mjs', url]);
     step('kick sidechain', 'node', ['tools/verify-ui-sidechain.mjs', url]);
     step('loudness', 'node', ['tools/verify-ui-loudness.mjs', url]);
+    step('stem export', 'node', ['tools/verify-ui-stems.mjs', url]);
   });
   if (process.env.VERIFY_NATIVE === '1') step('installed native app', 'node', ['tools/verify-native.mjs']);
   else console.log('\n(skipped installed native app: set VERIFY_NATIVE=1 on a machine with the app installed)');

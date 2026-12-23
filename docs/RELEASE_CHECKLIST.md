@@ -362,6 +362,19 @@ Not part of 1.0. Stacked on Night 25; app `b9c6dce`, MCP `d6e0645`. Details:
 - [ ] A real phone and an installed desktop app. **NOT RUN**
 - [ ] Owner: ADR-040.
 
+## Night 27 — stem export, version 1.1 (12-22-2026)
+
+Not part of 1.0. Stacked on Night 26; app `db86121`, MCP `50448ec`. Details:
+[NIGHT27_SPEC.md](NIGHT27_SPEC.md). Nothing published, deployed, tagged or merged.
+
+- [x] Engine: stems add up to the mix, the mix unchanged, no allocation (Rust 470 / 1 ignored).
+- [x] Files for the mix and the arrangement; app and MCP stems byte-identical at both rates.
+- [x] Export panel at six sizes. Web steps 22/22, desktop steps 24/24.
+- [x] Phone 50/50 and WebView 56/56 (emulation). MCP vitest 125/125, parity 74/74, packed stdio test passed.
+- [ ] Listening, and a set opened in a music program. **NOT RUN**
+- [ ] A real phone (memory with a large set) and an installed desktop app (Save dialog). **NOT RUN**
+- [ ] Owner: ADR-041.
+
 ## 1.0 rollback guard (12-19-2026)
 
 Owner decision (Chris, 12-19-2026): before 1.0 ships, make it safe to roll back from 1.1 to 1.0

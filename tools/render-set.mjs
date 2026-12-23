@@ -21,6 +21,8 @@ export async function loadRenderSet(root) {
   ${has('dynamics')}
   ${has('sidechain')}
   ${has('loudness')}
+  ${has('stem-renderer')}
+  ${has('stem-writer')}
   `;
   const bundled = await build({
     stdin: { contents: entry, resolveDir: join(root, 'frontend/lib'), sourcefile: 'entry.ts', loader: 'ts' },

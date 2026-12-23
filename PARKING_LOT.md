@@ -1157,3 +1157,15 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **Low, Mid and High let go together** when one is moved by hand: they share one setter. (behavior)
 - **A knob can flicker for up to 30 ms** when a scene lands during its sweep. The sound doesn't. (UI)
 - **`create_arrangement` doesn't write sweeps**, so its files still open in 1.0. (MCP, owner)
+
+## Found on Night 27: stem export, 1.1 (12-22-2026)
+
+- **The ducking stays in the stems.** Mute the kick's file and the bass still dips for it. Dry stems,
+  before the master chain, could be a second choice. (feature, owner)
+- **A long set needs room.** Ten minutes is up to 1.6 GB, twice that on the desktop while it saves.
+  Whether a phone's WebView can hold its largest set is untested. (hardware)
+- **No tempo or bar markers in the files**, and the mix isn't in the ZIP. (feature)
+- **The lowest filters round in 32-bit floats**, which is all that keeps the sum from being exact.
+  (sound, no action)
+- **A new stage in the master chain must be modelled in `stems.rs`** too; the null tests catch it if
+  it isn't. (engine)

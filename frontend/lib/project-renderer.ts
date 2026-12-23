@@ -5,13 +5,14 @@ import { dynamicsOf, dynamicsVector } from './dynamics';
 import { sidechainOf, sidechainVector } from './sidechain';
 import { RENDERER_VERSION, type Snapshot } from './snapshot';
 import { readMeter, withLoudness, type Meter, type NormalizeSettings } from './loudness';
+import { StemWriter, type StemEngine } from './stem-writer';
 import type { TrackArrangement } from './types';
 
 export type RenderSettings = { startSeconds: number; seconds: number; fadeInSeconds: number; fadeOutSeconds: number; tailSeconds: number; sampleRate: number;
   /** Bring the file to a loudness with one constant gain (Night 25). Absent or null: as mixed. */
   normalize?: NormalizeSettings | null };
 export const DEFAULT_RENDER: RenderSettings = { startSeconds: 0, seconds: 30, fadeInSeconds: 0, fadeOutSeconds: 0.02, tailSeconds: 0, sampleRate: 48000 };
-export interface RenderEngine {
+export interface RenderEngine extends StemEngine {
   load_track_wasm(json: string): boolean; set_bpm(value: number): void; set_swing(value: number): void;
   set_master(value: number): void; queue_scene(id: number, timing: number, values: Float32Array): number;
   queue_patterns(id: number, timing: number, link: number, values: Float32Array): number;
@@ -62,10 +63,11 @@ export async function renderProject(
   return { ...result, loudness };
 }
 
-/** One render of the range, times `gain`. Without `write` it is only measured. */
-async function renderPass(
+/** One render of the range, times `level`. Without `write` it is only measured. With `stems`
+ * (stem-renderer.ts), the engine's lanes go there, frame for frame as the mix. */
+export async function renderPass(
   EngineClass: new (rate: number) => RenderEngine, snapshot: Snapshot, source: TrackArrangement, settings: Omit<RenderSettings, 'normalize'>,
-  level: number, write: boolean, signal?: AbortSignal, progress?: (percent: number) => void,
+  level: number, write: boolean, signal?: AbortSignal, progress?: (percent: number) => void, stems?: StemWriter,
 ) {
   const s = { ...settings };
   for (const [key, value] of Object.entries(s)) if (!Number.isFinite(value) || value < 0) throw new Error(`Invalid export setting: ${key}.`);
@@ -92,8 +94,10 @@ async function renderPass(
     // export in the same page (or MCP process) differed from the first. A fresh worker
     // starts here anyway, so a first export is byte for byte what it was.
     engine.reset_noise?.();
+    if (stems) StemWriter.start(engine);
     engine.play();
     const left = new Float32Array(128), right = new Float32Array(128);
+    const gains = new Float64Array(128);
     let yieldAt = 0;
     for (let at = 0; at < skip + frames;) {
       if (at === skip + musicFrames) engine.end_score();
@@ -116,8 +120,10 @@ async function renderPass(
           if (write) view.setInt16(44 + n * 4 + ch * 2, pcm, true);
           (ch ? heardR : heardL)[heard] = pcm / 32768;
         }
+        gains[heard] = gain;
         heard++;
       }
+      if (stems && heard) { stems.take(engine, count - heard, heard); stems.emit(heard, (i) => gains[i]!); }
       // The samples as written, so the reading is the file's.
       if (meter && heard) meter.process(heardL.subarray(0, heard), heardR.subarray(0, heard));
       at += count;
