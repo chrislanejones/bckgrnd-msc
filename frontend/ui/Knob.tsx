@@ -212,6 +212,14 @@ export const Knob = memo(function Knob({
     };
   }, [dragging, endDrag]);
 
+  // A knob that unmounts mid-drag (its inspector tab changes, the layout switches)
+  // can't receive the pointer-up or lost-capture event, so it ends the drag here as a
+  // blur does: the change so far is recorded as one edit, and the history gesture
+  // closes instead of leaving project undo waiting on a control that is gone.
+  const endDragOnUnmount = useRef(endDrag);
+  endDragOnUnmount.current = endDrag;
+  useEffect(() => () => endDragOnUnmount.current(), []);
+
   const angleAt = (event: ReactPointerEvent<HTMLElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const x = event.clientX - (box.left + box.width / 2);
@@ -279,9 +287,19 @@ export const Knob = memo(function Knob({
 
   // ---- Keyboard -----------------------------------------------------------
 
+  // A key press always moves the value. Where a mapping snaps to a step coarser than
+  // its key step (the compressor's 0.5 dB Makeup over 12 dB, or a value held at a snap
+  // point), one key step would land back on the same value, so keep going the same way
+  // to the next value it can hold, or the end of the range.
   const stepBy = (steps: number) => {
-    const n = mapping.toNorm(valueRef.current) + steps * mapping.keyStep;
-    emit(mapping.fromNorm(Math.min(1, Math.max(0, n))));
+    const q = (v: number) => (mapping.quantize ? mapping.quantize(v) : v);
+    const from = q(valueRef.current);
+    let n = mapping.toNorm(valueRef.current);
+    for (let i = 0; i < 10_000; i += 1) {
+      n = Math.min(1, Math.max(0, n + steps * mapping.keyStep));
+      if (Math.abs(q(mapping.fromNorm(n)) - from) > EPS || n <= 0 || n >= 1) break;
+    }
+    emit(mapping.fromNorm(n));
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {

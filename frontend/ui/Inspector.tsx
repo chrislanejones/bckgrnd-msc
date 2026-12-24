@@ -36,10 +36,14 @@ import {
 import { STEM_NAMES, STEM_ROLES, type StemState } from '../lib/stems';
 import type { StemId, StemMeta } from '../lib/types';
 import { ControlLabel, Fader, PerformancePad, Segmented, StatusIndicator, useRangeGesture } from './controls';
+import { CompressorRack } from './CompressorRack';
 import { Knob } from './Knob';
+import { LoudnessReadout } from './LoudnessReadout';
+import { SidechainRack } from './SidechainRack';
 import { useKnobDragSetting, type KnobDrag } from './knobPrefs';
 
-export type InspectorTab = 'master' | 'stem';
+/** Master rack, the mix bus compressor (Night 23), the kick sidechain (Night 24), or the selected stem. */
+export type InspectorTab = 'master' | 'dynamics' | 'sidechain' | 'stem';
 
 const ECHO_NAMES: Record<string, string> = {
   '1/16': 'sixteenth',
@@ -55,13 +59,29 @@ const ECHO_NAMES: Record<string, string> = {
  * knob drag mode (knobPrefs.tsx) and never part of a project. Folded until chosen.
  */
 const OUTPUT_KEY = 'bckgrnd-msc:output-open';
+/** The compressor's Advanced row: a viewer preference too, folded until chosen. */
+const COMP_ADVANCED_KEY = 'bckgrnd-msc:compressor-advanced-open';
+const SIDECHAIN_ADVANCED_KEY = 'bckgrnd-msc:sidechain-advanced-open';
 
-function readOutputOpen(): boolean {
+function readOpen(key: string): boolean {
   try {
-    return window.localStorage.getItem(OUTPUT_KEY) === 'open';
+    return window.localStorage.getItem(key) === 'open';
   } catch {
     return false;
   }
+}
+
+/** A fold's open state, remembered between sessions where storage allows. */
+function useRememberedOpen(key: string): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(() => readOpen(key));
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(key, open ? 'open' : 'folded');
+    } catch {
+      /* storage unavailable: the choice lasts for this visit */
+    }
+  }, [key, open]);
+  return [open, setOpen];
 }
 
 const ECHO_OPTIONS = (param('fx.echoTime').options ?? [])
@@ -89,14 +109,9 @@ export function Inspector({
 }) {
   // Kept here rather than in the rack, so a visit to the stem tab doesn't fold it again,
   // and remembered between sessions.
-  const [outputOpen, setOutputOpen] = useState(readOutputOpen);
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(OUTPUT_KEY, outputOpen ? 'open' : 'folded');
-    } catch {
-      /* storage unavailable: the choice lasts for this visit */
-    }
-  }, [outputOpen]);
+  const [outputOpen, setOutputOpen] = useRememberedOpen(OUTPUT_KEY);
+  const [compAdvancedOpen, setCompAdvancedOpen] = useRememberedOpen(COMP_ADVANCED_KEY);
+  const [sidechainAdvancedOpen, setSidechainAdvancedOpen] = useRememberedOpen(SIDECHAIN_ADVANCED_KEY);
   return (
     <div className="inspector-body">
       {/* The tabs, then the panel's one setting as a header action, so the rack below
@@ -109,6 +124,8 @@ export function Inspector({
           onPick={onTab}
           options={[
             { value: 'master', label: 'Master' },
+            { value: 'dynamics', label: 'Comp', aria: 'Compressor' },
+            { value: 'sidechain', label: 'Side', aria: 'Sidechain' },
             { value: 'stem', label: STEM_NAMES[stem], aria: `Stem: ${STEM_NAMES[stem]}` },
           ]}
         />
@@ -116,6 +133,13 @@ export function Inspector({
       </div>
       {tab === 'master' ? (
         <MasterRack inst={inst} outputOpen={outputOpen} onOutputOpen={setOutputOpen} />
+      ) : tab === 'dynamics' ? (
+        <>
+          <CompressorRack inst={inst} advancedOpen={compAdvancedOpen} onAdvancedOpen={setCompAdvancedOpen} />
+          <LoudnessReadout />
+        </>
+      ) : tab === 'sidechain' ? (
+        <SidechainRack inst={inst} advancedOpen={sidechainAdvancedOpen} onAdvancedOpen={setSidechainAdvancedOpen} />
       ) : (
         <StemControls
           stem={stem}
@@ -445,7 +469,7 @@ function KnobDragSetting() {
     <div className="inspector-setting">
       <Segmented<KnobDrag>
         label="Knobs turn by dragging"
-        shortLabel="Drag"
+        hideLabel
         title="Knobs turn by dragging"
         value={mode}
         onPick={setMode}

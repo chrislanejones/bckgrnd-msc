@@ -44,6 +44,26 @@ nothing is allocated or freed while it plays. What landed stays after the end, a
 launch's lanes do.
 | Beat Repeat | `set_repeat_division` and `gesture_begin` right after onset `at - 1`, under the player's own token, renewed on every onset it holds; let go on onset `at + length`, before the stutter would capture again. | `at` to `at + length` |
 
+### Sweeps (Night 26)
+
+On each onset, in this order:
+
+1. Sweeps ending on this step write exactly their `to`.
+2. The scene, Fill into or Rise landing here commits; a running Rise moves.
+3. Sweeps starting here read where their control now is (or take their `from`), and every
+   running sweep writes its value for the step. The notes of the step play after that.
+
+So a sweep starting on a scene's step starts from the scene, a scene landing on a sweep's last
+step wins, and a scene landing during one moves everything but the swept control. Between
+steps the engine's usual smoothing glides, as it does for a Rise.
+
+- A control moved by hand lets go of its sweep until another one on it starts. Low, Mid and
+  High are one setter, so moving one takes all three.
+- Held effects stay on top, and are not written to.
+- A sweep ending with the arrangement reaches its `to` before the tail. Any other end leaves
+  the control where it was.
+- After the end the value stays, as a landed scene's does. Play again sets the start first.
+
 Step 0's fills, Rise and repeat are asked for by `arrangement_play` itself, after Play
 and before the first onset. A request the engine refuses (the performer queued a fill
 meanwhile, say) is posted as that request's own rejection; the arrangement carries on.
@@ -121,6 +141,7 @@ Eight numbers per cue (`CUE_WIDTH`), sorted by step:
 | Fill | 2 | at | fill index | length 0 bar, 1 beat | into slot, or -1 | crash 0/1 | |
 | Rise | 3 | at | slot | bars 2/4/8 | fill index, or -1 | crash 0/1 | fill length |
 | Repeat | 4 | at | division 4/8/16 | length (steps) | | | |
+| Sweep | 5 | at | scene-vector index of a continuous control | length (steps) | to | 1 with a start value, else 0 | start value |
 
 Slots are full, sparse, build, drop (0-3). `scenes` is the four slots' 44-value vectors
 in that order. `lanes` (Night 17) is, for each slot in that order, a count `n` then `n`
@@ -143,9 +164,11 @@ compiled for the deck's previous track: a track or project loaded while Play was
 | `arrangement_playing() -> bool` | |
 | `arrangement_step() -> f64` | The step of the last onset, -1 before the first or when none plays. |
 | `arrangement_length() -> u32` | 0 when none is loaded. |
+| `arrangement_sweeps_into(out) -> u32` | Night 26: the controls sweeps moved since the last call, as `[scene-vector index, value]` pairs; returns how many. |
 
 Events: `arrangement started` (70) and `arrangement ended` (71: `a` as above, `b` = the
-last step played). Telemetry `[16]` is the live deck's arrangement step. Nothing on the
+last step played). Night 26: `sweep started` (72: `a` = the scene-vector index, `b` = where it
+starts) and `sweep ended` (73: `b` = its `to`); one taken over by hand posts no end. Telemetry `[16]` is the live deck's arrangement step. Nothing on the
 audio path allocates (`tests/no_alloc.rs`).
 
 ## The host
@@ -158,6 +181,10 @@ message }`. A scene or Rise the arrangement lands shows on the faders and as
 "<scene> active (arrangement)", and its lanes are adopted into the pattern editor as a
 launch's are (one undoable step, not sent again).
 
+While sweeps run the worklet posts `sweeps` (`{ deck, values }`, those pairs) about 30 times a
+second, and the knobs and faders follow. One the user has moved since its sweep began is left
+alone. The idle deck follows too, as after a scene, so an auto mix starts from the mix you hear.
+
 The drawer's edit toolbar starts with **Play** (Stop while playing) and draws a playhead
 across the ruler and lanes.
 
@@ -165,10 +192,12 @@ across the ruler and lanes.
 
 | Check | Covers |
 |---|---|
-| `cargo test arrange_tests` (15) | Every kind on its own step at 44.1, 48 and 96 kHz; past the song's end; around a one-bar loop; step 0; a repeat longer than the 3 s lease; the end plays nothing of its step; Stop, Panic, seek, Play, a track load and a brake end it with their reason; load refusals; the same render sample for sample twice and in 128- or 37-frame blocks. Night 17: a slot's lanes land with the scene, Fill into and Rise on their steps, before the scene; the same slot lands them every time and again on the next Play; `arrangement_load` and empty or all-zero lanes render the same samples (two renders of
+| `cargo test arrange_tests` (24; nine are Night 26's sweeps) | Every kind on its own step at 44.1, 48 and 96 kHz; past the song's end; around a one-bar loop; step 0; a repeat longer than the 3 s lease; the end plays nothing of its step; Stop, Panic, seek, Play, a track load and a brake end it with their reason; load refusals; the same render sample for sample twice and in 128- or 37-frame blocks. Night 17: a slot's lanes land with the scene, Fill into and Rise on their steps, before the scene; the same slot lands them every time and again on the next Play; `arrangement_load` and empty or all-zero lanes render the same samples (two renders of
 this engine; the MCP's `verify-parity` compares against the previous bundle); malformed lanes are refused; copies past the budget are refused at load. |
 | `tests/no_alloc.rs` | A whole arrangement of every kind, to its end, allocates and frees nothing; so does one landing a drum and a note lane with every landing kind, played twice. |
 | `check:arrangement-render` | Night 17: live and offline compile the same lanes; Sparse's own kick and Drop's factory kick land on their steps in the WAV; the samples are the same up to the first landing. |
+| `check:arrangement-render`, sweeps | Live and offline compile the same cues; the engine takes exactly the 27 controls the app offers, over their whole ranges; each runs on its own steps; the same bytes twice at both rates. |
+| `verify-ui-arrangement`, sweeps | Insert, edit, undo, overlap rows, a refusal, the knobs following in real time, a hand taking over, the end; the fields at seven sizes. |
 | `verify-ui-arrangement` (8) | Play, the playhead, the scene on the status line, six bars to the end in real time, Stop, a refusal, no page errors. |
 
 ## Not yet

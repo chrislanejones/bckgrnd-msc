@@ -33,6 +33,8 @@ import type { Project } from './contract';
 import { withFillStyles } from './fills';
 import { applyProject, type RenderEngine } from './project-renderer';
 import { RENDERER_VERSION, type Snapshot } from './snapshot';
+import { readMeter, withLoudness, type LoudnessResult, type NormalizeSettings } from './loudness';
+import { StemWriter } from './stem-writer';
 import type { Fill, TrackArrangement } from './types';
 
 /** The effect tail kept after the music with "Include effect tail", in seconds. */
@@ -50,7 +52,12 @@ export const BYTES_PER_FRAME = 4;
 export const CHUNK_FRAMES = 65536;
 export const ARRANGEMENT_RENDERER_VERSION = 'arrangement-renderer-1';
 
-export type ArrangementRenderSettings = { sampleRate: ArrangementRate; tail: boolean };
+export type ArrangementRenderSettings = {
+  sampleRate: ArrangementRate;
+  tail: boolean;
+  /** Bring the file to a loudness with one constant gain (Night 25). Absent or null: as mixed. */
+  normalize?: NormalizeSettings | null;
+};
 export const DEFAULT_ARRANGEMENT_RENDER: ArrangementRenderSettings = { sampleRate: 48000, tail: true };
 
 /** The engine calls the render makes beyond the mix export's. */
@@ -147,16 +154,17 @@ export function formatBytes(bytes: number): string {
   return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`;
 }
 
-/** The 44-byte header of a 16-bit stereo PCM WAV of `frames` frames. */
-export function wavHeader(frames: number, sampleRate: number): Uint8Array {
+/** The 44-byte header of a stereo PCM WAV of `frames` frames, 16-bit unless said. */
+export function wavHeader(frames: number, sampleRate: number, bits: 16 | 24 = 16): Uint8Array {
   const out = new Uint8Array(WAV_HEADER_BYTES);
   const view = new DataView(out.buffer);
   const text = (offset: number, value: string) => [...value].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)));
-  const data = frames * BYTES_PER_FRAME;
+  const frame = bits / 4;
+  const data = frames * frame;
   text(0, 'RIFF'); view.setUint32(4, 36 + data, true); text(8, 'WAVE'); text(12, 'fmt ');
   view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 2, true);
-  view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * BYTES_PER_FRAME, true);
-  view.setUint16(32, BYTES_PER_FRAME, true); view.setUint16(34, 16, true); text(36, 'data'); view.setUint32(40, data, true);
+  view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * frame, true);
+  view.setUint16(32, frame, true); view.setUint16(34, bits, true); text(36, 'data'); view.setUint32(40, data, true);
   return out;
 }
 
@@ -195,6 +203,8 @@ export type ArrangementRenderResult = {
   peak: number;
   rms: number;
   notes: string[];
+  /** What the written file measures; null on an engine with no meter. */
+  loudness: LoudnessResult | null;
 };
 
 const EVENT_ROWS = 512;
@@ -216,6 +226,24 @@ export async function renderArrangement(
   settings: ArrangementRenderSettings,
   opts: ArrangementRenderOptions = {},
 ): Promise<ArrangementRenderResult> {
+  const { result, loudness } = await withLoudness(settings.normalize, opts.progress, (gain, write, progress) =>
+    renderPass(EngineClass, input, settings, gain, write ? { ...opts, progress } : { signal: opts.signal, progress, chunk: () => {} }));
+  return { ...result, loudness };
+}
+
+/** Frames the render holds back at most: a chunk, the fade, and the block being added. */
+export const ARRANGEMENT_HELD_FRAMES = (rate: number) => CHUNK_FRAMES + Math.round(ARRANGEMENT_FADE_SECONDS * rate) + 128;
+
+/** One render of the arrangement, times `level`. With `stems` (stem-renderer.ts), the
+ * engine's lanes go there, frame for frame as the mix. */
+export async function renderPass(
+  EngineClass: new (rate: number) => ArrangementEngine,
+  input: ArrangementRenderInput,
+  settings: ArrangementRenderSettings,
+  level: number,
+  opts: ArrangementRenderOptions,
+  stems?: StemWriter,
+) {
   const { signal, progress } = opts;
   const rate = settings.sampleRate;
   if (!ARRANGEMENT_RATES.includes(rate)) throw new Error('Arrangements export at 44.1 or 48 kHz.');
@@ -236,28 +264,40 @@ export async function renderArrangement(
   const chunks: Uint8Array[] = [];
   // Interleaved float frames not yet written: one chunk, plus the fade's length held
   // back so the end can be faded before it is written.
-  const pending = new Float32Array((CHUNK_FRAMES + fadeFrames + 128) * 2);
+  const pending = new Float32Array(ARRANGEMENT_HELD_FRAMES(rate) * 2);
   let held = 0;
   let written = 0;
   let peak = 0;
   let sum = 0;
+  const meter = engine.loudness_meter?.();
+  const heardL = new Float32Array(128), heardR = new Float32Array(128);
+  let measured = null;
   const emit = (frames: number, totalFrames: number | null) => {
     const pcm = new Uint8Array(frames * BYTES_PER_FRAME);
     const view = new DataView(pcm.buffer);
-    for (let i = 0; i < frames; i++) {
+    const gainAt = (i: number) => {
       const n = written + i;
-      let gain = 1;
+      let gain = level;
       if (totalFrames !== null && fadeFrames > 0 && totalFrames - 1 - n < fadeFrames) {
-        gain = 0.5 - 0.5 * Math.cos((Math.PI * Math.max(0, totalFrames - 1 - n)) / fadeFrames);
+        gain *= 0.5 - 0.5 * Math.cos((Math.PI * Math.max(0, totalFrames - 1 - n)) / fadeFrames);
       }
+      return gain;
+    };
+    stems?.emit(frames, gainAt);
+    for (let i = 0; i < frames; i++) {
+      const gain = gainAt(i);
       for (let ch = 0; ch < 2; ch++) {
         const value = pending[i * 2 + ch]! * gain;
         if (!Number.isFinite(value)) throw new Error('Engine produced a non-finite sample. Export discarded.');
         const a = Math.abs(value);
         if (a > peak) peak = a;
         sum += value * value;
-        view.setInt16(i * 4 + ch * 2, Math.round(Math.max(-1, Math.min(1, value)) * 32767), true);
+        const pcm16 = Math.round(Math.max(-1, Math.min(1, value)) * 32767);
+        view.setInt16(i * 4 + ch * 2, pcm16, true);
+        (ch ? heardR : heardL)[i & 127] = pcm16 / 32768;
       }
+      // The samples as written, so the reading is the file's.
+      if (meter && ((i & 127) === 127 || i === frames - 1)) meter.process(heardL.subarray(0, (i & 127) + 1), heardR.subarray(0, (i & 127) + 1));
     }
     pending.copyWithin(0, frames * 2, held * 2);
     held -= frames;
@@ -279,6 +319,7 @@ export async function renderArrangement(
     if (refused !== 0) throw new Error(`The engine refused the arrangement (refusal ${refused}).`);
     // Every render starts the noise where a fresh worker does: byte-for-byte repeatable.
     engine.reset_noise();
+    if (stems) StemWriter.start(engine);
     if (!engine.arrangement_play()) throw new Error('The engine refused to play the arrangement.');
 
     const left = new Float32Array(128), right = new Float32Array(128);
@@ -306,6 +347,7 @@ export async function renderArrangement(
         pending[(held + i) * 2] = l[i]!;
         pending[(held + i) * 2 + 1] = r[i]!;
       }
+      stems?.take(engine, 0, keep);
       held += keep;
       rendered += want;
       if (held >= CHUNK_FRAMES + fadeFrames) emit(CHUNK_FRAMES, musicFrames < 0 ? null : total);
@@ -319,12 +361,15 @@ export async function renderArrangement(
       }
     }
     while (held > 0) emit(Math.min(held, CHUNK_FRAMES), total);
+    if (meter) measured = readMeter(meter);
   } finally {
+    meter?.free();
     engine.free();
   }
   signal?.throwIfAborted();
   progress?.(100);
   return {
+    measured,
     header: wavHeader(total, rate),
     chunks,
     frames: total,
@@ -339,7 +384,7 @@ export async function renderArrangement(
     revision: input.snapshot.revision,
     arrangementCreatedAt: input.arrangement.createdAt,
     renderer: `${ARRANGEMENT_RENDERER_VERSION}+${RENDERER_VERSION}`,
-    format: 'wav/pcm16/stereo',
+    format: 'wav/pcm16/stereo' as const,
     peak,
     rms: Math.sqrt(sum / Math.max(1, total * 2)),
     notes: compiled.notes,

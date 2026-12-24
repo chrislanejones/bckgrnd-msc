@@ -35,11 +35,20 @@
 //! lanes gets its own copy, made by [`Engine::arrangement_play`] (a message). When it
 //! lands, the lanes it replaces take its copy's place, so the audio path neither
 //! allocates nor frees; the next Play or load drops them.
+//!
+//! **Sweeps** (Night 26, ADR-040) move one control from step `at` to `at + length`,
+//! straight in the control's own space, one value per onset with the engine's usual
+//! smoothing between, as a Rise does ([`crate::build::value_at`]). On each onset:
+//! sweeps ending there write their target first, then the scene and the Rise do their
+//! part, then the running sweeps write over them, and the ones starting read where the
+//! control now is. So a scene on a sweep's last step wins, and one inside a sweep moves
+//! everything except the swept control. A control the performer moves is theirs: its
+//! sweep lets go. One slot has at most one sweep, so they live in a fixed array.
 
-use crate::build::BUILD_BARS;
+use crate::build::{bit, BUILD_BARS};
 use crate::gesture;
 use crate::patterns::PatternSet;
-use crate::scheduler::{self, event, reason, SCENE_LEN};
+use crate::scheduler::{self, event, reason, slot_kind, SlotKind, SCENE_LEN};
 use crate::Engine;
 
 #[cfg(target_arch = "wasm32")]
@@ -77,6 +86,9 @@ pub mod cue {
     pub const RISE: u8 = 3;
     /// `[4, at, division, length in steps]`.
     pub const REPEAT: u8 = 4;
+    /// `[5, at, scene vector index, length in steps, to, 1 with a start value else 0,
+    /// start value]` (Night 26). Continuous controls only.
+    pub const SWEEP: u8 = 5;
 }
 
 /// `a` of `arrangement ended` (71) when it played to its end. Otherwise `a` is the
@@ -120,6 +132,22 @@ pub(crate) enum Kind {
         division: u8,
         length: u32,
     },
+    Sweep {
+        slot: u8,
+        length: u32,
+        to: f32,
+        from: Option<f32>,
+    },
+}
+
+/// A sweep under way on one slot.
+#[derive(Clone, Copy, Debug)]
+struct Sweep {
+    id: u32,
+    start: u32,
+    length: u32,
+    from: f32,
+    to: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -151,7 +179,7 @@ impl Cue {
             return None;
         }
         let code = int(c[0])?;
-        if !(1..=4).contains(&code) {
+        if !(1..=5).contains(&code) {
             return None;
         }
         let kind = match code as u8 {
@@ -221,6 +249,27 @@ impl Cue {
                     length,
                 }
             }
+            cue::SWEEP => {
+                let slot = usize::try_from(int(c[2])?).ok()?;
+                let length = u32::try_from(int(c[3])?).ok()?;
+                let Some(SlotKind::Range { min, max }) = slot_kind(slot) else {
+                    return None;
+                };
+                let value = |v: f32| (v >= min && v <= max).then_some(v);
+                if length == 0 || length > len || at + length > len {
+                    return None;
+                }
+                Kind::Sweep {
+                    slot: slot as u8,
+                    length,
+                    to: value(c[4])?,
+                    from: if flag(c[5])? {
+                        Some(value(c[6])?)
+                    } else {
+                        None
+                    },
+                }
+            }
             _ => return None,
         };
         Some(Self { at, kind })
@@ -265,6 +314,13 @@ pub(crate) struct Player {
     on: usize,
     /// The repeat holding now: its token, and the step it lets go on.
     pub repeat: Option<(u32, u32)>,
+    /// The next sweep to start on its onset.
+    sweep: usize,
+    /// The sweep on each scene-vector slot, and the slots that have one.
+    sweeps: [Option<Sweep>; SCENE_LEN],
+    sweeping: u64,
+    /// Slots a sweep wrote since the host last read them.
+    swept: u64,
     /// The last arrangement step played, -1 before the first.
     pub step: i64,
     /// Where, in the `process()` call that reached it, the last arrangement played to
@@ -286,9 +342,21 @@ impl Player {
             lead: 0,
             on: 0,
             repeat: None,
+            sweep: 0,
+            sweeps: [None; SCENE_LEN],
+            sweeping: 0,
+            swept: 0,
             step: -1,
             ended_at: None,
         }
+    }
+
+    /// The slots in `mask` were moved by hand: their sweeps let go. The host reads those
+    /// once more, now the hand's own value, whatever it had from before.
+    #[inline]
+    pub fn release_sweeps(&mut self, mask: u64) {
+        self.swept |= self.sweeping & mask;
+        self.sweeping &= !mask;
     }
 }
 
@@ -302,7 +370,7 @@ fn landing_slot(c: &Cue) -> Option<u8> {
     match c.kind {
         Kind::Scene { slot, .. } | Kind::Rise { slot, .. } => Some(slot),
         Kind::Fill { into, .. } => into,
-        Kind::Repeat { .. } => None,
+        Kind::Repeat { .. } | Kind::Sweep { .. } => None,
     }
 }
 
@@ -444,6 +512,9 @@ impl Engine {
         p.lead = 0;
         p.on = 0;
         p.repeat = None;
+        p.sweep = 0;
+        p.sweeping = 0;
+        p.swept = 0;
         p.step = -1;
         p.ended_at = None;
         let len = p.len;
@@ -487,6 +558,28 @@ impl Engine {
         }
     }
 
+    /// Where sweeps have moved the base since the last call: `[scene vector index, value]`
+    /// per slot, as many as fit in `out`. Returns how many. Read for the host's knobs and
+    /// faders; a sweep taken over by hand is in it once more, with the hand's value.
+    /// Allocates nothing.
+    pub fn arrangement_sweeps_into(&mut self, out: &mut [f32]) -> u32 {
+        if self.arrangement.swept == 0 {
+            return 0;
+        }
+        let base = self.base();
+        let mut n = 0;
+        for pair in out.as_chunks_mut::<2>().0 {
+            if self.arrangement.swept == 0 {
+                break;
+            }
+            let i = self.arrangement.swept.trailing_zeros() as usize;
+            self.arrangement.swept &= !bit(i);
+            *pair = [i as f32, base[i]];
+            n += 1;
+        }
+        n
+    }
+
     /// The loaded arrangement's length in steps, 0 when none is loaded.
     pub fn arrangement_length(&self) -> u32 {
         self.arrangement.len
@@ -506,6 +599,8 @@ impl Engine {
         if self.scheduler.serial() - base < self.arrangement.len as u64 {
             return false;
         }
+        // A sweep to the very end gets there, so a fade-out's tail rings at its last level.
+        self.arrangement_sweeps_finish(self.arrangement.len);
         self.arrangement.step = self.arrangement.len as i64 - 1;
         self.arrangement_end(COMPLETE);
         true
@@ -530,7 +625,92 @@ impl Engine {
                 self.gestures.renew(token);
             }
         }
+        // Before the scene or the Rise of this step, which start from where they end.
+        self.arrangement_sweeps_finish(k);
         Some(k)
+    }
+
+    /// Sweeps ending on step `k` write their target, exactly, and are done.
+    #[inline]
+    fn arrangement_sweeps_finish(&mut self, k: u32) {
+        if self.arrangement.sweeping == 0 {
+            return;
+        }
+        let mut values = [0.0f32; SCENE_LEN];
+        let mut done = 0u64;
+        let mut left = self.arrangement.sweeping;
+        while left != 0 {
+            let i = left.trailing_zeros() as usize;
+            left &= !bit(i);
+            if let Some(s) = self.arrangement.sweeps[i].filter(|s| k >= s.start + s.length) {
+                values[i] = s.to;
+                done |= bit(i);
+                self.scheduler
+                    .events
+                    .push(event::SWEEP_ENDED, s.id, i as f64, s.to as f64);
+            }
+        }
+        if done != 0 {
+            self.write_base(&values, !done);
+            self.arrangement.sweeping &= !done;
+            self.arrangement.swept |= done;
+        }
+    }
+
+    /// The sweeps' part of step `k`, after its scene and Rise and before its notes: the
+    /// ones starting read where their control now is (or their own start value), and
+    /// every one running writes its value for the step.
+    #[inline]
+    pub(crate) fn arrangement_sweeps(&mut self, k: u32) {
+        let mut base = None;
+        while let Some(&c) = self.arrangement.cues.get(self.arrangement.sweep) {
+            if c.at > k {
+                break;
+            }
+            let id = id_for(self.arrangement.sweep);
+            self.arrangement.sweep += 1;
+            let Kind::Sweep {
+                slot,
+                length,
+                to,
+                from,
+            } = c.kind
+            else {
+                continue;
+            };
+            if c.at < k {
+                continue;
+            }
+            let i = slot as usize;
+            let from = from.unwrap_or_else(|| base.get_or_insert_with(|| self.base())[i]);
+            self.arrangement.sweeps[i] = Some(Sweep {
+                id,
+                start: k,
+                length,
+                from,
+                to,
+            });
+            self.arrangement.sweeping |= bit(i);
+            self.scheduler
+                .events
+                .push(event::SWEEP_STARTED, id, i as f64, from as f64);
+        }
+        let running = self.arrangement.sweeping;
+        if running == 0 {
+            return;
+        }
+        let mut values = [0.0f32; SCENE_LEN];
+        let mut left = running;
+        while left != 0 {
+            let i = left.trailing_zeros() as usize;
+            left &= !bit(i);
+            if let Some(s) = &self.arrangement.sweeps[i] {
+                let p = (k - s.start) as f32 / s.length as f32;
+                values[i] = s.from + (s.to - s.from) * p;
+            }
+        }
+        self.write_base(&values, !running);
+        self.arrangement.swept |= running;
     }
 
     /// The lanes the arrangement's request `request_id` lands, if it has any: a scene
@@ -599,7 +779,7 @@ impl Engine {
             }
             let id = id_for(index);
             match c.kind {
-                Kind::Scene { .. } => {}
+                Kind::Scene { .. } | Kind::Sweep { .. } => {}
                 Kind::Fill {
                     index: fill,
                     length,
@@ -662,6 +842,8 @@ impl Engine {
         if self.arrangement.base.take().is_none() {
             return;
         }
+        // Sweeps stop where they are, as scenes stay where they landed.
+        self.arrangement.sweeping = 0;
         let step = self.arrangement.step;
         if let Some((token, _)) = self.arrangement.repeat.take() {
             if self.gestures.end(token) {

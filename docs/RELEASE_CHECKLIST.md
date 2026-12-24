@@ -302,6 +302,97 @@ rollback: [releases/1.0.0-rc.4.md](releases/1.0.0-rc.4.md); hands-on list:
 - [ ] Mobile: Pixel 5 with `PIXEL5_ACCEPTANCE.md` and `NATIVEPHP_EVENTS_SIGNED=1`. Preview until then.
 - [x] Owner: ADR-036 accepted (Chris, 12-14-2026).
 
+## Night 23 — mix bus compressor, version 1.1 (12-16-2026)
+
+Not part of 1.0. App branch `claude/night23-mix-bus-compression` (`281b8d2` code and
+review fixes `79c88f3` and `bc49f44`, from rc.4 `007b503`); MCP branch of the same name, from rc.3 `2c8e564`. Details:
+[NIGHT23_SPEC.md](NIGHT23_SPEC.md). Nothing published, deployed, tagged or merged.
+
+- [x] Audit: the fixed glue compressor stays; the new stage shares its knee curve. Remote
+  state rechecked before the resync: both mains unchanged, no open PRs.
+- [x] Engine stage, tests (416 passed / 1 ignored), no allocation on the audio path, clippy and fmt clean.
+- [x] Compressor off: 24 rc.4 renders byte-identical; 40 stock MCP renders match the rc.3 bundle.
+- [x] Project v6, TS and PHP readers agree (contract fixtures, PHPUnit 359).
+- [x] Comp tab: undo/redo, save/reopen, six sizes, 24/44 px targets, Echo and Loop unmoved (86/86).
+- [x] `verify:web` 16/16, `verify:desktop` 18/18, phone 49/49 and WebView 55/55 (emulation).
+- [x] MCP resynced from `71dede5` with `pnpm run resync`; vitest 108/108; parity 60/60 with the compressor on; `test:package` passed.
+- [ ] Owner: ADR-037 (draft).
+- [ ] **Listening on real speakers**: each preset at matched level; makeup values. Not done (no hardware attached).
+- [ ] Owner: review and merge the 1.1 PRs after 1.0 ships; release notes mention v6 files and 1.0.
+
+## Night 24 — kick sidechain, version 1.1 (12-22-2026)
+
+Not part of 1.0. Stacked on Night 23 in both repositories (`claude/amazing-meitner-sh85o0`;
+app code `2a2c158`, MCP `cb8ef90`). Details: [NIGHT24_SPEC.md](NIGHT24_SPEC.md). Nothing published,
+deployed, tagged or merged.
+
+- [x] Engine stage, tests (439 passed / 1 ignored), no allocation on the audio path, clippy and fmt clean.
+- [x] Sidechain off: 48 renders byte-identical to Night 23, 24 to rc.4, 40 stock MCP renders to rc.3.
+- [x] Project v7, TS and PHP readers agree (contract fixtures, PHPUnit 379).
+- [x] Side tab: undo/redo, both decks, Panic, save/reopen/recovery, six sizes, 24/44 px targets, Echo and Loop unmoved (87/87).
+- [x] Web steps 18/18, desktop steps 20/20, phone 49/49 and WebView 55/55 (emulation).
+- [x] MCP resynced from `2a2c158`; vitest 111/111; parity 62/62; packed stdio test passed.
+- [ ] Listening at matched loudness on three tracks. **NOT RUN**
+- [ ] A real phone and an installed desktop app. **NOT RUN**
+- [ ] Owner: ADR-037, ADR-038, and v7 or a folded v6 before 1.1 is cut.
+
+## Night 25 — loudness, version 1.1 (12-22-2026)
+
+Not part of 1.0. Stacked on Night 24; app `e26e1fb`, MCP `5571906`. Details:
+[NIGHT25_SPEC.md](NIGHT25_SPEC.md). Nothing published, deployed, tagged or merged.
+
+- [x] Meter: EBU Tech 3341 cases, agreement with ffmpeg on 20 tracks at both rates, no allocation (Rust 449 / 1 ignored).
+- [x] Exports as mixed byte-identical to before; normalized ones are one gain and never pass the ceiling.
+- [x] Live reading and export menu, six sizes (41/41 on both builds). Web steps 20/20, desktop steps 22/22.
+- [x] Phone 49/49 and WebView 55/55 (emulation). MCP 117/117, parity 68/68, packed stdio test passed.
+- [ ] Listening. **NOT RUN**
+- [ ] A real phone and an installed desktop app. **NOT RUN**
+- [ ] Owner: ADR-039, and whether narration mastering keeps its dynamic mode.
+
+## Night 26 — arrangement automation, version 1.1 (12-22-2026)
+
+Not part of 1.0. Stacked on Night 25; app `b9c6dce`, MCP `d6e0645`. Details:
+[NIGHT26_SPEC.md](NIGHT26_SPEC.md). Nothing published, deployed, tagged or merged.
+
+- [x] Engine: start, end, scene, Rise and hand rules, no allocation (Rust 459 / 1 ignored).
+- [x] Without sweeps, byte-identical to Night 25; with them, app and MCP byte-identical at both rates.
+- [x] Drawer at seven sizes. Web steps 20/20, desktop steps 22/22.
+- [x] Phone 49/49 and WebView 55/55 (emulation). MCP 120/120, parity 70/70, packed stdio test passed.
+- [ ] Listening. **NOT RUN**
+- [ ] A real phone and an installed desktop app. **NOT RUN**
+- [ ] Owner: ADR-040.
+
+## Night 27 — stem export, version 1.1 (12-22-2026)
+
+Not part of 1.0. Stacked on Night 26; app `db86121`, MCP `50448ec`. Details:
+[NIGHT27_SPEC.md](NIGHT27_SPEC.md). Nothing published, deployed, tagged or merged.
+
+- [x] Engine: stems add up to the mix, the mix unchanged, no allocation (Rust 470 / 1 ignored).
+- [x] Files for the mix and the arrangement; app and MCP stems byte-identical at both rates.
+- [x] Export panel at six sizes. Web steps 22/22, desktop steps 24/24.
+- [x] Phone 50/50 and WebView 56/56 (emulation). MCP vitest 125/125, parity 74/74, packed stdio test passed.
+- [ ] Listening, and a set opened in a music program. **NOT RUN**
+- [ ] A real phone (memory with a large set) and an installed desktop app (Save dialog). **NOT RUN**
+- [ ] Owner: ADR-041.
+
+## Night 28 — 1.1 brought together (12-24-2026)
+
+Not part of 1.0. Nights 23 to 27 on one branch; app `99a6fc0`, MCP synced from it. Details:
+[NIGHT28_SPEC.md](NIGHT28_SPEC.md). Nothing published, deployed, tagged or merged.
+
+- [x] Both repos reviewed as a whole; what was found is fixed. Same engine as Night 27, rebuilt here.
+- [x] Rust 470 / 1 ignored; PHPUnit 392 / 1 skipped; phone 51/51 and WebView 56/56 (emulation).
+- [x] Web steps 23/23, desktop steps 25/25, arrangement drawer at seven sizes.
+- [x] MCP vitest 125/125, parity 74/74, packed stdio test passed.
+- [x] Stem export: memory measured to ten minutes, disk full, cancel. Limits unchanged.
+- [x] Linux tar and `.deb` installed and driven on a virtual display; projects kept on reinstall.
+- [x] Hosting image: PHP 8.4, not root, presets read-only, desktop bridge off. Not deployed.
+- [ ] Listening: presets at matched loudness, sweeps, a set of stems in a music program. **NOT RUN**
+- [ ] A real desktop session (Fedora/KDE), upgrade from rc.5. **NOT RUN**
+- [ ] Pixel 5, Windows, macOS, iOS. **NOT RUN**
+- [ ] Owner: ADR-037 to ADR-041.
+- [ ] Owner: a 1.1 release candidate, after 1.0.
+
 ## 1.0 rollback guard (12-19-2026)
 
 Owner decision (Chris, 12-19-2026): before 1.0 ships, make it safe to roll back from 1.1 to 1.0

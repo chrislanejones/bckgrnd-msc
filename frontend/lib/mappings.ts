@@ -14,6 +14,9 @@
  */
 
 import { param } from './contract';
+import { dynamicsSpec, type DynamicsValueKey } from './dynamics';
+import type { SettingSpec } from './project-setting';
+import { sidechainSpec, type SidechainValueKey } from './sidechain';
 
 export type Mapping = {
   min: number;
@@ -297,6 +300,84 @@ export const WIDTH: Mapping = linear(0, param('fx.width').max!, {
   },
   quantize: (v) => (Math.abs(v - 1) < 0.01 ? 1 : v),
 });
+
+// ---- The compressor and the kick sidechain (Nights 23 and 24) ----------------
+// Ranges and steps come from contracts/dynamics.json and contracts/sidechain.json.
+
+const decimalsOf = (step: number) => (String(step).split('.')[1] ?? '').length;
+/** Snap to the contract's step, so a typed or dragged value is one a project holds. */
+const stepOf = ({ min, max, step }: SettingSpec) => (v: number) =>
+  clamp(Number((Math.round(v / step) * step).toFixed(decimalsOf(step))), min, max);
+/** Read a typed number and snap it. */
+const typed = (spec: SettingSpec) => (t: string) => {
+  const n = number(t);
+  return n === null ? null : stepOf(spec)(n);
+};
+const dbMapping = (spec: SettingSpec, sign: boolean) =>
+  linear(spec.min, spec.max, {
+    format: (v) => ({ text: sign ? signed(v, 1) : v === 0 ? '0.0' : `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}`, unit: 'dB' }),
+    speak: (v) => `${v.toFixed(1)} decibels`,
+    parse: typed(spec),
+    quantize: stepOf(spec),
+  });
+// Shown to the value's own step (attack 0.1 ms, release 1 ms), so the readout, which the
+// knob's type-in editor starts from, never rounds a value a project can hold.
+const msMapping = (spec: SettingSpec) =>
+  logarithmic(spec.min, spec.max, {
+    format: (v) => ({ text: v.toFixed(decimalsOf(spec.step)), unit: 'ms' }),
+    speak: (v) => `${v.toFixed(decimalsOf(spec.step))} milliseconds`,
+    parse: (t) => {
+      const n = number(t);
+      if (n === null) return null;
+      return stepOf(spec)(/\d\s*s\b/i.test(t) && !/ms/i.test(t) ? n * 1000 : n);
+    },
+    quantize: stepOf(spec),
+  });
+/** 1:1..20:1, spread logarithmically so 2:1 to 4:1 get room. */
+const ratioMapping = (spec: SettingSpec) =>
+  logarithmic(spec.min, spec.max, {
+    format: (v) => ({ text: v.toFixed(1), unit: ':1' }),
+    speak: (v) => `ratio ${v.toFixed(1)} to 1`,
+    parse: typed(spec),
+    quantize: stepOf(spec),
+  });
+const kneeMapping = (spec: SettingSpec) =>
+  linear(spec.min, spec.max, {
+    format: (v) => ({ text: v.toFixed(1), unit: 'dB' }),
+    speak: (v) => (v === 0 ? 'hard knee' : `${v.toFixed(1)} decibel knee`),
+    parse: (t) => (/hard/i.test(t) ? 0 : typed(spec)(t)),
+    quantize: stepOf(spec),
+  });
+const hzMapping = (spec: SettingSpec) =>
+  logarithmic(spec.min, spec.max, {
+    format: (v) => ({ text: v.toFixed(0), unit: 'Hz' }),
+    speak: (v) => `${v.toFixed(0)} hertz`,
+    parse: typed(spec),
+    quantize: stepOf(spec),
+  });
+
+/** The mapping for each compressor value. */
+export const COMP_MAPPINGS: Record<DynamicsValueKey, Mapping> = {
+  thresholdDb: dbMapping(dynamicsSpec('thresholdDb'), false),
+  ratio: ratioMapping(dynamicsSpec('ratio')),
+  attackMs: msMapping(dynamicsSpec('attackMs')),
+  releaseMs: msMapping(dynamicsSpec('releaseMs')),
+  kneeDb: kneeMapping(dynamicsSpec('kneeDb')),
+  makeupDb: dbMapping(dynamicsSpec('makeupDb'), true),
+  mix: percent(1, { quantize: stepOf(dynamicsSpec('mix')) }),
+};
+
+/** The mapping for each sidechain value. */
+export const SIDECHAIN_MAPPINGS: Record<SidechainValueKey, Mapping> = {
+  amountDb: dbMapping(sidechainSpec('amountDb'), false),
+  attackMs: msMapping(sidechainSpec('attackMs')),
+  releaseMs: msMapping(sidechainSpec('releaseMs')),
+  mix: percent(1, { quantize: stepOf(sidechainSpec('mix')) }),
+  thresholdDb: dbMapping(sidechainSpec('thresholdDb'), false),
+  ratio: ratioMapping(sidechainSpec('ratio')),
+  kneeDb: kneeMapping(sidechainSpec('kneeDb')),
+  keyHpfHz: hzMapping(sidechainSpec('keyHpfHz')),
+};
 
 /** A mapping's display as one string, for places that show it inline. */
 export function display(mapping: Mapping, value: number): string {

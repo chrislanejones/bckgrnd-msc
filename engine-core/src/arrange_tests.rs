@@ -330,8 +330,12 @@ fn load_refuses_malformed_cues_and_keeps_what_it_had() {
 /// The output of `cues` from a fresh engine on a fresh thread (the noise stream is per
 /// thread), cut into `block`-frame calls.
 fn rendered(sr: f32, block: usize) -> Vec<f32> {
+    rendered_cues(all_kinds(), sr, block)
+}
+
+fn rendered_cues(cues: Vec<f32>, sr: f32, block: usize) -> Vec<f32> {
     std::thread::spawn(move || {
-        let mut e = loaded(sr, &all_kinds(), LEN);
+        let mut e = loaded(sr, &cues, LEN);
         e.arrangement_play();
         let mut out = Vec::new();
         let mut l = vec![0.0f32; block];
@@ -366,6 +370,227 @@ fn a_render_is_the_same_sample_for_sample_however_it_is_cut_up() {
     // Up to the end of the shorter one, every sample is the same.
     assert!(a[..n] == c[..n], "128-frame and 37-frame blocks differ");
     assert!(a.iter().any(|v| v.abs() > 0.01), "it is not silence");
+}
+
+// ---- Night 26: sweeps -----------------------------------------------------------------
+
+/// Scene vector indices: the bass fader, the filter and the echo time.
+const BASS: usize = 3 * 4;
+const FILTER: usize = 32;
+const ECHO_TIME: usize = 37;
+
+fn sweep(at: u32, slot: usize, length: u32, to: f32, from: Option<f32>) -> [f32; CUE_WIDTH] {
+    c(&[
+        cue::SWEEP as f32,
+        at as f32,
+        slot as f32,
+        length as f32,
+        to,
+        from.is_some() as u8 as f32,
+        from.unwrap_or(0.0),
+    ])
+}
+
+/// Render sample by sample until step `k` has played, and read the base.
+fn base_at(e: &mut Engine, k: i64) -> [f32; 44] {
+    let (mut l, mut r) = ([0.0f32; 1], [0.0f32; 1]);
+    while e.arrangement_step() < k as f64 {
+        e.process(&mut l, &mut r);
+    }
+    e.base()
+}
+
+fn near(a: f32, b: f32) -> bool {
+    (a - b).abs() < 1e-5
+}
+
+#[test]
+fn a_sweep_moves_one_control_straight_from_where_it_is_and_lands_exactly() {
+    for sr in RATES {
+        let cues = sweep(8, FILTER, 16, 0.3, None);
+        let mut e = loaded(sr, &cues, 64);
+        assert!(e.set_scene(&scene(0.6)));
+        e.arrangement_play();
+        let before = base_at(&mut e, 8);
+        assert_eq!(before[FILTER], 0.7, "it starts where the control is");
+        assert!(near(base_at(&mut e, 12)[FILTER], 0.6));
+        assert!(near(base_at(&mut e, 16)[FILTER], 0.5));
+        let after = base_at(&mut e, 24);
+        assert_eq!(after[FILTER], 0.3, "exactly its target, on its last step");
+        assert_eq!(base_at(&mut e, 40)[FILTER], 0.3, "and it stays");
+        for i in (0..44).filter(|&i| i != FILTER) {
+            assert_eq!(before[i], after[i], "slot {i} was not swept");
+        }
+    }
+}
+
+#[test]
+fn a_sweep_with_a_start_value_jumps_there_first() {
+    let cues = sweep(0, BASS, 8, 1.0, Some(0.2));
+    let mut e = loaded(48_000.0, &cues, 32);
+    e.arrangement_play();
+    assert_eq!(base_at(&mut e, 0)[BASS], 0.2);
+    assert!(near(base_at(&mut e, 4)[BASS], 0.6));
+    assert_eq!(base_at(&mut e, 8)[BASS], 1.0);
+}
+
+#[test]
+fn a_scene_inside_a_sweep_moves_everything_else_and_one_on_its_last_step_wins() {
+    let cues = [
+        sweep(0, FILTER, 16, 0.1, Some(0.9)),
+        c(&[cue::SCENE as f32, 8.0, 3.0, 0.0]),
+        c(&[cue::SCENE as f32, 16.0, 1.0, 0.0]),
+    ]
+    .concat();
+    let mut e = loaded(48_000.0, &cues, 48);
+    e.arrangement_play();
+    let mid = base_at(&mut e, 8);
+    assert_eq!(mid[0], 0.9, "Drop's kick landed");
+    assert!(near(mid[FILTER], 0.5), "the filter kept sweeping");
+    assert!(near(base_at(&mut e, 12)[FILTER], 0.3));
+    assert_eq!(base_at(&mut e, 16)[FILTER], 0.7, "the scene's own filter");
+}
+
+#[test]
+fn sweeps_meet_end_to_end_and_start_from_a_landing_scene_or_rise() {
+    let cues = [
+        sweep(0, FILTER, 8, 0.2, Some(1.0)),
+        sweep(8, FILTER, 8, 0.6, None),
+        c(&[cue::RISE as f32, 16.0, 3.0, 2.0, -1.0, 0.0, 0.0]),
+        sweep(48, FILTER, 8, 0.1, None),
+    ]
+    .concat();
+    let mut e = loaded(48_000.0, &cues, 80);
+    e.arrangement_play();
+    assert_eq!(base_at(&mut e, 8)[FILTER], 0.2);
+    assert!(near(base_at(&mut e, 12)[FILTER], 0.4));
+    // The Rise sets out from where the sweep ended.
+    assert_eq!(base_at(&mut e, 16)[FILTER], 0.6);
+    assert!(near(base_at(&mut e, 32)[FILTER], 0.65));
+    assert_eq!(base_at(&mut e, 48)[FILTER], 0.7);
+    assert!(near(base_at(&mut e, 52)[FILTER], 0.4));
+}
+
+#[test]
+fn a_control_moved_by_hand_is_let_go_and_the_others_carry_on() {
+    let cues = [
+        sweep(0, BASS, 16, 0.0, Some(1.0)),
+        sweep(0, FILTER, 16, 0.0, Some(1.0)),
+        sweep(24, FILTER, 8, 0.5, None),
+    ]
+    .concat();
+    let mut e = loaded(48_000.0, &cues, 64);
+    e.arrangement_play();
+    base_at(&mut e, 4);
+    e.set_filter(0.9);
+    let mut pairs = [0.0f32; 88];
+    assert_eq!(e.arrangement_sweeps_into(&mut pairs), 2);
+    assert_eq!(pairs[2..4], [FILTER as f32, 0.9], "the hand's value, once");
+    base_at(&mut e, 6);
+    assert_eq!(
+        e.arrangement_sweeps_into(&mut pairs),
+        1,
+        "only the bass now"
+    );
+    assert_eq!(pairs[0], BASS as f32);
+    let v = base_at(&mut e, 20);
+    assert_eq!((v[FILTER], v[BASS]), (0.9, 0.0));
+    // A later sweep on the same control is the arrangement's again.
+    assert_eq!(base_at(&mut e, 32)[FILTER], 0.5);
+}
+
+#[test]
+fn the_host_reads_each_swept_slot_once_with_its_value() {
+    let cues = [
+        sweep(4, BASS, 4, 0.0, Some(1.0)),
+        sweep(4, FILTER, 4, 0.25, None),
+    ]
+    .concat();
+    let mut e = loaded(48_000.0, &cues, 32);
+    e.arrangement_play();
+    let mut pairs = [0.0f32; 88];
+    base_at(&mut e, 3);
+    assert_eq!(e.arrangement_sweeps_into(&mut pairs), 0);
+    base_at(&mut e, 10);
+    assert_eq!(e.arrangement_sweeps_into(&mut pairs[..2]), 1, "what fits");
+    assert_eq!(pairs[..2], [BASS as f32, 0.0]);
+    assert_eq!(e.arrangement_sweeps_into(&mut pairs), 1, "then the rest");
+    assert_eq!(pairs[..2], [FILTER as f32, 0.25]);
+    assert_eq!(e.arrangement_sweeps_into(&mut pairs), 0);
+}
+
+#[test]
+fn a_sweep_to_the_end_gets_there_and_a_stop_leaves_it_where_it_was() {
+    let cues = sweep(0, BASS, 32, 0.0, Some(1.0));
+    let mut e = loaded(48_000.0, &cues, 32);
+    let seen = play(&mut e, 128, 48_000 * 20);
+    assert_eq!(e.base()[BASS], 0.0);
+    assert_eq!(step_of(&seen, event::SWEEP_STARTED, B), 0);
+    assert!(seen.iter().any(|s| s.kind == event::SWEEP_ENDED));
+
+    e.arrangement_play();
+    base_at(&mut e, 16);
+    e.stop();
+    assert!(near(e.base()[BASS], 0.5));
+    e.play();
+    render(&mut e, 48_000, 128);
+    assert!(near(e.base()[BASS], 0.5), "nothing sweeps after a Stop");
+    // And again from the top.
+    e.arrangement_play();
+    assert_eq!(base_at(&mut e, 0)[BASS], 1.0);
+}
+
+#[test]
+fn load_refuses_a_malformed_sweep() {
+    let mut e = Engine::new(48_000.0);
+    e.load_track(fill_track());
+    let s = scenes();
+    let bad = [
+        ("no length", sweep(0, FILTER, 0, 0.5, None)),
+        ("past the end", sweep(8, FILTER, 9, 0.5, None)),
+        ("a mute", sweep(0, 2, 4, 1.0, None)),
+        ("the echo time", sweep(0, ECHO_TIME, 4, 0.5, None)),
+        ("slot 44", sweep(0, 44, 4, 0.5, None)),
+        ("over its range", sweep(0, FILTER, 4, 1.01, None)),
+        ("not a number", sweep(0, FILTER, 4, f32::NAN, None)),
+        ("a bad start", sweep(0, FILTER, 4, 0.5, Some(-0.1))),
+        (
+            "a bad start flag",
+            c(&[5.0, 0.0, FILTER as f32, 4.0, 0.5, 2.0, 0.5]),
+        ),
+    ];
+    for (name, cues) in bad {
+        assert_eq!(
+            e.arrangement_load(&cues, &s, 16),
+            refusal::INVALID,
+            "{name}"
+        );
+    }
+    assert_eq!(
+        e.arrangement_load(&sweep(0, FILTER, 16, 0.5, None), &s, 16),
+        refusal::OK
+    );
+}
+
+#[test]
+fn a_swept_render_is_the_same_however_it_is_cut_up_and_is_heard() {
+    let cues: Vec<f32> = [
+        sweep(0, FILTER, 64, 0.2, Some(1.0)),
+        sweep(16, BASS, 48, 0.0, None),
+        c(&[cue::SCENE as f32, 32.0, 3.0, 0.0]),
+    ]
+    .concat();
+    let a = rendered_cues(cues.clone(), 44_100.0, 128);
+    let b = rendered_cues(cues, 44_100.0, 37);
+    let n = a.len().min(b.len());
+    assert!(a[..n] == b[..n], "128-frame and 37-frame blocks differ");
+    let plain = rendered_cues(
+        c(&[cue::SCENE as f32, 32.0, 3.0, 0.0]).to_vec(),
+        44_100.0,
+        128,
+    );
+    assert!(a[..n] != plain[..n], "the sweeps are heard");
+    assert!(a.iter().all(|v| v.is_finite()));
 }
 
 // ---- Night 17: a scene's pattern lanes ------------------------------------------------

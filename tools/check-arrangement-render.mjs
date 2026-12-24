@@ -16,6 +16,8 @@
  * - Refusals: conflicts, another track, too long, an unsupported rate.
  * - Scene lanes (Night 17): a slot's own patterns land with its scene, Fill into and Rise,
  *   live and offline compile the same lanes, and nothing changes before the first lands.
+ * - Sweeps (Night 26): the engine takes exactly the controls the app offers, over their
+ *   whole ranges; each runs on its own steps, and the render repeats at both rates.
  *
  * Usage: node tools/check-arrangement-render.mjs   (build the engine first)
  */
@@ -36,7 +38,8 @@ const check = (name, ok, detail) => {
 const entry = `
 export * from './arrangement-renderer';
 export { compileArrangement, ARRANGEMENT_ID_BASE, ARRANGEMENT_EVENT } from './arrangement-playback';
-export { emptyArrangement } from './arrangement';
+export { emptyArrangement, validate } from './arrangement';
+export { SWEEP_TARGETS } from './sweeps';
 export { withFillStyles } from './fills';
 export { projectFromTrack } from './contract';
 export { renderProject, DEFAULT_RENDER } from './project-renderer';
@@ -248,6 +251,107 @@ const refused = async (arrangement, settings = { sampleRate: 48000, tail: true }
   check('lanes: and a different render after it', sha(res) !== sha(r48) && res.frames === r48.frames);
   const twice = await R.renderArrangement(wasm.Engine, laneInput, { sampleRate: 48000, tail: true });
   check('lanes: the same bytes twice', sha(twice) === sha(res));
+}
+
+// ---- Sweeps (Night 26, ADR-040) -----------------------------------------------------
+{
+  const swept = demo();
+  const sweep = (id, at, target, length, to, from) => ({ id, kind: 'sweep', at, target, length, to, ...(from === undefined ? {} : { from }) });
+  swept.version = 2;
+  swept.events.push(sweep('w1', 20, 'fx.filter', 32, 0.2), sweep('w2', 48, 'bass.volume', 16, 0, 0.8), sweep('w3', 104, 'fx.echoReturn', 24, 0.5));
+  swept.events.sort((x, y) => x.at - y.at);
+  const none = R.validate(swept);
+  check('sweeps: the demo has no conflicts', none.length === 0, none.map((c) => c.message).join('; '));
+
+  const sent = R.withFillStyles(source, lib.fillStyles, lib.beatFillStyles);
+  const live = R.compileArrangement(swept, {
+    trackId: 'warehouse', live: { params: project.params, stems: project.stems, swing: project.params['transport.swing'] },
+    scenes: project.scenes.slots, fillStyles: lib.fillStyles, beatFills: lib.beatFillStyles, fillCount: sent.fills?.length ?? 0,
+  });
+  const offline = R.compileForRender(input(swept));
+  check('sweeps: live and offline compile the same cues', live.ok && offline.ok && live.compiled.cues.length === 64
+    && live.compiled.cues.every((v, i) => Object.is(v, offline.compiled.cues[i])));
+
+  // Every target, against the engine's own idea of what can sweep.
+  const e = new wasm.Engine(48000);
+  e.load_track_wasm(JSON.stringify(sent));
+  const scenes = offline.compiled.scenes;
+  const cue = (slot, to) => Float32Array.from([5, 0, slot, 16, to, 0, 0, 0]);
+  const takes = R.SWEEP_TARGETS.filter((t) => [t.min, t.max, t.to].every((v) => e.arrangement_load(cue(t.slot, v), scenes, 32) === 0));
+  check('sweeps: the engine takes every control the app offers, over its whole range', takes.length === 27, `${takes.length} of 27`);
+  const over = R.SWEEP_TARGETS.filter((t) => e.arrangement_load(cue(t.slot, t.max + 0.01), scenes, 32) === 0);
+  check('sweeps: and none past it', over.length === 0, over.map((t) => t.id).join(', '));
+  const slots = new Set(R.SWEEP_TARGETS.map((t) => t.slot));
+  const extra = Array.from({ length: 44 }, (_, i) => i).filter((i) => !slots.has(i) && e.arrangement_load(cue(i, 0.5), scenes, 32) === 0);
+  check('sweeps: and no other', extra.length === 0, extra.join(', '));
+  e.free();
+
+  const render = (sampleRate, observe) => R.renderArrangement(wasm.Engine, input(swept), { sampleRate, tail: true }, observe);
+  const events = [];
+  const res = await render(48000, { events: rows(events) });
+  const base = events.find((x) => x[0] === E.started)[4];
+  const steps = (kind) => events.filter((x) => x[0] === kind).map((x) => `${x[4] - base - 1}:${x[2]}`).join(' ');
+  // The last one ends with the arrangement, on the onset that still carries step 127's serial.
+  check('sweeps: each starts and ends on its own steps', steps(R.ARRANGEMENT_EVENT.sweepStarted) === '20:32 48:12 104:39' && steps(R.ARRANGEMENT_EVENT.sweepEnded) === '52:32 64:12 127:39',
+    `${steps(R.ARRANGEMENT_EVENT.sweepStarted)} / ${steps(R.ARRANGEMENT_EVENT.sweepEnded)}`);
+  const [a, b] = [pcm(r48), pcm(res)];
+  const step20 = Math.floor((20 * 15 / 126) * 48000 - 128) * 4;
+  check('sweeps: the same samples up to the first, and different after', a.subarray(0, step20).equals(b.subarray(0, step20)) && sha(res) !== sha(r48) && res.frames === r48.frames);
+  for (const [first, rate] of [[res, 48000], [await render(44100), 44100]]) {
+    check(`sweeps ${rate}: the same bytes twice`, sha(await render(rate)) === sha(first), sha(first).slice(0, 16));
+  }
+}
+
+// ---- The worklet: what an arrangement moves reaches the idle deck (Night 26) ----------
+//
+// The real processor in Node, with the port and the base class stubbed. An auto mix starts
+// from the idle deck and the worklet's own copies, so both must hold the mix you hear.
+{
+  const out = await build({
+    entryPoints: [join(root, process.env.WORKLET_SOURCE ?? 'frontend/worklets/engine-processor.ts')], bundle: true, format: 'iife', platform: 'browser',
+    write: false, logLevel: 'silent', define: { 'import.meta.url': '""' }, alias: { '@wasm': wasmJs },
+  });
+  const posted = [];
+  let Processor;
+  const scope = {
+    AudioWorkletProcessor: class { port = { postMessage: (m) => posted.push(m), onmessage: null }; },
+    registerProcessor: (_, c) => { Processor = c; },
+  };
+  new Function(...Object.keys(scope), 'sampleRate', 'currentFrame', 'currentTime', out.outputFiles[0].text)(...Object.values(scope), 48000, 0, 0);
+  const p = new Processor();
+  const send = (m) => p.port.onmessage({ data: m });
+  const bytes = readFileSync(join(root, 'public/wasm/bckgrnd_msc_engine_bg.wasm'));
+  send({ type: 'init', wasm: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), sampleRate: 48000 });
+  const json = JSON.stringify(R.withFillStyles(source, lib.fillStyles, lib.beatFillStyles));
+  for (const deck of ['a', 'b']) send({ type: 'track', deck, json, generation: 1 });
+  const doc = R.emptyArrangement('warehouse', 126, { lengthBars: 4, initial, now: NOW });
+  doc.version = 2;
+  doc.events = [
+    { id: 's', kind: 'scene', at: 8, slot: 'sparse', crash: false },
+    { id: 'w', kind: 'sweep', at: 16, target: 'bass.volume', length: 32, from: 1, to: 0.25 },
+    { id: 'x', kind: 'sweep', at: 16, target: 'fx.filter', length: 32, to: 0.4 },
+  ];
+  const { compiled } = R.compileForRender(input(doc));
+  send({ type: 'arrangement', deck: 'a', cues: compiled.cues, scenes: compiled.scenes, length: compiled.lengthSteps, generation: 1 });
+  const block = [[new Float32Array(128), new Float32Array(128)]];
+  const [live, idle] = [new Float32Array(44), new Float32Array(44)];
+  const until = (step) => {
+    for (let i = 0; i < 20000 && p.engines.a.arrangement_step() < step && p.engines.a.arrangement_playing(); i += 1) p.process([], block, {});
+    // Past the next telemetry, which carries what moved.
+    for (let i = 0; i < 14; i += 1) p.process([], block, {});
+    p.engines.a.base_into(live); p.engines.b.base_into(idle);
+  };
+  const same = () => live.every((v, i) => Object.is(v, idle[i])) && p.stemVol[3] === live[12] && p.filterOpen === live[32];
+  until(9);
+  check('worklet: a scene the arrangement lands is on the idle deck and in the copies a mix starts from', same() && live.some((v, i) => i % 4 === 0 && i < 32 && Math.abs(v - Object.values(project.stems)[i / 4].volume) > 0.01));
+  until(24);
+  check('worklet: so is a sweep part way', same() && live[12] < 1 && live[12] > 0.25, `bass ${live[12].toFixed(3)}, idle ${idle[12].toFixed(3)}`);
+  until(50);
+  check('worklet: and its end, exactly', same() && live[12] === 0.25 && live[32] === Math.fround(0.4), `bass ${live[12]}, filter ${live[32]}`);
+  const pairs = posted.filter((m) => m.type === 'sweeps').map((m) => m.values);
+  const n = pairs.length;
+  for (let i = 0; i < 200; i += 1) p.process([], block, {});
+  check('worklet: the host is told while they move, and not after', n > 10 && pairs.every((v) => v.length % 2 === 0) && posted.filter((m) => m.type === 'sweeps').length === n && !posted.some((m) => m.type === 'error'), `${n} messages`);
 }
 
 console.log(failures.length ? `\n${failures.length} failed` : '\nall passed');

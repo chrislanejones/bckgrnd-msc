@@ -1277,6 +1277,57 @@ worktree's vendored `.git` folders.
 3. After 1.0: `*/Tests` exclusion, native Save for JSON (new bridge action), phone mixer convergence,
    the Pixel 5 pass, dynamics (1.1).
 
+# Night 23: mix bus compressor, 1.1 (12-16-2026)
+
+Version 1.1 work on `claude/night23-mix-bus-compression` (app, from rc.4 `007b503`) and the
+MCP branch of the same name (from rc.3 `2c8e564`). Nothing tagged, published, deployed or
+merged; 1.0 and Night 22's hardware acceptance are untouched. Details:
+[docs/NIGHT23_SPEC.md](docs/NIGHT23_SPEC.md); decision: ADR-037 (draft).
+
+| Commit | What |
+|---|---|
+| `a3c4cd3` | Engine: the mix bus compressor stage, `contracts/dynamics.json`, Rust tests, the rc.4 bypass render record |
+| `281b8d2` | Project v6, TS/PHP readers, worklet and renderer wiring, the inspector's Comp tab, knob stepping and Reset hit area, browser and render checks, schema and contract docs, ADR-037, guide |
+| MCP `2aa4689` | Resync from `281b8d2`; tests to v6; a v6 compressor fixture in tests and parity |
+| `79c88f3` | Review fixes: Stop transient, meter while bypassed, both decks drained, readout precision, switch and Reset styles, renderer always sets the stage, check stops by its button |
+| `bc49f44` | Second review pass: Stop during the fade to bypass keeps the level; a knob unmounted mid-drag closes its edit (rc.4 bug) |
+| `71dede5` | Check only: exactly one edit for a cut-short drag; engine-message checks wait a frame |
+| MCP resync | From `71dede5`; parity 60/60 against the previous and rc.3 bundles |
+| docs | Spec, this log, parking lot, checklist |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| New stage after the sweep, sharing the glue compressor's knee | No duplicate design; the fixed glue compressor and 1.0's sound stay as they are |
+| Off and settled is skipped | 24 rc.4 renders byte-identical, not approximately equal |
+| Project v6 | rc.4 readers drop or refuse unknown keys, depending on the path |
+| Comp tab, not a rack group | A folded group broke two 1.0 fit checks in `verify-ui` (1366×640; 1024×768 with Output open) |
+| Makeup 0 on presets | The plan's values; level-matching needs real speakers |
+
+## Results
+
+- Rust 416 passed / 1 ignored; clippy and fmt clean. Engine `0a19961f…` after the review fixes (`382ca5bb…` before; rc.4 `9fa823f3…`), reproducible.
+- `verify:web` 16/16, `verify:desktop` 18/18 (ui 1,226; PHPUnit 359, 1 skipped), `verify-ui-dynamics` 86/86,
+  phone PHPUnit 49/49, phone WebView 55/55 (emulation).
+- MCP: vitest 108/108, parity 60/60 byte-identical (with the compressor on), `test:package` passed.
+- Not done: any listening or hardware check (none attached); level-matched makeup; sidechain.
+
+## Environment
+
+As Night 21 (binaryen 132 from npm, PHP 8.4.28 in Docker), plus: Composer fetched packages
+by `git clone` (archive downloads are refused here), so `vendor/` took about an hour; a
+`build:static` on the image's PHP 8.3 rewrote `public/library/basement.json` again
+(restored, and every later build ran PHP 8.4 through a Docker shim); the repository's
+Playwright wants a newer headless shell than the image has, so the checks ran with
+`PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium`.
+
+## Next
+
+1. Chris: review the two PRs and ADR-037 (draft).
+2. Listening on real speakers: each preset at matched level, and makeup values to suit.
+3. Keep 1.0 (Night 22 hardware acceptance) separate; merge 1.1 only after 1.0 ships.
+
 # 1.0 rollback guard (12-19-2026)
 
 The owner chose to guard 1.0 against the two rollback findings on 1.1's PR #38 (Chris,
@@ -1335,6 +1386,23 @@ assets folder holds one engine.
 No rc.4 package was at hand, so both installs were fresh. **The rc.4 → rc.5 upgrade was not
 run.**
 
+# 1.1 branch: rollback guard merged in (12-21-2026)
+
+The 1.0 guard and rc.5 (`claude/1.0-keep-newer-project-records`, `eb2753b`, PR #40) were merged
+into `claude/night23-mix-bus-compression` as `c6b2059`. Main hadn't moved from `007b503` (PR #40
+is still open, and merging it is the owner's call), so merging main would have done nothing.
+
+- The guard compares against the build's own project version, so on 1.1 it keeps v7 and later
+  with no code change. Its PHPUnit and `verify-projects` cases already use `version + 1`.
+- Conflicts were only in `tools/verify-projects.mjs` (kept the guard's checks, with the 1.1
+  "v3/v1 → v6" label), `docs/RELEASE_CHECKLIST.md` and this log (both sections kept, by date).
+- Gates on `c6b2059`: `verify:web` 16/16, `verify:desktop` 18/18 (PHPUnit 365 tests, 31,712
+  assertions, 1 skipped; the late-edit quit case passes), phone PHPUnit 49 tests / 831
+  assertions, WebView 55/55 (emulation), typecheck clean, lint 0 errors and 5 old warnings.
+  Rust not rerun: `engine-core` is unchanged by the merge.
+- MCP: the 173 vendored files (engine, library, contracts, shared runtime, fixtures) are
+  byte-identical to this build, so the MCP branch (`fbbeed8`) needs no resync.
+
 # rc.5 review fixes (12-21-2026)
 
 CodeRabbit reviewed the guard as merged into the 1.1 PR (#38). Its findings, checked against
@@ -1376,3 +1444,179 @@ the code and fixed on the guard branch (PR #40), after the rc.5 candidate:
   object `70b133b`) and points at `148f81a`, checked with `git ls-remote`.
 - Nothing published or deployed. The packages are still only in this session's scratch
   folder.
+
+# Night 24: kick sidechain ducking, 1.1 (12-22-2026)
+
+Version 1.1 work, stacked on Night 23 (PR #38 `4b66b77`, MCP PR #13 `fc78fc8`), on
+`claude/amazing-meitner-sh85o0` in both repositories. Nothing tagged, published, deployed or
+merged. Details: [docs/NIGHT24_SPEC.md](docs/NIGHT24_SPEC.md); decision: ADR-038 (draft).
+
+| Commit | What |
+|---|---|
+| `3573119` | Engine: the kick sidechain stage, `contracts/sidechain.json`, Rust tests |
+| `2a2c158` | Project v7, TS/PHP readers, worklet and renderers, the Side tab, checks, ADR-038, guide |
+| MCP `cb8ef90` | Resync from `2a2c158`; tests to v7; a v7 sidechain fixture in tests and parity |
+| docs | Spec, this log, parking lot, checklist |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Key from the kick you hear (post-fader, mute, solo) | A kick nobody hears should not move the music |
+| Leave the built-in pump alone; the two multiply | It is part of how every 1.0 project sounds |
+| Project v7, not an extended v6 | A Night 23 reader would drop the setting silently on one path |
+| Threshold −30 dB on every preset | All 20 kicks reach 12 dB; a higher one costs the lofi kicks and barely helps recovery |
+| "Side" tab; the word "Drag" now for screen readers only | Four tabs did not fit a 1024 px window |
+
+## Results
+
+- Rust 439 passed / 1 ignored. Engine `0305369a…` (Night 23 `0a19961f…`), reproducible.
+- Off: 48 renders byte-identical to Night 23, 24 to rc.4.
+- Web steps 18/18, desktop steps 20/20 (ui 1,226; PHPUnit 379, 1 skipped), sidechain UI 87/87, phone 49/49 and
+  WebView 55/55 (emulation). MCP: vitest 111/111, parity 62/62, packed test passed.
+- NOT RUN: listening, phone or desktop hardware.
+
+## Next
+
+1. Chris: ADR-037 and ADR-038, and whether 1.1 keeps v7 or folds both fields into v6.
+2. Listen to the sidechain and compressor presets at matched loudness on three tracks.
+3. Night 25: loudness metering and export normalization (audit the MCP's loudness first).
+   Night 26: arrangement automation. Night 27: synchronized stem export.
+
+# Night 25: loudness metering and export normalization, 1.1 (12-22-2026)
+
+Version 1.1 work, stacked on Night 24 (app `77cf397`, MCP `cb8ef90`). Nothing tagged, published,
+deployed or merged. Details and the audit: [docs/NIGHT25_SPEC.md](docs/NIGHT25_SPEC.md);
+decision: ADR-039 (draft).
+
+| Commit | What |
+|---|---|
+| `17e8046` | Engine meter, two-pass normalization, the Comp tab reading, the export menu, checks |
+| `e26e1fb` | Contract docs, guide, ADR-039; the commit the MCP is synced from |
+| MCP `5571906` | Resync; `normalize_lufs` and `loudness` on WAV renders; `mastering_mode` |
+| docs | Spec, this log, parking lot, checklist |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| One constant gain, never a limiter | The mix stays as made; a limiter is mastering, and nobody has listened to one |
+| Not project data; the format stays at 7 | It describes a file being made, not the music |
+| Report the MCP's mastering mode, don't change it | Changing it changes what narration users hear |
+| The live reading goes in the Comp tab | Comparing a compressor by ear needs matched loudness |
+
+## Results
+
+- The MCP's measuring is sound. Its `final_lufs` can leave linear mode silently; now it says so.
+- Rust 449 / 1 ignored; web steps 20/20, desktop steps 22/22; phone 49/49 and WebView 55/55
+  (emulation); MCP vitest 117/117, parity 68/68.
+- NOT RUN: listening, phone or desktop hardware.
+
+## Next
+
+1. Chris: ADR-037, ADR-038 and ADR-039.
+2. Listen to the presets at matched loudness, which the new reading makes possible.
+3. Night 26: arrangement automation. Night 27: synchronized stem export.
+
+# Night 26: arrangement automation, 1.1 (12-22-2026)
+
+Version 1.1 work, stacked on Night 25 (app `8f0f69b`, MCP `5571906`). Nothing tagged, published,
+deployed or merged. Details: [docs/NIGHT26_SPEC.md](docs/NIGHT26_SPEC.md); decision: ADR-040
+(draft).
+
+| Commit | What |
+|---|---|
+| `b9c6dce` | Sweeps: contract, engine, editor, drawer, checks, docs; the commit the MCP is synced from |
+| `713cc20` | A check that what an arrangement moves reaches the idle deck |
+| MCP `d6e0645` | Resync; sweeps in `bckgrnd_edit_arrangement`; baseline parity for arrangements |
+| docs | Spec, this log, parking lot, checklist |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| An event in the arrangement, not a separate automation file | It moves, copies, undoes and exports with the rest |
+| Version 2 only while there is a sweep | 1.0 refuses what it can't play, and still opens everything else |
+| The engine's player moves it, one value a sixteenth | Live, export and MCP are the same bytes |
+| A hand on the control wins | You can always take over |
+
+## Results
+
+- Rust 459 / 1 ignored; web steps 20/20, desktop steps 22/22; phone 49/49 and WebView 55/55
+  (emulation); MCP vitest 120/120, parity 70/70.
+- NOT RUN: listening, phone or desktop hardware.
+
+## Next
+
+1. Chris: ADR-037 to ADR-040.
+2. Listen to sweeps, with the presets still waiting from Nights 23 and 24.
+3. Night 27: synchronized stem export.
+
+# Night 27: synchronized stem export, 1.1 (12-22-2026)
+
+Version 1.1 work, stacked on Night 26 (app `9d3efde`, MCP `d6e0645`). Nothing tagged, published,
+deployed or merged. Details: [docs/NIGHT27_SPEC.md](docs/NIGHT27_SPEC.md); decision: ADR-041
+(draft).
+
+| Commit | What |
+|---|---|
+| `db86121` | Stems: engine, contract, renderer, ZIP, export panel, desktop saving, checks, docs; the commit the MCP is synced from |
+| `fce07fd` | The Export panel back under its height limit |
+| MCP `50448ec` | Resync; `bckgrnd_render_stems`; stem parity |
+| docs | Spec, this log, parking lot, checklist |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Apply the mix's own gains to each stem, in one pass | Soloed renders don't add up to the mix |
+| Wet stems, with a Transitions file | Together they have to be everything you hear |
+| One ZIP in the app, a folder from the MCP | One Save on every shell; files where a program wants them |
+| Silent stems left out | An empty file says nothing |
+
+## Results
+
+- Rust 470 / 1 ignored; web steps 22/22, desktop steps 24/24; phone 50/50 and WebView 56/56
+  (emulation); MCP vitest 125/125, parity 74/74, packed stdio test passed.
+- NOT RUN: listening, phone or desktop hardware, the stems in a music program.
+
+## Next
+
+1. Chris: ADR-037 to ADR-041.
+2. Open a set of stems in a music program and listen, with the presets and sweeps still waiting.
+
+# Night 28: 1.1 brought together, refined and measured (12-24-2026)
+
+Nights 23 to 27 on one branch, from app `f83506c` and MCP `50448ec`. `main` hadn't moved, so there
+was nothing to merge. Nothing tagged, published, deployed or merged; the stacked pull requests stay
+open. Details: [docs/NIGHT28_SPEC.md](docs/NIGHT28_SPEC.md).
+
+| Commit | What |
+|---|---|
+| `2694843` | What the review of Nights 24 to 27 found: sweeps and Undo, recovery, full disks, Cancel, ZIP names |
+| `99a6fc0` | Measuring tools, a check of everything at once, the loudness heading; the commit the packages and the MCP come from |
+| MCP | Resync; ordinary permissions on the stems folder |
+| docs | Spec, guide, this log, parking lot, checklist; the installed-app check now exports stems |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| No preset tuned, engine untouched | The numbers raise questions only listening can answer |
+| What a sweep moves isn't an edit until the arrangement stops | Undo, revisions and recovery are for what a person did |
+| Check disk space before rendering | A full disk found after two minutes of work is too late |
+| Keep ten minutes and 768 MB | Ten minutes works, with memory to match. No phone evidence to change the other |
+| Test packages say `1.1.0-dev.28` | The repository still says rc.5, and these aren't it |
+
+## Results
+
+- Rust 470 / 1 ignored; PHPUnit 392 / 1 skipped; web steps 23/23, desktop steps 25/25; phone 51/51
+  and WebView 56/56 (emulation); MCP vitest 125/125, parity 74/74, packed stdio test passed.
+- Linux tar and `.deb` installed and driven in Xvfb; hosting image checked locally.
+- NOT RUN: listening, a real desktop session, phone, Windows, macOS, iOS, stems in a music program.
+
+## Next
+
+1. Chris: listen to the 27 matched files, then ADR-037 to ADR-041.
+2. Review the two integration pull requests. Close the stacked ones only after that.
+3. 1.0 first. A 1.1 release candidate comes after it.

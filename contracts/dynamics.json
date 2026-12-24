@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "The mix bus compressor (version 1.1, ADR-037, docs/NIGHT23_SPEC.md). One project-global stage on the master, after the EQ and tape filter and before the master level and the output limiter. Not part of any scene, take or arrangement event. A project carries `dynamics` (project version 6) only when it differs from `default`; a project without it is bypassed and renders exactly as before. `vector` is the order of the engine's `set_dynamics` values (enabled as 0 or 1). Readers refuse a `dynamics` that is missing a key, carries an unknown one, or holds a value that is not finite or is outside its range: nothing is clamped. Read by frontend/lib/dynamics.ts, App\\Support\\Project\\Dynamics, engine-core/tests/dynamics_contract.rs and the MCP.",
+  "contract": "bckgrnd-msc/dynamics",
+  "version": 1,
+  "scope": "project",
+  "engine": "dynamics",
+  "vector": ["enabled", "thresholdDb", "ratio", "attackMs", "releaseMs", "kneeDb", "makeupDb", "mix"],
+  "parameters": [
+    { "id": "enabled", "label": "Compressor", "kind": "toggle", "default": false },
+    { "id": "thresholdDb", "label": "Threshold", "kind": "continuous", "min": -60, "max": 0, "step": 0.5, "default": -18, "unit": "dB", "taper": "linear" },
+    { "id": "ratio", "label": "Ratio", "kind": "continuous", "min": 1, "max": 20, "step": 0.1, "default": 2, "unit": "ratio", "taper": "log" },
+    { "id": "attackMs", "label": "Attack", "kind": "continuous", "min": 0.1, "max": 100, "step": 0.1, "default": 12, "unit": "ms", "taper": "log" },
+    { "id": "releaseMs", "label": "Release", "kind": "continuous", "min": 20, "max": 1000, "step": 1, "default": 140, "unit": "ms", "taper": "log" },
+    { "id": "kneeDb", "label": "Knee", "kind": "continuous", "min": 0, "max": 12, "step": 0.5, "default": 6, "unit": "dB", "taper": "linear" },
+    { "id": "makeupDb", "label": "Makeup", "kind": "continuous", "min": 0, "max": 12, "step": 0.5, "default": 0, "unit": "dB", "taper": "linear" },
+    { "id": "mix", "label": "Mix", "kind": "continuous", "min": 0, "max": 1, "step": 0.01, "default": 1, "unit": "ratio", "taper": "linear" }
+  ],
+  "default": { "enabled": false, "thresholdDb": -18, "ratio": 2, "attackMs": 12, "releaseMs": 140, "kneeDb": 6, "makeupDb": 0, "mix": 1 },
+  "presets": [
+    { "id": "gentle-glue", "name": "Gentle Glue", "values": { "thresholdDb": -18, "ratio": 2, "attackMs": 12, "releaseMs": 140, "kneeDb": 6, "makeupDb": 0, "mix": 1 } },
+    { "id": "punch", "name": "Punch", "values": { "thresholdDb": -20, "ratio": 4, "attackMs": 25, "releaseMs": 100, "kneeDb": 6, "makeupDb": 0, "mix": 1 } },
+    { "id": "parallel", "name": "Parallel", "values": { "thresholdDb": -24, "ratio": 4, "attackMs": 8, "releaseMs": 120, "kneeDb": 6, "makeupDb": 0, "mix": 0.35 } },
+    { "id": "podcast-bed", "name": "Podcast Bed", "values": { "thresholdDb": -20, "ratio": 2.5, "attackMs": 15, "releaseMs": 200, "kneeDb": 6, "makeupDb": 0, "mix": 1 } }
+  ],
+  "presetRule": "Picking a preset turns the compressor on and sets every value but `enabled` to the preset's, as one edit. Presets are starting points, not loudness targets: makeup stays 0 dB. Podcast Bed evens out a music bed; it does not duck under a voice (that is the MCP's job, outside the project).",
+  "telemetry": "The engine reports the deepest gain reduction (dB, 0 or negative) since the last read, at the worklet's telemetry rate. A bypassed stage reports nothing (NaN), never 0 dB."
+}

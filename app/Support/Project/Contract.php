@@ -22,7 +22,7 @@ final class Contract
 {
     public const FORMAT = 'bckgrnd-msc/project';
 
-    public const VERSION = 5;
+    public const VERSION = 7;
 
     /** The four scene slots, in order. */
     public const SCENE_SLOTS = ['full', 'sparse', 'build', 'drop'];
@@ -224,7 +224,9 @@ final class Contract
     /**
      * Read any supported document into a complete, clamped current-version project.
      *
-     * Accepts version 5; version 4 (no `harmony`: the track's own, so nothing changes);
+     * Accepts version 7; version 6 (no `sidechain`: off, so only `version` changes);
+     * version 5 (no `dynamics`: off, so only `version` changes);
+     * version 4 (no `harmony`: the track's own, so nothing changes);
      * version 3 (every scene gains `crash: false`); version 2 (adds
      * empty `locks`); version 1 (adds the track's factory scenes, changing nothing
      * else); or a legacy preset (the shape `PresetController` writes,
@@ -266,6 +268,12 @@ final class Contract
         }
         if ($version < 5 && array_key_exists('harmony', $document)) {
             throw new \InvalidArgumentException("A version {$version} project cannot carry harmony.");
+        }
+        if ($version < 6 && array_key_exists('dynamics', $document)) {
+            throw new \InvalidArgumentException("A version {$version} project cannot carry dynamics.");
+        }
+        if ($version < 7 && array_key_exists('sidechain', $document)) {
+            throw new \InvalidArgumentException("A version {$version} project cannot carry sidechain.");
         }
         $document['__version'] = $version;
 
@@ -346,6 +354,15 @@ final class Contract
                 throw new \InvalidArgumentException("Track {$track->id} records no harmony, so a project for it cannot carry one.");
             }
             $out['harmony'] = Harmony::read($project['harmony']);
+        }
+        // Version 6: the mix bus compressor, project-global, read strictly and kept as
+        // written. Absent means off; writers leave it out then (ADR-037).
+        if ($version >= 6 && array_key_exists('dynamics', $project)) {
+            $out['dynamics'] = Dynamics::read($project['dynamics']);
+        }
+        // Version 7: the kick sidechain, by the same rules (ADR-038).
+        if ($version >= 7 && array_key_exists('sidechain', $project)) {
+            $out['sidechain'] = Sidechain::read($project['sidechain']);
         }
 
         return $out;

@@ -328,7 +328,7 @@ The continuous controls in the inspector are knobs. Each one:
 | Drag round | Turns it with the hand instead, when **Knobs turn by dragging** is set to **Round** (at the bottom of the inspector, remembered in this browser). |
 | Double-click / double-tap | Back to its default. So does the **Reset** badge, which appears once it has moved. |
 | Click the value | Type one: `1.2k`, `-6 dB`, `35%`, `kill`, `open`. Enter sets it, Escape leaves it. |
-| Keyboard | Arrows step 1% (Shift 0.1%), Page Up/Down 10%, Home/End the ends, Delete resets, Enter types a value. |
+| Keyboard | Arrows step 1% (Shift 0.1%), Page Up/Down 10%, Home/End the ends, Delete resets, Enter types a value. A knob that holds fixed steps (the compressor's 0.5 dB) moves at least one of them per press. |
 
 | Control | What it does |
 |---|---|
@@ -356,6 +356,171 @@ over 12–30 ms in the engine, so cutting a stem mid-note, slamming a fader or
 hammering Cut doesn't click (`engine-core/tests/smoothing.rs`). A whole drag, a held
 arrow key or a typed value is one edit, which is what undo will step through.
 
+## Compressor (version 1.1)
+
+The inspector's **Comp** tab is a compressor on the whole mix, after the effects and
+before Width, Balance, Master and the limiter. It starts bypassed, and a project that
+never turns it on plays exactly as it did in 1.0.
+
+| Control | What it does |
+|---|---|
+| On / Bypassed | Turns it on or off, with a 10 ms fade, so it never clicks. Bypassed keeps your values, and the knobs are disabled while it is off. |
+| Preset | Gentle Glue, Punch, Parallel or Podcast Bed. Picking one turns the compressor on and sets every value at once, as one undo step. The menu says **Custom** once you move a knob away from it. |
+| Reset | Back to the default: bypassed, the Gentle Glue values. |
+| GR | Gain reduction, as the engine reports it: how many dB the compressor is taking off right now. It shows **—** while the compressor is bypassed, never a made-up zero. |
+| Threshold | −60 to 0 dB. Louder than this gets turned down. |
+| Ratio | 1:1 (no compression) to 20:1. |
+| Attack / Release | How fast it clamps down (0.1–100 ms) and lets go (20–1000 ms). |
+| Advanced: Knee | 0 dB is a hard knee; up to 12 dB eases in around the threshold. |
+| Advanced: Makeup | 0 to +12 dB back on after compression. The limiter still holds −0.3 dBFS. |
+| Advanced: Mix | How much of the compressed mix is blended with the dry one (Parallel uses 35%). |
+
+| Preset | Threshold | Ratio | Attack | Release | Mix | For |
+|---|---|---|---|---|---|---|
+| Gentle Glue | −18 dB | 2:1 | 12 ms | 140 ms | 100% | A light hold on the whole mix |
+| Punch | −20 dB | 4:1 | 25 ms | 100 ms | 100% | Firmer, with the attacks let through |
+| Parallel | −24 dB | 4:1 | 8 ms | 120 ms | 35% | A squashed copy under the dry mix |
+| Podcast Bed | −20 dB | 2.5:1 | 15 ms | 200 ms | 100% | A steadier music level under a voice you add elsewhere |
+
+Every preset has makeup at 0 dB, so turning one on makes the mix a few dB quieter
+(Gentle Glue about 4 dB on Warehouse). Turn Makeup or Master up to match by ear.
+**Podcast Bed does not duck to a voice**: it listens only to the music. Ducking under a
+voice is the MCP companion's job. Ducking under the kick is the
+[Kick sidechain](#kick-sidechain-version-11).
+
+The setting is saved with the project, comes back with undo and redo, and stays when you
+change tracks, like Master. Scenes, fills, takes and arrangements don't change it.
+A 1.0 app refuses 1.1 projects by name rather than opening them without the compressor.
+
+## Kick sidechain (version 1.1)
+
+The inspector's **Side** tab turns the bass, or all the music, down each time the kick
+hits, then lets it back up. It starts bypassed, and a project that never turns it on plays
+exactly as before. The drums are never turned down.
+
+| Control | What it does |
+|---|---|
+| On / Bypassed | Turns it on or off, with a 10 ms fade. Bypassed keeps your values. |
+| Preset | Picking one turns the sidechain on and sets every value, as one undo step. **Custom** means you have moved a value since. |
+| Reset | Back to the default: bypassed, the Kick Space values. |
+| Trigger | The kick, as you hear it: after its fader, Cut and Solo. Cut the kick and nothing ducks. |
+| Ducks | **Bass** alone, or **Music**: bass, stab, lead, pad and arp. |
+| Kick meter | How loud the kick reaches the detector. "quiet" when there is none. |
+| GR meter | How far the music is turned down right now. Both show **—** while bypassed. |
+| Amount | The most it may turn down, 0 to 24 dB. |
+| Attack / Release | How fast it dips (0.1–100 ms) and comes back (20–1000 ms). A long release under a fast kick never quite comes back. |
+| Mix | Blends the ducked signal with the original. |
+| Advanced: Threshold, Ratio, Knee | How loud the kick must be, and how much of the Amount it earns. |
+| Advanced: Key filter | Takes the lowest notes out of what the detector hears (20–500 Hz). You never hear this filter. |
+
+| Preset | Ducks | Amount | Attack | Release | For |
+|---|---|---|---|---|---|
+| Subtle Space | Music | 3 dB | 5 ms | 100 ms | A small dip under each kick |
+| Kick Space | Music | 6 dB | 2 ms | 180 ms | Clear room for the kick |
+| Deep Pump | Music | 12 dB | 2 ms | 250 ms | Music that breathes with the kick |
+| Tight Bass | Bass | 6 dB | 2 ms | 80 ms | Only the bass, back quickly |
+
+- **The tracks already pump a little.** Each has a fixed dip built into its sound. The
+  sidechain adds to it, so a House track with Deep Pump moves a lot.
+- **Echo and room tails ring through.** What a ducked sound sends to the echo is ducked too,
+  but the tails are shared with the drums and are left alone.
+- During a **Beat Repeat** you hear the ducking that was captured in the loop, while the
+  meters follow the music running silently underneath.
+- In a deck mix, each track ducks only to its own kick.
+- The MCP's ducking under a narration is separate and comes after: use both and the music
+  dips for the kick and for the voice.
+
+## Loudness (version 1.1)
+
+The master meter shows peaks. **Loudness** shows how loud the music sounds, in LUFS, the
+scale streaming services and broadcasters use. It sits under the compressor in the **Comp**
+tab, so you can compare a setting on and off at the same loudness.
+
+| Reading | What it is |
+|---|---|
+| M | Momentary: the last 400 ms |
+| S | Short-term: the last 3 seconds |
+| I | Integrated: the whole listen, with quiet stretches left out |
+| TP | True peak: the highest level so far, between the samples too, in dBTP |
+
+**I** and **TP** start again when you press Play, start an arrangement, load a track, finish an
+auto mix, or press Reset. Stop keeps them. **—** means there is nothing to read yet, or silence.
+
+### Exporting at a loudness
+
+In **Projects → Export**, choose **Loudness**. It works for the current mix and the arrangement.
+
+| Choice | Target | For |
+|---|---|---|
+| As mixed | none | The file as you hear it. The default |
+| Streaming | −14 LUFS | Music services |
+| Podcast | −16 LUFS | Spoken word and beds |
+| Broadcast | −23 LUFS | Television and radio (EBU R128) |
+
+- The whole file is turned up or down by **one amount**. It is never limited or compressed, so
+  the mix sounds the same, only louder or quieter.
+- It stops before the true peak passes −1 dBTP. Many tracks stop a little short of −14 for that
+  reason, and the message after the export says so.
+- Every export says what the file measures. Normalizing takes twice as long, because the music
+  is measured first.
+- The choice is for this window's exports. It isn't saved in the project.
+
+## Exporting stems (version 1.1)
+
+Stems are the separate parts of the music (kick, clap, hats, bass, stab, lead, pad, arp), one
+file each, to take into another music program. In **Projects → Export**, choose the current mix
+or the arrangement, set **Files** to **Stems**, and press **Export stems**.
+
+You get one ZIP of WAV files, numbered like the mixer: `1 Kick.wav`, `4 Bass.wav`. Put them all
+at the start of the timeline. They are the same length, so they line up, and together they
+sound like the mix.
+
+- **`9 Transitions.wav`** holds the rises and crashes, which belong to no stem.
+- **A stem that is silent the whole way**, because you cut it or it has nothing to play, is left
+  out. The message after the export names it.
+- **Your echo, room and master settings are in the stems.** So is the ducking from the
+  compressor and sidechain, even with the kick's file turned off.
+- **Loudness** works as it does for one file: the mix is measured, and every stem gets the same
+  change.
+- If a stem would be too loud for a file on its own, all of them are turned down together, and
+  the message says by how much.
+- **The desktop app checks for disk space first**, on its own disk and where you save. A long set
+  needs the space twice while it saves: up to about 3.2 GB for ten minutes at 48 kHz.
+- **A browser holds the whole set in memory** until it is saved. Ten minutes at 48 kHz took about
+  2 GB in Chromium. Close other tabs first, or export at 44.1 kHz.
+- Files are 24-bit stereo. The limit is ten minutes of music. Stems are large, about 17 MB a
+  minute each, and a phone can save up to 768 MB at once, about five minutes.
+
+Like the compressor, it is saved with the project, undoes, stays when you change tracks,
+and is not changed by scenes, fills, takes or arrangements.
+
+## Sweeps in an arrangement (version 1.1)
+
+A sweep moves one control over time: close the filter over eight bars, fade the bass out, open
+the echo into a drop. Open the **Arrangement** drawer, make or open an arrangement, and press
+**+ Sweep**.
+
+| Field | What it does |
+|---|---|
+| Control | What moves: an effect, a stem's level or a stem's echo send |
+| From | **Where it is** starts from wherever the control is then. **Set a value** jumps there first |
+| To | Where it ends |
+| Length | From one beat to 16 bars |
+
+- Sweeps on different controls can run together: the Sweeps lane adds a row for each.
+- One control does one sweep at a time, and a sweep can't sit under a Rise, which moves every
+  control itself.
+- For a shape, put sweeps end to end.
+- As it plays, the knobs and faders move. Move one yourself and it's yours until its next sweep.
+  Low, Mid and High go together.
+- What the sweeps moved over a whole play is one step for Undo: undo once and the controls are
+  back where they were.
+- A scene that lands during a sweep changes everything else. On the sweep's last step, the scene
+  wins.
+- After the end the control stays where the sweep left it, as after a scene.
+- Exports play the same sweeps.
+- An arrangement with a sweep needs version 1.1. Without one, 1.0 still opens it.
+
 ## Mixing
 
 | Control | What it does |
@@ -372,5 +537,5 @@ Besides the stems, the engine adds a few things of its own.
 | What | Where it's heard |
 |---|---|
 | Transitions | A noise riser into the Drop, a crash on its downbeat, a downsweep into the Break. Darker and quieter on lofi. They sit outside the stems, so no cut or solo stops them, and they only fire when playback actually crosses the seam — not on a jump, and not when a loop wraps back to one. None plays while a stem is soloed, and launching a scene never makes one. |
-| Master chain | Stereo-linked compressor, saturator, the isolators and filter, then a safety limiter with a −0.3 dBFS ceiling. |
+| Master chain | Stereo-linked glue compressor (fixed), saturator, the isolators and filter, the [Compressor](#compressor-version-11) when it's on, then a safety limiter with a −0.3 dBFS ceiling. |
 | Echo | A stereo ping-pong: repeats alternate left and right. |

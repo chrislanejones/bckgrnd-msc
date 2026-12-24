@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Support\Project\DiskRoom;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -63,6 +64,27 @@ final class MobileFileController
         return response()->json(['name' => basename($real), 'text' => $text]);
     }
 
+    /** Asked before a long render: the outbox copy, then the copy Save to device makes. */
+    public function room(Request $request): JsonResponse
+    {
+        $data = $request->validate(['bytes' => 'required|integer|min:1']);
+        try {
+            DiskRoom::need(storage_path('app/outbox'), $data['bytes']);
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 507);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** An upload that failed part way: nothing of it stays. */
+    public function discard(string $id): JsonResponse
+    {
+        self::clear($this->upload($id));
+
+        return response()->json(['ok' => true]);
+    }
+
     public function chunk(Request $request, string $id): JsonResponse
     {
         $dir = $this->upload($id);
@@ -81,7 +103,13 @@ final class MobileFileController
         $bytes = $request->getContent();
         abort_if(strlen($bytes) > self::MAX_CHUNK, 413);
         abort_if($offset + strlen($bytes) > self::MAX_OUT, 413, 'That file is too large to save.');
-        file_put_contents($part, $bytes, FILE_APPEND | LOCK_EX);
+        try {
+            DiskRoom::append($part, $bytes);
+        } catch (\RuntimeException $e) {
+            self::clear($dir);
+
+            return response()->json(['message' => $e->getMessage()], 507);
+        }
 
         return response()->json(['size' => $offset + strlen($bytes)]);
     }
@@ -147,6 +175,7 @@ final class MobileFileController
     {
         return match (strtolower(pathinfo($file, PATHINFO_EXTENSION))) {
             'wav' => 'audio/wav',
+            'zip' => 'application/zip',
             'json' => 'application/json',
             default => 'application/octet-stream',
         };
@@ -168,13 +197,23 @@ final class MobileFileController
         return $files[0];
     }
 
-    /** Old exports go when a new one starts; the share sheet has long finished with them. */
+    private static function clear(string $dir): void
+    {
+        array_map('unlink', glob($dir.'/*') ?: []);
+        if (is_dir($dir)) {
+            @rmdir($dir);
+        }
+    }
+
+    /**
+     * Old exports go when a new one starts; the share sheet has long finished with them. So
+     * does an upload nobody finished: the page sends one at a time.
+     */
     private function prune(): void
     {
         foreach (glob(storage_path('app/outbox/*'), GLOB_ONLYDIR) ?: [] as $dir) {
-            if (filemtime($dir) < time() - self::OUTBOX_TTL) {
-                array_map('unlink', glob($dir.'/*') ?: []);
-                @rmdir($dir);
+            if (is_file($dir.'/upload.part') || filemtime($dir) < time() - self::OUTBOX_TTL) {
+                self::clear($dir);
             }
         }
     }

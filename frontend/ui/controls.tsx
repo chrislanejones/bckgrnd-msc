@@ -318,7 +318,7 @@ export function Fader({
 }
 
 /** Arrow keys, Home and End inside a radio group: the next pill is focused and picked. */
-function radioKey(event: ReactKeyboardEvent<HTMLButtonElement>) {
+export function radioKey(event: ReactKeyboardEvent<HTMLButtonElement>) {
   const step =
     event.key === 'ArrowRight' || event.key === 'ArrowDown'
       ? 1
@@ -360,6 +360,7 @@ export function Segmented<T extends string | number>({
   perKnobColumn,
   title,
   radio = false,
+  disabled = false,
 }: {
   label: string;
   /** A shorter word shown in place of the label; the full label stays the group's name. */
@@ -381,6 +382,7 @@ export function Segmented<T extends string | number>({
   title?: string;
   /** A radio group rather than toggle buttons (see above). */
   radio?: boolean;
+  disabled?: boolean;
 }) {
   const id = useId();
   // With nothing checked, the first radio takes the group's one tab stop.
@@ -395,6 +397,7 @@ export function Segmented<T extends string | number>({
         : { 'aria-pressed': value === o.value })}
       aria-label={o.aria ?? (o.short ? o.label : undefined)}
       title={o.icon ? o.label : undefined}
+      disabled={disabled}
       onClick={() => onPick(o.value)}
     >
       {o.icon ? (

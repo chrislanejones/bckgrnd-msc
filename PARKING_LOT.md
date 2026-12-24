@@ -1089,3 +1089,101 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **On a phone, Echo sits alone on its row above Loop** (Loop's five lengths need a full
   row at three columns). Two cells stay empty, as on the Bend row. Worth a look on a real
   phone before 1.0's layout is frozen. (UI)
+
+## Found on Night 23: mix bus compressor, 1.1 (12-16-2026)
+
+- **Preset makeup is 0 dB, so every preset makes the mix quieter** (Warehouse: Gentle Glue
+  −3.8 dB RMS, Punch −4.7, Parallel −2.4, Podcast Bed −5.4). Set makeup per preset after
+  level-matched listening on real speakers; changing the contract's presets changes no saved
+  project (values are stored). (sound)
+- **A 1.0 project saved in 1.1 becomes version 6**, which 1.0 refuses by name, even with the
+  compressor off. Same trade as v4 and v5; worth a line in the 1.1 release notes for people
+  sharing files with 1.0 users. (release)
+- **The MCP has no input for the compressor.** It renders a project's `dynamics` exactly,
+  but its own mix and voice tools can't set one. A deliberate gap; an input would be a new
+  tool decision. (MCP)
+- **Sidechain / ducking to a voice** is not implemented in the app. Podcast Bed says so.
+  (sound, UI)
+- **The knob's arrow-key step now walks to the next value a mapping can hold.** It fixes
+  Makeup and Knee (they never moved) and Shift-fine steps held at a snap point (Balance at
+  centre, Width at 100 %). Every other knob steps exactly as before (`verify-ui` 1,226
+  passed). (UI)
+- **Knob Reset was 20 px with a mouse.** It now has a 24 px hit area everywhere (invisible
+  `::before`), the WCAG 2.2 minimum the 1.1 plan asks for. Its look is unchanged. (UI)
+- **`build:static` on PHP 8.3 rewrote `basement.json` again** (Night 21's item). A guard in
+  `build-static` that refuses PHP < 8.4 would end this. (build)
+- **The repository's Playwright pins a newer headless shell than the cloud image ships.**
+  The checks ran with `PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium`; the suite already
+  honours it. (environment)
+
+## Found on Night 24: kick sidechain, 1.1 (12-22-2026)
+
+- **The sidechain presets have not been listened to.** They are the plan's values with a
+  measured threshold. On four-to-the-floor tracks Deep Pump doesn't fully recover between kicks
+  (median 1.5–3 dB down; Warehouse at times about 7.5). If that sounds held down rather than pumping,
+  shorten its release first. (sound)
+- **1.1 has moved the project format twice before release** (v6, v7). The owner can fold
+  both into v6 while no 1.1 file matters; after release it's too late. (release)
+- **The built-in pump has no control** and adds to the sidechain. A listener who wants only the
+  sidechain can't turn the pump off without changing 1.0's voicing rules. (sound)
+- **During a Beat Repeat the meters show the music underneath**, not the loop you hear. In the
+  guide; a meter on the captured loop would need its own capture. (UI)
+- **The MCP has no input for the sidechain**, as for the compressor. (MCP)
+- **`verify-ui.mjs` takes about 12 minutes** and is most of the desktop suite. Splitting it by
+  screen size would let it run in parallel. (tests)
+- **`acid`, `kettle` and `warehouse`** are good tracks for the listening pass: fast, sparse and
+  long-tailed kicks. (sound)
+
+## Found on Night 25: loudness, 1.1 (12-22-2026)
+
+- **Narration mastering can move the gain without being asked to.** `final_lufs` asks ffmpeg for
+  one linear gain; past the peak ceiling ffmpeg switches to a moving gain and a limiter. It is
+  reported now (`mastering_mode`). Keep it, or stop at one gain as the app does? (MCP, owner)
+- **Most stock tracks stop short of −14 LUFS** with one gain, by up to about 2.4 LU. A true-peak
+  limiter would get them there and would need listening. (sound, owner)
+- **The narration mix's last limiter holds sample peaks, not true peaks.** A −9 LUFS voice target
+  reached −0.4 dBTP. The rc.2 note about a default ceiling still stands. (MCP)
+- **A short narration reads below its target** because of the quiet music around it: 8 s aimed at
+  −16 reads −17.4. The voice is on target. Documented, not changed. (MCP)
+- **The meter's cost on a phone is unmeasured.** Here it is 16 µs of each 2,667 µs block. (performance)
+
+## Found on Night 26: arrangement automation, 1.1 (12-22-2026)
+
+- **A sweep moves in sixteenths**, smoothed by the engine. A fast one on a resonant filter needs
+  listening. (sound)
+- **No fade-out of the whole mix.** The master level isn't in the engine's scene values, so a sweep
+  can't reach it. (feature)
+- **Only straight lines.** Curves can come if ears ask for them. (feature)
+- **Low, Mid and High let go together** when one is moved by hand: they share one setter. (behavior)
+- **A knob can flicker for up to 30 ms** when a scene lands during its sweep. The sound doesn't. (UI)
+- **`create_arrangement` doesn't write sweeps**, so its files still open in 1.0. (MCP, owner)
+
+## Found on Night 27: stem export, 1.1 (12-22-2026)
+
+- **The ducking stays in the stems.** Mute the kick's file and the bass still dips for it. Dry stems,
+  before the master chain, could be a second choice. (feature, owner)
+- **A long set needs room.** Ten minutes is up to 1.6 GB, twice that on the desktop while it saves.
+  Whether a phone's WebView can hold its largest set is untested. (hardware)
+- **No tempo or bar markers in the files**, and the mix isn't in the ZIP. (feature)
+- **The lowest filters round in 32-bit floats**, which is all that keeps the sum from being exact.
+  (sound, no action)
+- **A new stage in the master chain must be modelled in `stems.rs`** too; the null tests catch it if
+  it isn't. (engine)
+
+## Found on Night 28: 1.1 brought together (12-24-2026)
+
+- **Every compressor preset is quieter than Off**, by 2 to 5 LU, so a quick on/off comparison flatters
+  Off. Makeup gain would change every project that uses them. (sound, owner)
+- **Deep Pump holds the bass down between kicks** on fast tracks: about −3 dB on Ravetape, Acid Line,
+  Tunnel and Warehouse. Listen before changing the release. (sound, owner)
+- **The first kick of an export ducks slightly less than it does live**, because the compressor and
+  sidechain fade in over about 10 ms on a new engine. Fixing it changes exported bytes. (engine)
+- **Ten minutes of stems takes about 2 GB of browser memory** until it is saved. A computer or phone
+  with little memory may not manage it; no phone was tried. (hardware)
+- **The menu entry of the `.deb` has an empty link type** (`MimeType=x-scheme-handler/;`), from
+  NativePHP. It works, but a stricter desktop could refuse it. `prepare-native` could remove it. (packaging)
+- **The hosting image still has no variation catalog**, so its build id differs from the packages'. As
+  in rc.5. (packaging)
+- **An MCP server that is killed outright** while writing stems leaves a hidden `.bckgrnd-` folder beside
+  the destination. Cancelling cleans up. (tools)
+- **Three MCP audio tests can time out at 5 s** on a very busy machine. (tests)

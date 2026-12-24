@@ -18,7 +18,7 @@
  * once in `startParam()` from the block size the host reports, and reused.
  */
 
-import { initSync, Engine } from '@wasm';
+import { initSync, Engine, type LoudnessMeter } from '@wasm';
 
 /** Message protocol from the main thread. */
 type Inbound =
@@ -29,6 +29,7 @@ type Inbound =
   | { type: 'swing'; value: number }
   /** Beat Repeat's division, 4, 8 or 16 (docs/NIGHT10_PROTOCOL.md). Both decks. */
   | { type: 'repeatDivision'; value: number }
+  | { type: 'loudnessReset' }
   | { type: 'master'; value: number }
   | { type: 'filter'; value: number }
   | { type: 'bands'; low: number; mid: number; high: number }
@@ -44,6 +45,10 @@ type Inbound =
   | { type: 'echoReturn'; value: number }
   | { type: 'reverbMix'; value: number }
   | { type: 'reverbDecay'; value: number }
+  /** The mix bus compressor's setting, `contracts/dynamics.json` `vector` order. */
+  | { type: 'dynamics'; values: number[] }
+  /** The kick sidechain's setting, `contracts/sidechain.json` `vector` order. */
+  | { type: 'sidechain'; values: number[] }
   | { type: 'send'; index: number; value: number }
   | { type: 'volume'; index: number; value: number }
   | { type: 'mute'; index: number; value: boolean }
@@ -173,13 +178,15 @@ type DeckId = 'a' | 'b';
  * since the last frame went past full scale, `[15]` the `serial` of the last
  * transport command handled (Play, Stop, Panic, Cue, a mix; 0 before any), so the
  * host can drop a frame measured before its newest one, `[16]` the live deck's
- * arrangement step (docs/ARRANGEMENT_PLAYBACK.md), -1 when none is playing. One array instead of an
+ * arrangement step (docs/ARRANGEMENT_PLAYBACK.md), -1 when none is playing, `[17]` the mix bus
+ * compressor's deepest gain reduction since the last frame in dB, NaN while it is bypassed
+ * (Night 23). One array instead of an
  * object because this crosses the thread ~30 times a second and the meters are read
  * every frame.
  *
  * Telemetry is transient: none of it is ever saved (contracts/README.md).
  */
-const TELEMETRY_LEN = 17;
+const TELEMETRY_LEN = 24;
 
 /** Stem indices, in the order of `Stem::ALL` in the engine. */
 const STEM_KICK = 0;
@@ -205,6 +212,8 @@ const SCENE_FX_FILTER = 32;
 const EVENT_WIDTH = 5;
 /** Numbers per event in a posted `sceneEvents` message's `events`. */
 const POSTED_WIDTH = 4;
+/** `ARRANGEMENT_EVENT.ended` (arrangement-playback.ts). */
+const EVENT_ARRANGEMENT_ENDED = 71;
 /** `EVENT_CAPACITY` in engine-core/src/scheduler.rs: one drain empties the ring. */
 const EVENT_CAPACITY = 64;
 const EVENT_SCENE_APPLIED = 2;
@@ -268,7 +277,13 @@ class EngineProcessor extends AudioWorkletProcessor {
   private mixLeft = new Float32Array(128);
   private mixRight = new Float32Array(128);
   private levels = new Float32Array(8);
+  /** The compressor setting, copied here so the message handler builds no array. */
+  private dynamics = new Float32Array(8);
+  private sidechain = new Float32Array(10);
   private telemetry = new Float32Array(TELEMETRY_LEN);
+  /** Loudness of what leaves the worklet (Night 25): it reads the output, never writes it. */
+  private meter: LoudnessMeter | null = null;
+  private loudness = new Float32Array(5);
   /** The last transport command's `serial` (telemetry `[15]`). */
   private transportSerial = 0;
 
@@ -324,6 +339,8 @@ class EngineProcessor extends AudioWorkletProcessor {
   private buildPendingId = -1;
   /** The live engine's base, read back for that. */
   private baseBuf = new Float32Array(SCENE_LEN);
+  /** The slots an arrangement's sweeps moved since the last telemetry, with their values. */
+  private sweepBuf = new Float32Array(SCENE_LEN * 2);
   /**
    * The build whose base the host's knobs follow, until its last event is drained.
    * Kept apart from `buildPendingId`, which stop, panic, track load and a host cancel
@@ -388,6 +405,7 @@ class EngineProcessor extends AudioWorkletProcessor {
         // releases its held gestures, all inside the engine (`track`).
         if (engine) engine.load_track_wasm(message.json);
         if (message.deck === this.live) {
+          this.meter?.reset();
           this.scenePendingId = -1;
           this.buildPendingId = -1;
         }
@@ -397,6 +415,8 @@ class EngineProcessor extends AudioWorkletProcessor {
       case 'transport': {
         const engine = this.engines[message.deck];
         if (!engine) return;
+        // Integrated loudness is of one listen: it starts again when playback does.
+        if (message.action === 'play' && message.deck === this.live && !engine.is_playing()) this.meter?.reset();
         if (message.action === 'play') engine.play();
         else engine.stop();
         return;
@@ -413,6 +433,7 @@ class EngineProcessor extends AudioWorkletProcessor {
             : message.lanes?.length
             ? engine.arrangement_load_lanes(message.cues, message.scenes, message.lanes, message.length >>> 0)
             : engine.arrangement_load(message.cues, message.scenes, message.length >>> 0);
+        if (refused === 0 && message.deck === this.live) this.meter?.reset();
         const played = refused === 0 && engine!.arrangement_play();
         this.port.postMessage({ type: 'arrangementResult', deck: message.deck, refused: played ? 0 : refused || 1 });
         this.drainEvents(message.deck, engine);
@@ -429,6 +450,10 @@ class EngineProcessor extends AudioWorkletProcessor {
 
       case 'repeatDivision':
         for (const engine of this.liveEngines()) engine.set_repeat_division(message.value);
+        return;
+
+      case 'loudnessReset':
+        this.meter?.reset();
         return;
 
       case 'master':
@@ -483,6 +508,20 @@ class EngineProcessor extends AudioWorkletProcessor {
 
       case 'reverbDecay':
         for (const engine of this.liveEngines()) engine.set_reverb_decay(message.value);
+        return;
+
+      // Project-global: both decks take it, so an auto-mix keeps it across the handover.
+      case 'dynamics':
+        if (!Array.isArray(message.values) || message.values.length !== this.dynamics.length) return;
+        this.dynamics.set(message.values);
+        for (const engine of this.liveEngines()) engine.set_dynamics(this.dynamics);
+        return;
+
+      // As the compressor. Each deck keys on its own kick, so a mix never cross-triggers.
+      case 'sidechain':
+        if (!Array.isArray(message.values) || message.values.length !== this.sidechain.length) return;
+        this.sidechain.set(message.values);
+        for (const engine of this.liveEngines()) engine.set_sidechain(this.sidechain);
         return;
 
       case 'send':
@@ -948,6 +987,13 @@ class EngineProcessor extends AudioWorkletProcessor {
       for (let k = 0; k < n; k += 1) {
         const kind = buf[k * EVENT_WIDTH];
         const id = buf[k * EVENT_WIDTH + 1];
+        // Where the sweeps got to goes ahead of the news that their arrangement ended, or the
+        // host hears the last value after it has closed the run (Night 28).
+        if (kind === EVENT_ARRANGEMENT_ENDED) this.followSweeps(engine);
+        // What an arrangement lands has no pending request here: its base is the mix now.
+        if (id >= ARRANGEMENT_ID_BASE && (kind === EVENT_SCENE_APPLIED || kind === EVENT_BUILD_APPLIED)) {
+          if (!this.mix && engine.base_into(this.baseBuf)) this.followScene(this.baseBuf);
+        }
         if (id === this.scenePendingId) {
           if (kind === EVENT_SCENE_APPLIED) {
             this.followScene(this.scenePending);
@@ -1015,6 +1061,19 @@ class EngineProcessor extends AudioWorkletProcessor {
     idle?.set_scene(values);
   }
 
+  /**
+   * Where an arrangement's sweeps have moved the live deck (Night 26), for the host's
+   * knobs, the mirrors and the idle deck, as a build's base is. The message is the only
+   * allocation, and only while something sweeps.
+   */
+  private followSweeps(live: Engine | null): void {
+    const n = live?.arrangement_sweeps_into(this.sweepBuf) ?? 0;
+    if (!live || n === 0) return;
+    // During a mix the other deck is the incoming one, whose mix the fade is bringing in.
+    if (!this.mix && live.base_into(this.baseBuf)) this.followScene(this.baseBuf);
+    this.port.postMessage({ type: 'sweeps', deck: this.live, values: Array.from(this.sweepBuf.subarray(0, n * 2)) });
+  }
+
   /** Both engines once booted, so control changes reach the incoming deck too. */
   private *liveEngines(): Generator<Engine> {
     const a = this.engines.a;
@@ -1033,6 +1092,7 @@ class EngineProcessor extends AudioWorkletProcessor {
     this.engines.b = new Engine(ctxSampleRate || sampleRate);
     this.engines.a.set_output_gain(1);
     this.engines.b.set_output_gain(0);
+    this.meter = this.engines.a.loudness_meter();
     this.ready = true;
   }
 
@@ -1046,6 +1106,8 @@ class EngineProcessor extends AudioWorkletProcessor {
     const from = this.engines[this.live];
     const to = this.engines[message.deck];
     if (!from || !to || message.deck === this.live) return;
+    // What a sweep moved since the last telemetry goes with the mix.
+    this.followSweeps(from);
 
     if (typeof message.generation === 'number') {
       this.generation[message.deck] = message.generation;
@@ -1115,6 +1177,7 @@ class EngineProcessor extends AudioWorkletProcessor {
       this.engines[this.live]?.release_gestures();
       this.scenePendingId = -1;
       this.buildPendingId = -1;
+      this.meter?.reset();
     }
     this.live = deck;
   }
@@ -1200,6 +1263,7 @@ class EngineProcessor extends AudioWorkletProcessor {
     }
     this.peakL = peakL;
     this.peakR = peakR;
+    this.meter?.process(left, right);
 
     this.frames += frames;
     this.drainEvents(this.live, live);
@@ -1269,6 +1333,8 @@ class EngineProcessor extends AudioWorkletProcessor {
       this.openIncoming(job.incoming, 1);
       this.live = job.incoming;
       this.mix = null;
+      // From here it is the new track's loudness, not a blend of the two.
+      this.meter?.reset();
       this.port.postMessage({ type: 'mixEnd', deck: job.incoming });
       return;
     }
@@ -1317,6 +1383,23 @@ class EngineProcessor extends AudioWorkletProcessor {
       this.telemetry[13] = this.peakR;
       this.telemetry[14] = this.peakL > 1 || this.peakR > 1 ? 1 : 0;
       this.telemetry[16] = live ? live.arrangement_step() : -1;
+      // Both decks are drained every interval, so the deck a mix promotes does not
+      // carry a reading from before it went live; only the live deck's is shown.
+      this.telemetry[17] = this.telemetry[18] = this.telemetry[19] = Number.NaN;
+      for (const engine of [this.engines.a, this.engines.b]) {
+        if (!engine) continue;
+        const reduction = engine.take_dynamics_reduction();
+        const ducked = engine.take_sidechain_reduction();
+        const key = engine.take_sidechain_key();
+        if (engine !== live) continue;
+        this.telemetry[17] = reduction;
+        this.telemetry[18] = ducked;
+        this.telemetry[19] = key;
+      }
+      if (this.meter) {
+        this.meter.read_into(this.loudness);
+        for (let i = 0; i < 4; i += 1) this.telemetry[20 + i] = this.loudness[i]!;
+      }
       this.telemetry[15] = this.transportSerial;
       this.peakL = 0;
       this.peakR = 0;
@@ -1330,9 +1413,13 @@ class EngineProcessor extends AudioWorkletProcessor {
       ) {
         this.postBuildBase(this.live, this.buildPendingId);
       }
+      this.followSweeps(live);
     }
   }
 }
+
+/** Request ids from here up are the arrangement player's own (`arrange::ID_BASE`). */
+const ARRANGEMENT_ID_BASE = 0xa000_0000;
 
 /** Frames between telemetry posts: ~27 Hz at 44.1 kHz, ~33 Hz at 48 kHz. */
 const TELEMETRY_EVERY = 1600;

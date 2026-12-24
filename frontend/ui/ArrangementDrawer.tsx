@@ -40,6 +40,10 @@
  * marked in the warning color; a conflict selects its first event. The top edge is a
  * resize handle (a separator: drag, or the arrows), remembered as
  * `bckgrnd-msc:arrangement-height`.
+ *
+ * Night 26: a working arrangement has a fifth lane, Sweeps (one control moving over
+ * time, lib/sweeps). Sweeps on different controls run together, so its lane grows a row
+ * for each that overlaps.
  */
 
 import {
@@ -61,7 +65,8 @@ import { FILL_LENGTHS, FILL_LENGTH_LABEL, FILL_STYLES, FILL_STYLE_LABEL } from '
 import { Segmented } from './controls';
 import type { TakeSource } from './EventsDrawer';
 import { stepsToSeconds } from '../lib/arrangement-playback';
-import { MAX_BARS, SNAP_STEPS, snapAt, spanOf, type Arrangement, type ArrangementEvent, type Result as EditResult, type Snap, type UpdateProps } from '../lib/arrangement';
+import { sweepTarget, sweepText, SWEEP_TARGETS, type SweepSpec } from '../lib/sweeps';
+import { MAX_BARS, SNAP_STEPS, snapAt, spanOf, type Arrangement, type ArrangementEvent, type Result as EditResult, type Snap, type SweepEvent, type UpdateProps } from '../lib/arrangement';
 import type { Instrument } from '../lib/instrument';
 
 /** `inst.arrangement` (Night 12, lib/arrangement): the working arrangement and its edits. */
@@ -82,13 +87,15 @@ export type ArrangementSource = TakeSource & { opened?: PerformanceRecording | n
 
 // ---- Layout -------------------------------------------------------------------------
 
-export type Lane = 'scene' | 'fill' | 'rise' | 'repeat';
+export type Lane = 'scene' | 'fill' | 'rise' | 'repeat' | 'sweep';
 export const LANES: readonly { id: Lane; label: string }[] = [
   { id: 'scene', label: 'Scenes' },
   { id: 'fill', label: 'Fills' },
   { id: 'rise', label: 'Rise' },
   { id: 'repeat', label: 'Repeat' },
 ];
+/** A take has no sweeps; a working arrangement can (Night 26). */
+const WORKING_LANES: typeof LANES = [...LANES, { id: 'sweep', label: 'Sweeps' }];
 
 export type Placed = {
   e: PerformanceEvent;
@@ -226,6 +233,8 @@ type Mark = {
   open: boolean;
   flag: boolean;
   conflict: boolean;
+  /** The row in its lane, from 0: sweeps on different controls can run together. */
+  row: number;
   text: string;
   name: string;
   /** The working arrangement's event, when this is one (editable). */
@@ -247,13 +256,14 @@ function marksOfTake(layout: Layout): Mark[] {
     open: p.open,
     flag: p.flag,
     conflict: false,
+    row: 0,
     text: whatOf(p.e),
     name: nameOf(p),
     t: p,
   }));
 }
 
-const W_KIND: Record<ArrangementEvent['kind'], string> = { scene: 'Scene', fill: 'Fill', rise: 'Rise', repeat: 'Repeat' };
+const W_KIND: Record<ArrangementEvent['kind'], string> = { scene: 'Scene', fill: 'Fill', rise: 'Rise', repeat: 'Repeat', sweep: 'Sweep' };
 
 function fillWord(style: string | null, length: 'bar' | 'beat'): string {
   const word = style ? style.charAt(0).toUpperCase() + style.slice(1) : null;
@@ -271,6 +281,8 @@ function textOf(e: ArrangementEvent, sceneName: (slot: string) => string): strin
       return `${sceneName(e.slot)} · ${e.bars} bars`;
     case 'repeat':
       return `1/${e.division}`;
+    case 'sweep':
+      return `${sweepTarget(e.target)?.label ?? e.target} → ${sweepText(e.target, e.to)}`;
   }
 }
 
@@ -280,7 +292,15 @@ function beatName(start: number): string {
 }
 
 function marksOfWorking(a: Arrangement, conflicted: ReadonlySet<string>, sceneName: (slot: string) => string): Mark[] {
-  const marks = a.events.map((e): Mark => {
+  // Each sweep takes the first row free when it starts.
+  const rowEnds: number[] = [];
+  const rowOf = (from: number, to: number) => {
+    const free = rowEnds.findIndex((end) => end <= from);
+    const row = free < 0 ? rowEnds.length : free;
+    rowEnds[row] = to;
+    return row;
+  };
+  const marks = [...a.events].sort((x, y) => x.at - y.at).map((e): Mark => {
     const [from, to] = spanOf(e);
     const len = e.kind === 'scene' ? 0 : to - from;
     const text = textOf(e, sceneName);
@@ -294,12 +314,14 @@ function marksOfWorking(a: Arrangement, conflicted: ReadonlySet<string>, sceneNa
       open: false,
       flag: false,
       conflict: conflicted.has(e.id),
+      row: e.kind === 'sweep' ? rowOf(from, to) : 0,
       text,
       name: `${W_KIND[e.kind]}, ${text}, ${beatName(e.at)}`,
       w: e,
     };
   });
-  return marks.sort((x, y) => x.start - y.start || LANES.findIndex((l) => l.id === x.lane) - LANES.findIndex((l) => l.id === y.lane));
+  const order = (m: Mark) => WORKING_LANES.findIndex((l) => l.id === m.lane);
+  return marks.sort((x, y) => x.start - y.start || order(x) - order(y) || x.row - y.row);
 }
 
 // ---- The height ------------------------------------------------------------------------
@@ -873,6 +895,10 @@ export function ArrangementDrawer({
                 onClick={() => act(editor.insert('fill', insertAt), { done: 'Fill inserted' })}>
                 <Plus aria-hidden="true" size={12} strokeWidth={2.5} /> Fill
               </button>
+              <button type="button" className="arrangement-action tap" title={`Insert a sweep, one control moving over time, at ${takePosition(insertAt)}`}
+                onClick={() => act(editor.insert('sweep', insertAt), { done: 'Sweep inserted' })}>
+                <Plus aria-hidden="true" size={12} strokeWidth={2.5} /> Sweep
+              </button>
               <span className="arrangement-sep" aria-hidden="true" />
               <div className="segmented arrangement-snap" role="radiogroup" aria-label="Snap">
                 <span className="arrangement-snap-label" aria-hidden="true">Snap</span>
@@ -1025,11 +1051,12 @@ export function ArrangementDrawer({
               <div className="arrangement-playhead" aria-hidden="true" data-step={playheadStep}
                 style={{ left: `calc(var(--lane-label) + ${playheadStep * pps}px)` }} />
             ) : null}
-            {LANES.map((lane) => {
+            {(editing ? WORKING_LANES : LANES).map((lane) => {
               const items = marks.filter((m) => m.lane === lane.id);
+              const rows = Math.max(1, ...items.map((m) => m.row + 1));
               const g = ghost ? marks.find((m) => m.key === ghost.key && m.lane === lane.id) : undefined;
               return (
-                <div key={lane.id} className="arrangement-lane" data-lane={lane.id}>
+                <div key={lane.id} className="arrangement-lane" data-lane={lane.id} style={rows > 1 ? { ['--rows' as string]: rows } : undefined}>
                   <span className="arrangement-lane-label" aria-hidden="true">{lane.label}</span>
                   <ul className="arrangement-track" aria-label={`${lane.label} lane`} style={{ width }}>
                     {items.map((m) => {
@@ -1038,7 +1065,7 @@ export function ArrangementDrawer({
                         <li
                           key={m.key}
                           className="arrangement-item"
-                          style={{ left: m.start * pps, width: m.span ? (m.end - m.start) * pps : undefined }}
+                          style={{ left: m.start * pps, width: m.span ? (m.end - m.start) * pps : undefined, ['--row' as string]: m.row || undefined }}
                           data-ghosted={ghost?.key === m.key && !ghost.back ? true : undefined}
                         >
                           <button
@@ -1092,7 +1119,7 @@ export function ArrangementDrawer({
                         className="arrangement-item arrangement-ghost"
                         aria-hidden="true"
                         data-back={ghost.back || undefined}
-                        style={{ left: ghost.at * pps, width: g.span ? (g.end - g.start) * pps : undefined }}
+                        style={{ left: ghost.at * pps, width: g.span ? (g.end - g.start) * pps : undefined, ['--row' as string]: g.row || undefined }}
                       >
                         <span className="arrangement-marker" data-span={g.span || undefined}>
                           <span className="arrangement-marker-text">{g.text}</span>
@@ -1356,8 +1383,94 @@ function EditInspector({
           </label>
         </>
       ) : null}
+      {e.kind === 'sweep' ? <SweepFields key={e.id} e={e} set={set} /> : null}
       {refusal ? <p className="arrangement-refusal">{refusal}</p> : null}
     </section>
+  );
+}
+
+const SWEEP_LENGTHS = [4, 8, 16, 32, 64, 128, 256];
+const SWEEP_GROUPS: { label: string; of: (t: SweepSpec) => boolean }[] = [
+  { label: 'Effects', of: (t) => t.id.startsWith('fx.') },
+  { label: 'Levels', of: (t) => t.id.endsWith('.volume') },
+  { label: 'Echo sends', of: (t) => t.id.endsWith('.send') },
+];
+
+/** A sweep's control, where it starts and ends, and how long it takes. */
+function SweepFields({ e, set }: { e: SweepEvent; set: (props: Record<string, unknown>) => void }) {
+  const target = sweepTarget(e.target)!;
+  const lengths = SWEEP_LENGTHS.includes(e.length) ? SWEEP_LENGTHS : [...SWEEP_LENGTHS, e.length].sort((a, b) => a - b);
+  return (
+    <>
+      <label className="arrangement-field">
+        <span className="control-label">Control</span>
+        <select className="fill-style-select" value={e.target} onChange={(ev) => set({ target: ev.target.value })}>
+          {SWEEP_GROUPS.map((g) => (
+            <optgroup key={g.label} label={g.label}>
+              {SWEEP_TARGETS.filter(g.of).map((t) => (
+                <option key={t.id} value={t.id}>{t.label}</option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <label className="arrangement-field">
+        <span className="control-label">From</span>
+        <select className="fill-style-select" aria-label="From" value={e.from === undefined ? 'here' : 'set'}
+          onChange={(ev) => set({ from: ev.target.value === 'here' ? null : target.mapping.center ?? target.max })}>
+          <option value="here">Where it is</option>
+          <option value="set">Set a value</option>
+        </select>
+      </label>
+      {e.from === undefined ? null : <SweepValue label="Start value" target={target} value={e.from} onCommit={(from) => set({ from })} />}
+      <SweepValue label="To" target={target} value={e.to} onCommit={(to) => set({ to })} />
+      <label className="arrangement-field">
+        <span className="control-label">Length</span>
+        <select className="fill-style-select" value={e.length} onChange={(ev) => set({ length: Number(ev.target.value) })}>
+          {lengths.map((n) => (
+            <option key={n} value={n}>
+              {n % STEPS_PER_BAR === 0 ? `${n / STEPS_PER_BAR} bar${n === STEPS_PER_BAR ? '' : 's'}` : n === 4 ? '1 beat' : n === 8 ? '2 beats' : `${n} step${n === 1 ? '' : 's'}`}
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
+  );
+}
+
+/** One end of a sweep: a slider with its control's own taper and words. A drag is one edit, made as it ends. */
+function SweepValue({ label, target, value, onCommit }: { label: string; target: SweepSpec; value: number; onCommit: (value: number) => void }) {
+  const [draft, setDraft] = useState<number | null>(null);
+  const { mapping } = target;
+  const shown = draft ?? value;
+  const inputId = useId();
+  const commit = () => {
+    if (draft !== null && draft !== value) onCommit(draft);
+    setDraft(null);
+  };
+  return (
+    <div className="arrangement-field arrangement-sweep-value">
+      <label className="control-label" htmlFor={inputId}>{label}</label>
+      <input
+        id={inputId}
+        className="fader"
+        type="range"
+        min={0}
+        max={1000}
+        step={5}
+        value={Math.round(mapping.toNorm(shown) * 1000)}
+        aria-valuetext={mapping.speak(shown)}
+        onChange={(ev) => {
+          const v = mapping.fromNorm(Number(ev.target.value) / 1000);
+          const q = mapping.quantize ? mapping.quantize(v) : v;
+          setDraft(Math.min(target.max, Math.max(target.min, Number(q.toFixed(4)))));
+        }}
+        onPointerUp={commit}
+        onKeyUp={commit}
+        onBlur={commit}
+      />
+      <output htmlFor={inputId} className="arrangement-sweep-readout">{sweepText(target.id, shown)}</output>
+    </div>
   );
 }
 

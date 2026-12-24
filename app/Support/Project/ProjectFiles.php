@@ -26,17 +26,31 @@ final class ProjectFiles
      */
     public const OLDEST_SNAPSHOT_PROJECT = 3;
 
+    /** Each optional field and the project version that added it. */
+    private const FIELD_SINCE = ['harmony' => 5, 'dynamics' => 6, 'sidechain' => 7];
+
     /**
      * A stored project as the current version states it, reading and repairing
-     * nothing: v3 -> v4 only says `crash: false` on every scene (ADR-023). Mirrors
-     * `asCurrentVersion()` in frontend/lib/snapshot.ts.
+     * nothing: v3 -> v4 only says `crash: false` on every scene (ADR-023); v4 -> v5,
+     * v5 -> v6 and v6 -> v7 only change the version (no `harmony` is the track's own,
+     * no `dynamics` or `sidechain` is off). A version carrying a field it never had is
+     * returned as it is, for the reader to refuse. Mirrors `asCurrentVersion()` in frontend/lib/snapshot.ts.
      *
      * @param  array<string, mixed>  $project
      * @return array<string, mixed>
      */
     public static function asCurrentVersion(array $project): array
     {
-        if (($project['version'] ?? null) !== 3 || !is_array($project['scenes']['slots'] ?? null)) return $project;
+        if (!is_array($project['scenes']['slots'] ?? null)) return $project;
+        $v = $project['version'] ?? null;
+        if (is_int($v) && $v >= 4 && $v < Contract::VERSION) {
+            foreach (self::FIELD_SINCE as $field => $since) {
+                if ($v < $since && array_key_exists($field, $project)) return $project;
+            }
+            $project['version'] = Contract::VERSION;
+            return $project;
+        }
+        if ($v !== 3) return $project;
         $project['version'] = Contract::VERSION;
         foreach ($project['scenes']['slots'] as $i => $slot) {
             if (is_array($slot)) $project['scenes']['slots'][$i]['crash'] = false;
@@ -163,6 +177,15 @@ final class ProjectFiles
         self::atomicWrite($path, $bytes, is_file($path) ? null : 0666 & ~umask());
     }
 
+    /** The same, from a file too large to hold in memory. */
+    public static function copyToChosenFile(string $from, string $path): void
+    {
+        if (is_link($path) && ($target = realpath($path)) !== false) $path = $target;
+        $in = fopen($from, 'rb');
+        if (!$in) throw new RuntimeException('Cannot read the export.');
+        try { self::atomicCopy($path, $in, is_file($path) ? null : 0666 & ~umask()); } finally { fclose($in); }
+    }
+
     /** Save As ties a project to its file, so a later Save can keep that file current. */
     public function linkFile(string $id, string $path): void
     {
@@ -211,6 +234,28 @@ final class ProjectFiles
      */
     public static function atomicWrite(string $path, string $bytes, ?int $mode = null): void
     {
+        self::replaceFile($path, $mode, function ($file) use ($bytes) {
+            $done = 0;
+            while ($done < strlen($bytes)) {
+                $n = fwrite($file, substr($bytes, $done));
+                if (!$n) throw new RuntimeException('Write failed. Previous file preserved.');
+                $done += $n;
+            }
+        });
+    }
+
+    /** @param resource $in */
+    private static function atomicCopy(string $path, $in, ?int $mode): void
+    {
+        self::replaceFile($path, $mode, function ($file) use ($in) {
+            $size = fstat($in)['size'];
+            if (stream_copy_to_stream($in, $file) !== $size) throw new RuntimeException('Write failed. Previous file preserved.');
+        });
+    }
+
+    /** Write a temporary file beside `$path`, then put it in its place whole. */
+    private static function replaceFile(string $path, ?int $mode, callable $write): void
+    {
         $temp = tempnam(dirname($path), '.bckgrnd-');
         if (!$temp) throw new RuntimeException('Cannot create a temporary output file.');
         try {
@@ -219,12 +264,7 @@ final class ProjectFiles
             $file = fopen($temp, 'wb');
             if (!$file) throw new RuntimeException('Cannot open output file.');
             try {
-                $done = 0;
-                while ($done < strlen($bytes)) {
-                    $n = fwrite($file, substr($bytes, $done));
-                    if (!$n) throw new RuntimeException('Write failed. Previous file preserved.');
-                    $done += $n;
-                }
+                $write($file);
                 if (!fflush($file) || !fsync($file)) throw new RuntimeException('Cannot confirm output write.');
             } finally { fclose($file); }
             if (!rename($temp, $path)) throw new RuntimeException('Cannot commit output. Previous file preserved.');

@@ -20,7 +20,7 @@
  * | `.dirty`, `.conflicts`, `.notes`, `.canUndo`, `.canRedo`, `.snap`, `.selected`, `.selection` | Reactive state |
  * | `.setSnap(s)`, `.select(id)`, `.selectMany(ids)`, `.toggleSelect(id)` | The snap preference (`bckgrnd-msc:arrangement-snap`), the selection |
  * | `.fromTake()`, `.startEmpty()`, `.open(text, filename?)`, `.close()` | Make, open or close one |
- * | `.move(id, at)`, `.nudge(id, dir, by?)`, `.remove(id)`, `.duplicate(id)`, `.insert(kind, at, props?)` (scene, fill, rise, repeat), `.update(id, props)` | Edits: `Result` |
+ * | `.move(id, at)`, `.nudge(id, dir, by?)`, `.remove(id)`, `.duplicate(id)`, `.insert(kind, at, props?)` (scene, fill, rise, repeat, sweep), `.update(id, props)` | Edits: `Result` |
  * | `.nudgeSelection(dir, by?)`, `.removeSelection()`, `.setLength(bars)`, `.minLength()` | Edits on the whole selection, and the length |
  * | `.undo()`, `.redo()` | History, 200 steps, selection included |
  * | `.save()`, `.exportArrangement()` | Download, or `{ filename, json }` |
@@ -32,9 +32,13 @@
 import arrangementSchema from '../../contracts/arrangement.json';
 import { openTakeText, type InitialState, type PerformanceEvent, type PerformanceRecording, type TakeExport } from './recording';
 import { schemaValidator, validateTake } from './take-schema';
+import { sweepTarget, sweepText, sweepValueError } from './sweeps';
 
 export const ARRANGEMENT_FORMAT = 'bckgrnd-msc/arrangement';
-export const ARRANGEMENT_VERSION = 1;
+/** The newest version this reads: 2 adds sweeps (Night 26, ADR-040). */
+export const ARRANGEMENT_VERSION = 2;
+/** What a document is written as: 2 only with a sweep, so any other still opens in 1.0. */
+export const versionFor = (events: readonly { kind: string }[]): 1 | 2 => (events.some((e) => e.kind === 'sweep') ? 2 : 1);
 export const STEPS_PER_BAR = 16;
 /** Undo keeps this many steps. */
 export const HISTORY_LIMIT = 200;
@@ -81,7 +85,13 @@ export type RiseEvent = Base & { kind: 'rise'; slot: SceneSlot; bars: RiseBars; 
 /** A Beat Repeat held from `at` (on its division's grid) for `length` steps. */
 export type RepeatEvent = Base & { kind: 'repeat'; division: RepeatDivision; length: number };
 
-export type ArrangementEvent = SceneEvent | FillEvent | RiseEvent | RepeatEvent;
+/**
+ * One control moving from `at` to exactly `to`, `length` steps later (version 2). Without
+ * `from` it starts wherever the control is. What it can move: `SWEEP_TARGETS`.
+ */
+export type SweepEvent = Base & { kind: 'sweep'; target: string; length: number; from?: number; to: number };
+
+export type ArrangementEvent = SceneEvent | FillEvent | RiseEvent | RepeatEvent | SweepEvent;
 export type ArrangementKind = ArrangementEvent['kind'];
 
 /** The take an arrangement came from. */
@@ -89,7 +99,7 @@ export type ArrangementSource = { track: string; recordedAt: string; events: num
 
 export type Arrangement = {
   format: typeof ARRANGEMENT_FORMAT;
-  version: typeof ARRANGEMENT_VERSION;
+  version: 1 | 2;
   track: string;
   bpm: number;
   stepsPerBar: typeof STEPS_PER_BAR;
@@ -110,12 +120,13 @@ export type Result = { ok: true; id?: string } | { ok: false; reason: string };
 
 // ---- Geometry -------------------------------------------------------------------------
 
-const KIND_ORDER: Record<ArrangementKind, number> = { rise: 0, fill: 1, scene: 2, repeat: 3 };
+const KIND_ORDER: Record<ArrangementKind, number> = { rise: 0, fill: 1, scene: 2, repeat: 3, sweep: 4 };
 
 /** The finest place an event of this kind can start: every `step` steps, from `offset`. */
 export function kindGrid(e: Pick<ArrangementEvent, 'kind'> & { length?: unknown; division?: unknown }): { step: number; offset: number } {
   switch (e.kind) {
     case 'scene':
+    case 'sweep':
       return { step: 1, offset: 0 };
     case 'fill':
       return { step: STEPS_PER_BAR, offset: e.length === 'beat' ? 12 : 0 };
@@ -156,6 +167,7 @@ export function spanOf(e: ArrangementEvent): [number, number] {
     case 'rise':
       return [e.at, e.at + e.bars * STEPS_PER_BAR];
     case 'repeat':
+    case 'sweep':
       return [e.at, e.at + e.length];
   }
 }
@@ -208,7 +220,7 @@ export function placeLabel(at: number): string {
   return `bar ${bar}.${beat}${six > 1 ? `.${six}` : ''}`;
 }
 
-/** What an event is, in words: "Scene Sparse", "Busy beat fill", "Fill into Drop", "Rise to Drop", "Repeat 1/8". */
+/** What an event is, in words: "Scene Sparse", "Busy beat fill", "Fill into Drop", "Rise to Drop", "Repeat 1/8", "Filter sweep to 864 Hz". */
 export function eventName(e: ArrangementEvent): string {
   switch (e.kind) {
     case 'scene':
@@ -221,6 +233,8 @@ export function eventName(e: ArrangementEvent): string {
       return `Rise to ${cap(e.slot)}`;
     case 'repeat':
       return `Repeat 1/${e.division}`;
+    case 'sweep':
+      return `${sweepTarget(e.target)?.label ?? e.target} sweep to ${sweepText(e.target, e.to)}`;
   }
 }
 
@@ -230,7 +244,7 @@ export function describeArrangementEvent(e: ArrangementEvent): { label: string; 
     e.kind === 'scene' ? (e.crash ? 'crash' : '')
       : e.kind === 'fill' ? (e.into ? `lands ${placeLabel(landingOf(e)!)}${e.crash ? ' · crash' : ''}` : '')
         : e.kind === 'rise' ? [`${e.bars} bars`, e.withFill && 'with fill', `lands ${placeLabel(landingOf(e)!)}`, e.crash && 'crash'].filter(Boolean).join(' · ')
-          : `${e.length} step${e.length === 1 ? '' : 's'}`;
+          : `${e.kind === 'sweep' && e.from !== undefined ? `from ${sweepText(e.target, e.from)} · ` : ''}${e.length} step${e.length === 1 ? '' : 's'}`;
   return { label: eventName(e), position: cap(placeLabel(e.at)), detail };
 }
 
@@ -322,6 +336,21 @@ export function validate(a: Arrangement): Conflict[] {
       }
     }
   }
+  // Two sweeps on one control at once, and a sweep under a Rise, which moves them all.
+  const sweeps = new Map<string, SweepEvent[]>();
+  for (const e of a.events) if (e.kind === 'sweep') sweeps.set(e.target, [...(sweeps.get(e.target) ?? []), e]);
+  for (const group of sweeps.values()) {
+    group.sort((x, y) => x.at - y.at);
+    for (let i = 0; i < group.length; i += 1) {
+      for (let j = i + 1; j < group.length && group[j]!.at < spanOf(group[i]!)[1]; j += 1) {
+        out.push({ ids: [group[i]!.id, group[j]!.id], message: `The ${named(group[i]!)} and the ${named(group[j]!)} overlap: a control does one sweep at a time.` });
+      }
+      for (const r of rises) {
+        if (!overlaps(spanOf(group[i]!), spanOf(r))) continue;
+        out.push({ ids: [group[i]!.id, r.id], message: `The ${named(group[i]!)} runs into the ${named(r)}: a Rise moves every control itself.` });
+      }
+    }
+  }
   return out;
 }
 
@@ -364,7 +393,7 @@ function firstAtOrAfter(xs: readonly number[], v: number): number {
 /**
  * Whether `x`, added to `a` under a new id, would add a conflict: exactly the conflicts
  * `validate` finds that involve `x` (its grid and the end, a scene change on its step, a
- * change inside a Rise, overlapping Rises, fills or repeats), with `a`'s indexed once.
+ * change inside a Rise, overlapping Rises, fills, repeats or sweeps), with `a`'s indexed once.
  * `duplicate` asks it at every place it tries, instead of validating the whole document
  * twice a place (billions of pairs in a long arrangement of short events). `commit`
  * still validates the result.
@@ -379,6 +408,9 @@ export function clashTester(a: Arrangement): (x: ArrangementEvent) => boolean {
     return span ? [span] : [];
   }));
   const repeatSpans = overlapIndex(a.events.filter((e) => e.kind === 'repeat').map(spanOf));
+  const sweeps = a.events.filter((e): e is SweepEvent => e.kind === 'sweep');
+  const sweepSpans = overlapIndex(sweeps.map(spanOf));
+  const byTarget = new Map([...new Set(sweeps.map((e) => e.target))].map((t) => [t, overlapIndex(sweeps.filter((e) => e.target === t).map(spanOf))]));
   return (x) => {
     if (!onGrid(x) || x.at >= end) return true;
     const [from, to] = spanOf(x);
@@ -390,11 +422,12 @@ export function clashTester(a: Arrangement): (x: ArrangementEvent) => boolean {
       if (changeSet.has(landing) || riseSpans(landing, landing + 1)) return true;
     }
     if (x.kind === 'rise') {
-      if (riseSpans(from, to)) return true;
+      if (riseSpans(from, to) || sweepSpans(from, to)) return true;
       // A change between its start and its landing.
       const k = firstAtOrAfter(changes, x.at);
       if (k < changes.length && changes[k]! < landing!) return true;
     }
+    if (x.kind === 'sweep') return riseSpans(from, to) || (byTarget.get(x.target)?.(from, to) ?? false);
     const fill = fillSpanOf(x);
     if (fill && fillSpans(fill[0], fill[1])) return true;
     return x.kind === 'repeat' && repeatSpans(from, to);
@@ -410,7 +443,7 @@ const sortEvents = (events: ArrangementEvent[]) =>
 export function emptyArrangement(track: string, bpm: number, opts: { lengthBars?: number; initial?: InitialState; now?: Date } = {}): Arrangement {
   return {
     format: ARRANGEMENT_FORMAT,
-    version: ARRANGEMENT_VERSION,
+    version: 1,
     track,
     bpm,
     stepsPerBar: STEPS_PER_BAR,
@@ -578,7 +611,7 @@ export const validateArrangementShape: (doc: unknown) => string[] = schemaValida
 export type Opened = { ok: true; arrangement: Arrangement; notes: string[]; conflicts: Conflict[] } | { ok: false; reason: string };
 
 /**
- * Open a file: an arrangement (version 1), or a take v2, converted with `fromTake`.
+ * Open a file: an arrangement (version 1 or 2), or a take v2, converted with `fromTake`.
  * Refuses a project file, another version and anything else, in plain English. An
  * arrangement with conflicts opens, with them listed.
  */
@@ -605,7 +638,7 @@ export function openArrangementText(text: string, opts: { now?: Date } = {}): Op
   if (d.version > ARRANGEMENT_VERSION) {
     return { ok: false, reason: `This arrangement is version ${d.version}, newer than this app reads (${ARRANGEMENT_VERSION}).` };
   }
-  if (d.version < ARRANGEMENT_VERSION) return { ok: false, reason: `This arrangement is version ${d.version}; this app reads version ${ARRANGEMENT_VERSION}.` };
+  if (d.version < 1) return { ok: false, reason: `This arrangement is version ${d.version}; this app reads versions 1 to ${ARRANGEMENT_VERSION}.` };
   const errors = validateArrangementShape(doc);
   if (errors.length > 0) {
     const first = errors[0]!.replace(/^\$\.?/, '') || 'the document';
@@ -616,6 +649,11 @@ export function openArrangementText(text: string, opts: { now?: Date } = {}): Op
   for (const e of a.events) {
     if (ids.has(e.id)) return { ok: false, reason: `Two events share the id ${e.id}: ids must be unique.` };
     ids.add(e.id);
+    if (e.kind !== 'sweep') continue;
+    if (a.version < 2) return { ok: false, reason: 'This arrangement says version 1 but has a sweep, which version 2 added.' };
+    const target = sweepTarget(e.target)!;
+    const bad = sweepValueError(target, e.to) ?? (e.from === undefined ? null : sweepValueError(target, e.from));
+    if (bad) return { ok: false, reason: `The sweep at ${placeLabel(e.at)} is out of range. ${bad}` };
   }
   const arrangement = { ...a, events: sortEvents(a.events) };
   const conflicts = validate(arrangement);
@@ -637,6 +675,8 @@ export type InsertProps = {
   rise: Partial<Pick<RiseEvent, 'slot' | 'bars' | 'withFill' | 'crash'>>;
   /** Night 15B: a Beat Repeat (1/8 for one beat unless given). */
   repeat: Partial<Pick<RepeatEvent, 'division' | 'length'>>;
+  /** Night 26: a sweep (the filter, over 4 bars or what is left, from where it is, unless given). */
+  sweep: Partial<Pick<SweepEvent, 'target' | 'length' | 'from' | 'to'>>;
 };
 export type InsertKind = keyof InsertProps;
 
@@ -651,6 +691,10 @@ export type UpdateProps = Partial<{
   bars: RiseBars;
   withFill: boolean;
   division: RepeatDivision;
+  target: string;
+  /** Null: from wherever the control is. */
+  from: number | null;
+  to: number;
 }>;
 
 export type EditorDefaults = { fillStyle: string | null; fillLength: FillLength };
@@ -885,7 +929,7 @@ export class ArrangementEditor {
   /**
    * Insert a scene (the next slot after the scene sounding there), a fill (the current
    * style and length), a Rise (to the next slot, 4 bars, no fill, no crash) or a Beat
-   * Repeat (1/8, one beat). Snapped and conflict-checked like every edit.
+   * Repeat (1/8, one beat), or a sweep (the filter, 4 bars). Snapped and conflict-checked like every edit.
    */
   insert<K extends InsertKind>(kind: K, at: number, props: InsertProps[K] = {}): Result {
     const doc = this.working;
@@ -922,6 +966,17 @@ export class ArrangementEditor {
       if (p.into !== undefined && !isSlot(p.into)) return { ok: false, reason: `There is no scene slot called ${String(p.into)}.` };
       e = { id, kind: 'fill', at: 0, style: p.style !== undefined ? p.style : d.fillStyle, length,
         ...(p.into ? { into: p.into, crash: p.crash ?? false } : {}) };
+    } else if (kind === 'sweep') {
+      const p = props as InsertProps['sweep'];
+      const target = sweepTarget(p.target ?? 'fx.filter');
+      if (!target) return { ok: false, reason: `A sweep can't move ${String(p.target)}.` };
+      const room = doc.lengthBars * STEPS_PER_BAR - snapAt({ kind: 'sweep' }, at, this.snap);
+      const length = p.length ?? Math.max(1, Math.min(4 * STEPS_PER_BAR, room));
+      if (!Number.isInteger(length) || length < 1) return { ok: false, reason: 'A sweep lasts at least one step.' };
+      const to = p.to ?? target.to;
+      const bad = sweepValueError(target, to) ?? (p.from === undefined ? null : sweepValueError(target, p.from));
+      if (bad) return { ok: false, reason: bad };
+      e = { id, kind: 'sweep', at: 0, target: target.id, length, ...(p.from === undefined ? {} : { from: p.from }), to };
     } else {
       return { ok: false, reason: `There is no event kind called ${String(kind)}.` };
     }
@@ -941,6 +996,7 @@ export class ArrangementEditor {
       fill: ['at', 'style', 'length', 'into', 'crash'],
       rise: ['at', 'slot', 'bars', 'withFill', 'crash'],
       repeat: ['at', 'division', 'length'],
+      sweep: ['at', 'target', 'length', 'from', 'to'],
     };
     for (const k of Object.keys(props) as (keyof UpdateProps)[]) {
       if (!allowed[e.kind].includes(k)) return bad(`A ${e.kind} has no ${k} to change.`);
@@ -964,7 +1020,7 @@ export class ArrangementEditor {
         if (props.length !== 'bar' && props.length !== 'beat') return bad('A fill is a bar or a beat long.');
         n.length = props.length;
       } else {
-        if (!Number.isInteger(props.length) || (props.length as number) < 1) return bad('A repeat lasts at least one step.');
+        if (!Number.isInteger(props.length) || (props.length as number) < 1) return bad(`A ${e.kind} lasts at least one step.`);
         n.length = props.length;
       }
     }
@@ -989,6 +1045,26 @@ export class ArrangementEditor {
     if (has('division')) {
       if (props.division !== 4 && props.division !== 8 && props.division !== 16) return bad('A repeat divides by 4, 8 or 16.');
       n.division = props.division;
+    }
+    if (e.kind === 'sweep') {
+      const target = sweepTarget(has('target') ? props.target : e.target);
+      if (!target) return bad(`A sweep can't move ${String(props.target)}.`);
+      // Another control: its own end, from where it is. A filter's value says nothing about a fader.
+      if (target.id !== e.target) {
+        n.target = target.id;
+        n.to = target.to;
+        delete n.from;
+      }
+      for (const k of ['from', 'to'] as const) {
+        if (!has(k)) continue;
+        if (k === 'from' && (props.from === null || props.from === undefined)) {
+          delete n.from;
+          continue;
+        }
+        const why = sweepValueError(target, props[k]);
+        if (why) return bad(why);
+        n[k] = props[k];
+      }
     }
     const next = n as ArrangementEvent;
     // A move, or a change of grid (a fill's length, a repeat's division), snaps.
@@ -1038,9 +1114,10 @@ export class ArrangementEditor {
   }
 
   /** Apply `next` unless it adds a conflict. One undo step. */
-  private commit(next: Arrangement, selected: string | readonly string[] | null | undefined, refused: string): Result {
+  private commit(edited: Arrangement, selected: string | readonly string[] | null | undefined, refused: string): Result {
     const doc = this.working;
     if (!doc || !this.entry) return { ok: false, reason: 'No arrangement open.' };
+    const next = { ...edited, version: versionFor(edited.events) };
     const fresh = added(doc, next);
     if (fresh.length > 0) return { ok: false, reason: refused ? `${refused}: ${fresh[0]!.message}` : fresh[0]!.message };
     this.past.push(this.entry);

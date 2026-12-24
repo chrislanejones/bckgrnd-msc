@@ -15,6 +15,9 @@ import { verifyEngine } from './build-identity';
 import { usingStaticLibrary } from './api';
 import type { TrackArrangement } from './types';
 import { SCENE_PARAMS, STEMS, type ParamId } from './contract';
+import { dynamicsVector, type Dynamics } from './dynamics';
+import { level } from './loudness';
+import { sidechainVector, type Sidechain } from './sidechain';
 
 export type Deck = 'a' | 'b';
 
@@ -34,7 +37,26 @@ export type Telemetry = {
   clipped: boolean;
   /** The live deck's arrangement step (docs/ARRANGEMENT_PLAYBACK.md), -1 when none is playing. */
   arrangementStep: number;
+  /**
+   * The mix bus compressor's deepest gain reduction since the last frame, in dB (0 or
+   * negative), or null while it is bypassed or before this worklet reported one. A meter
+   * shows null as no reading, never as 0 dB.
+   */
+  dynamicsReduction: number | null;
+  /** The kick sidechain's deepest gain reduction on a target, by the same rule. */
+  sidechainReduction: number | null;
+  /** The loudest kick it heard, in dBFS after the fader (-160 for silence), or null. */
+  sidechainKey: number | null;
+  /**
+   * Loudness of the output (Night 25): LUFS over 400 ms, over 3 s and since playback
+   * started or Reset, and the highest true peak in dBTP over the same stretch. Null is no
+   * reading: silence, or a window not filled yet.
+   */
+  loudness: { momentary: number | null; shortTerm: number | null; integrated: number | null; truePeak: number | null };
 };
+
+/** A stage's reading: NaN (it did not run) or a frame without the slot is no reading. */
+const reading = (v: number | undefined): number | null => (v !== undefined && Number.isFinite(v) ? v : null);
 
 /** The telemetry frame's index for the last transport command the worklet handled. */
 const TELEMETRY_SERIAL = 15;
@@ -214,6 +236,7 @@ type WorkletMessage =
   | { type: 'patternsCancelResult'; deck: Deck; requestId: number; cancelled: boolean }
   | { type: 'buildCancelResult'; deck: Deck; requestId: number; cancelled: boolean }
   | { type: 'buildBase'; deck: Deck; requestId: number; values: number[] }
+  | { type: 'sweeps'; deck: Deck; values: number[] }
   | { type: 'gestureBeginResult'; deck: Deck; token: number; accepted: boolean }
   | { type: 'arrangementResult'; deck: Deck; refused: number };
 
@@ -231,6 +254,8 @@ const STALL_CHECK_MS = 250;
 type SceneEventListener = (events: readonly EngineEvent[]) => void;
 /** Where a running build has moved the live deck's base: 44 scene-vector values. */
 export type BuildBaseListener = (requestId: number, values: readonly number[]) => void;
+/** Where an arrangement's sweeps have moved `deck`: `[scene-vector slot, value]` pairs, flat. */
+export type SweepListener = (deck: Deck, pairs: readonly number[]) => void;
 /**
  * A scene-vector slot a mixer or effect setter wrote, and the value written: the slots
  * the engine's `touch` marks (`engine-core/src/build.rs`), told as the setter is called,
@@ -255,6 +280,7 @@ export class EngineHost {
   private errorListeners = new Set<ErrorListener>();
   private sceneListeners = new Set<SceneEventListener>();
   private buildBaseListeners = new Set<BuildBaseListener>();
+  private sweepListeners = new Set<SweepListener>();
   private sceneWriteListeners = new Set<SceneWriteListener>();
   /** `cancelScene` callers waiting on the worklet's answer, by request id. */
   private cancelWaiters = new Map<number, Array<(cancelled: boolean) => void>>();
@@ -287,6 +313,10 @@ export class EngineHost {
     peak: [0, 0],
     clipped: false,
     arrangementStep: -1,
+    dynamicsReduction: null,
+    sidechainReduction: null,
+    sidechainKey: null,
+    loudness: { momentary: null, shortTerm: null, integrated: null, truePeak: null },
   };
 
   private bootPromise: Promise<void> | null = null;
@@ -412,6 +442,10 @@ export class EngineHost {
         peak: [f[12] ?? 0, f[13] ?? 0],
         clipped: f[14] === 1,
         arrangementStep: f[16] ?? -1,
+        dynamicsReduction: reading(f[17]),
+        sidechainReduction: reading(f[18]),
+        sidechainKey: reading(f[19]),
+        loudness: { momentary: level(f[20]), shortTerm: level(f[21]), integrated: level(f[22]), truePeak: level(f[23]) },
       };
       for (const listener of this.listeners) listener(this.telemetry);
       return;
@@ -458,6 +492,10 @@ export class EngineHost {
     }
     if (message.type === 'buildBase') {
       for (const listener of this.buildBaseListeners) listener(message.requestId, message.values);
+      return;
+    }
+    if (message.type === 'sweeps') {
+      for (const listener of this.sweepListeners) listener(message.deck, message.values);
       return;
     }
     if (message.type === 'gestureBeginResult') {
@@ -1037,6 +1075,12 @@ export class EngineHost {
     return () => this.buildBaseListeners.delete(listener);
   }
 
+  /** Controls an arrangement's sweeps are moving, ~30 Hz. Returns an unsubscribe function. */
+  onSweeps(listener: SweepListener): () => void {
+    this.sweepListeners.add(listener);
+    return () => this.sweepListeners.delete(listener);
+  }
+
   /**
    * Every scene-vector write a setter makes, as it is made. A running Rise stops
    * driving a slot once it is written, so its follower keeps the written value even
@@ -1146,6 +1190,24 @@ export class EngineHost {
   setReverbDecay(value: number): void {
     this.wrote(fxSlot('fx.reverbDecay'), value);
     this.postParam('reverbDecay', { type: 'reverbDecay', value });
+  }
+
+  /**
+   * The mix bus compressor (Night 23): the project's whole setting, as one message. Not
+   * a scene parameter, so nothing here marks a scene modified.
+   */
+  setDynamics(d: Dynamics): void {
+    this.postParam('dynamics', { type: 'dynamics', values: Array.from(dynamicsVector(d)) });
+  }
+
+  /** The kick sidechain (Night 24): the project's whole setting, sent as the compressor's is. */
+  setSidechain(d: Sidechain): void {
+    this.postParam('sidechain', { type: 'sidechain', values: Array.from(sidechainVector(d)) });
+  }
+
+  /** Start the integrated loudness and true peak again. */
+  resetLoudness(): void {
+    this.post({ type: 'loudnessReset' });
   }
 
   /** Stereo width: 0 mono, 1 as mixed, 1.5 wider. */

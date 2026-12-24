@@ -1,0 +1,61 @@
+{
+  "$comment": "SHA-256 of WAV renders on Night 23 (compressor, no sidechain), without and with the Gentle Glue compressor. Written by tools/check-sidechain-render.mjs --write from a checkout of that commit, with its own renderer and engine. A project whose sidechain is off must reproduce every hash.",
+  "recordedWith": {
+    "appCommit": "4b66b773b90b6c1ee50b304cce22aff6476c9d81",
+    "engine": "0a19961fb945c2f4a498e2d828f1758ba519d512fe293dfe6e2e72ff47c1f048"
+  },
+  "renders": {
+    "plain": {
+      "track:warehouse": "4d0a6ecd06db613d59d9a0863466d15fb864cd5a74d183a8767e2b63a1e783aa",
+      "track:basement": "efbab0a97e9f83a8f146a83d95f28c3aee7c43fbe5e18bff7b6294b21a7b24b8",
+      "track:tunnel": "f117319bb4cfb8345700c92b2ddb5931e03b0bbbb2a4a1e6b11c874569cad566",
+      "track:drive": "1c2cecfecafa6e9623a4a987a59fdf678f28a0ce46469c9ebe07491be9e25942",
+      "track:glass": "e6597ce2d132c79ea6f4f696f50c41295d0ea67d78cea3643ea2ea69b86b43ef",
+      "track:acid": "22ab523887216b8d080f472c6cdaaf02fdacf6cfc02b76954a6b42739d922bbf",
+      "track:cipher": "8c60944000f511c3090f7afb3663c734c09342ba7a2f485f44b037ede37e94b9",
+      "track:boulevard": "86a72136239197eb40dfb39b54ec34a3eed5748198c749a919aa97d73afee1cc",
+      "track:rain": "09ea9a1e42c259666b216409f9d2c7ddb58a6572ee4068292fcf18ea653dc0e6",
+      "track:study": "d308983fea84ce71cb827712be4e4afc9ef2d95a77157d5596ba6a5ffd943688",
+      "track:porch": "184e9d6b7029022681f600f14a28bd4c29a1f15c218cafc7af73ae620dc5ae96",
+      "track:tape": "029f61b056d4942755b6cc1ae289d3ec3c33cdeffd65b90b4c127153eeb207c8",
+      "track:nightbus": "0190e5e9c0dde9c023c0641778679126146b40caa4b0ea2d9dc2d0886877f163",
+      "track:kettle": "e8ff038afc40986c2c56fc6da07d6d851ad35e9c4703facc2f2ac68bc89de9ad",
+      "track:southside": "6b31132059d8d57403aadbee5811062177534a20b068b4ec2abde47bae6c21ae",
+      "track:pirate": "09f5ea776aafb1eaf57646e27913969b7102071707cc2aada56833ec22624fa0",
+      "track:bricks": "31fccadc024ef5f1fac181c317c86283b8e2c961fd1b4a9196c4e3080df6829c",
+      "track:ravetape": "37dbbd5087abe96d92ee47878fbf9d9a8bc121723ab843082d39eb5e81af1dc8",
+      "track:lowtide": "97abc14759d316111ab95e6bbb94ce898873669bbeb78f7932cd9e703a3a5479",
+      "track:slipstream": "23214a4febf70f91c1b043084361dcb33d61a787fa968bf5fb0e9ef3253d28b4",
+      "release:edited": "90de34e2ad1e86a918cf5f1455351c6c1d342d50add8cb328cf49e8ce3957b45",
+      "release:silent": "5d5feae439275091428babe18c83e451fbdb51ed4774674416437731fe7ed4c4",
+      "arrangement:warehouse@44100": "b23aa951da59f51775edef083570180959ed98936131ce5f8d067597be30c641",
+      "arrangement:warehouse@48000": "efdb1a52cefe642c43dc047d9c5796e3320673dec33ce2116ba6104bd30cac58"
+    },
+    "gentle-glue": {
+      "track:warehouse": "40e4b8382f3428ae797a429bb768aeb5531e39fe7d567bdb20b22c309a2520f4",
+      "track:basement": "128e3536a43ec7e1e1f8b62419cdd08c20113e2c0c4ec9d60f8f54dbf7dd1b9d",
+      "track:tunnel": "425ff2a9e0442388a446ef57e78288803e0f58330e601fca9f3e8b4ab8a2ad91",
+      "track:drive": "42a8727f5707c008e571a79347d501bf2617db86adbc068087ecbdac944ff1fc",
+      "track:glass": "c4e537957cf6a6bc420ae10d692046aa2026655bad1adf33a30018a18304e9ce",
+      "track:acid": "1fd4e64647627aeec7b84bab798cf90ff1aff76afe331dcc74ab41b8241680af",
+      "track:cipher": "7a21f9956ebb99ad85cdcad45f40baf2e8648545df5811b21c40b522d5e81906",
+      "track:boulevard": "8fcfe243e113246ba9d1e55927673997a9fb955e896aee476a53b1bd90c685d3",
+      "track:rain": "cc569d2f87b902f5dced61a7a499ffc992b62497ae73cdee1a1ff6ca0b2aba0f",
+      "track:study": "e0a5617e8244280dabc730c3302ea1dd408f02ddd418bcbfbaa6a8e010bc89ea",
+      "track:porch": "30f238311f1229d79f6ec948c0657a767b036d458142906f929f34dfbd7a8ea6",
+      "track:tape": "4aedd3988f825beccd8c668f0bdb08b710a0f9056faf9b5ea2134df810036f57",
+      "track:nightbus": "de825405eba8c14ea93e9100292af363613670ad8574470a52fd2a3a8e0f3802",
+      "track:kettle": "bb76328e67634622027b08d18438761168f4da994cc17811b5fbcb0aae3ea22a",
+      "track:southside": "8032ca1374c0d0d904f715e764eedf0aba33d6ec3d330364599a7407e2d7e628",
+      "track:pirate": "47f4e60cb58e3da1cf004f87c9dfd6cf22453fb36a5f4cc3e6601abc22d5e8ed",
+      "track:bricks": "d4814f5fe21c7db948b1be7bfb16644d9ae768d5469e7d1fe59010b5d0aa6e0e",
+      "track:ravetape": "8feef4c2fcf0738623a5c08fe2e0099a4c053c8b9df485f1ba398496024cc678",
+      "track:lowtide": "1e32874a63d0f50c86cfbb7c03b23eed8de4ef7a3e3a0a19326d89d264c69968",
+      "track:slipstream": "d5418ea718353cfff5a6b41a61503954b9f9deb9d64fd96d02cb5f641bfc917d",
+      "release:edited": "175487a2332cc8596fb6857e3bba58e33472875b2b7c8833c454c7f3af723d19",
+      "release:silent": "5d5feae439275091428babe18c83e451fbdb51ed4774674416437731fe7ed4c4",
+      "arrangement:warehouse@44100": "e328bbd0dc2596f9d8530f45e7fb654b18c9f33cc002f73958f5fc6caca6bf97",
+      "arrangement:warehouse@48000": "2959a5890d046f7b7c65c81b790d2c1da4c07b3abfc192b11c8bd6210c9fe071"
+    }
+  }
+}

@@ -601,10 +601,197 @@ export async function arrangementChecks({ open, check }) {
         const l1 = await left();
         check(`${w}px editor: the inspector's ▶ nudges the selection (dragging is hard on a phone)`, l0 !== l1 && Boolean(l1), `${l0} -> ${l1}`);
       }
+      // Night 26: a sweep and its fields, with a start value (its widest), at this width.
+      await arr.getByRole('button', { name: 'Sweep', exact: true }).click();
+      await page.waitForSelector('.arrangement-marker[data-kind="sweep"][aria-current="true"]');
+      await arr.getByRole('combobox', { name: 'From', exact: true }).selectOption('set');
+      await arr.getByRole('slider', { name: 'Start value', exact: true }).waitFor();
+      await page.locator('.arrangement-inspector').scrollIntoViewIfNeeded();
+      const sw = await page.evaluate((min) => {
+        const a = document.querySelector('.arrangement');
+        const box = a.getBoundingClientRect();
+        const seen = [...a.querySelectorAll('.arrangement-inspector button, .arrangement-inspector select, .arrangement-inspector input')].filter((e) => e.getClientRects().length);
+        const lanes = document.querySelector('.arrangement-scroll').getBoundingClientRect();
+        return {
+          fields: seen.length,
+          // The phone's inspector scrolls: each field can be brought into view.
+          out: seen.filter((e) => { e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(); return b.left < box.left || b.right > box.right + 0.5 || b.bottom > box.bottom + 0.5; }).map((e) => e.getAttribute('aria-label') ?? e.id),
+          small: seen.filter((e) => e.getBoundingClientRect().height < min || e.getBoundingClientRect().width < min).map((e) => `${e.getAttribute('aria-label') ?? e.type} ${Math.round(e.getBoundingClientRect().height)}`),
+          lanes: Math.round(lanes.height), sheet: Math.round(box.height), pageW: document.documentElement.scrollWidth, pageH: document.documentElement.scrollHeight,
+        };
+      }, touch ? 44 : 20);
+      check(`${w}px sweep: every field is inside the sheet and ${touch ? '44px or more' : 'usable'}, and the lanes still show`,
+        sw.fields >= 5 && sw.out.length === 0 && sw.small.length === 0 && sw.lanes >= 40 && sw.pageW <= w && sw.pageH === closed.pageH, JSON.stringify(sw));
+      if (process.env.VERIFY_SHOTS) await page.screenshot({ path: `${process.env.VERIFY_SHOTS}/sweep-${w}.png` });
     } catch (e) {
       check(`${w}px arrangement: the walk-through ran to the end`, false, String(e.message).split('\n').slice(0, process.env.VERIFY_VERBOSE ? 14 : 1).join(' | '));
     }
     check(`${w}px arrangement: no page errors`, errors.length === 0, errors.join('; '));
+    await page.close();
+  }
+
+  // ---- Night 26: a phone on its side: the lanes and every sweep field can be reached. ---
+  {
+    const { page, errors } = await open(844, 390, { hasTouch: true, isMobile: true });
+    try {
+      await page.evaluate(() => localStorage.setItem('bckgrnd-msc:arrangement-open', 'open'));
+      await page.reload({ waitUntil: 'networkidle' });
+      const arr = page.locator('.arrangement');
+      await arr.getByRole('button', { name: 'Start an empty arrangement', exact: true }).tap();
+      await arr.getByRole('button', { name: 'Sweep', exact: true }).tap();
+      const r = await page.evaluate(() => {
+        const sheet = document.querySelector('.arrangement');
+        const reach = (e) => {
+          e.scrollIntoView({ block: 'nearest' });
+          const [a, b] = [e.getBoundingClientRect(), sheet.getBoundingClientRect()];
+          return a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5 && document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2)?.closest('.arrangement') === sheet;
+        };
+        const parts = [...sheet.querySelectorAll('.arrangement-marker, .arrangement-inspector select, .arrangement-inspector input, .arrangement-tools .arrangement-play')];
+        return { parts: parts.length, missed: parts.filter((e) => !reach(e)).map((e) => e.getAttribute('aria-label') ?? e.className) };
+      });
+      check('844x390 sweep: Play, the sweep and its fields can each be scrolled into the sheet', r.parts >= 6 && r.missed.length === 0, JSON.stringify(r));
+    } catch (e) {
+      check('844x390 sweep: the walk-through ran to the end', false, String(e.message).split('\n')[0]);
+    }
+    check('844x390 sweep: no page errors', errors.length === 0, errors.join('; '));
+    await page.close();
+  }
+
+  // ---- Night 26: sweeps at 1440 (ADR-040) --------------------------------------------
+  {
+    const { page, errors } = await open(1440, 1000);
+    const k = kit(page);
+    const arr = page.locator('.arrangement');
+    let at = 'take';
+    const ws = () => page.evaluate(() => window.__BCKGRND_ARRANGEMENT__().working);
+    const load = (lengthBars, events) => page.evaluate(([bars, evs]) => {
+      const ed = window.__BCKGRND_ARRANGEMENT__();
+      ed.load({ ...ed.working, version: evs.some((e) => e.kind === 'sweep') ? 2 : 1, lengthBars: bars, events: evs }, []);
+    }, [lengthBars, events]);
+    const status = () => page.locator('.arrangement-status').textContent();
+    try {
+      await k.play();
+      await k.record();
+      await k.pad(SPARSE).click();
+      await k.waitFor('scene');
+      await page.locator('.record-toggle').click();
+      await page.waitForFunction(() => window.__BCKGRND_RECORDING__.state() === 'stopped', null, RT);
+      await k.openTimeline();
+      check('sweep: a take has no Sweeps lane', (await page.locator('.arrangement-lane[data-lane="sweep"]').count()) === 0);
+      await arr.getByRole('button', { name: 'Arrange this take', exact: true }).click();
+      await page.waitForSelector('.arrangement[data-source="working"]');
+      await load(8, []);
+
+      at = 'insert';
+      const lane = page.locator('.arrangement-lane[data-lane="sweep"]');
+      await arr.getByRole('button', { name: 'Sweep', exact: true }).click();
+      const marker = lane.locator('.arrangement-marker');
+      check('sweep: + Sweep puts a filter sweep in its lane, named', (await marker.count()) === 1 && /^Sweep, Filter → .*Hz, bar 1 beat 1$/.test((await marker.first().getAttribute('aria-label')) ?? ''), await marker.first().getAttribute('aria-label'));
+
+      at = 'edit';
+      await arr.getByRole('combobox', { name: 'Control', exact: true }).selectOption('bass.volume');
+      const to = arr.getByRole('slider', { name: 'To', exact: true });
+      await to.focus();
+      const undo0 = await page.evaluate(() => window.__BCKGRND_ARRANGEMENT__().working.events[0].to);
+      for (let i = 0; i < 4; i += 1) await page.keyboard.press('PageUp');
+      const e1 = (await ws()).events[0];
+      check('sweep: another control starts at its own end; the slider sets it in the control\'s own words', undo0 === 0 && e1.target === 'bass.volume' && e1.to > 0 && e1.to < 1
+        && /%/.test((await arr.locator('.arrangement-sweep-readout').textContent()) ?? '') && /percent/.test((await to.getAttribute('aria-valuetext')) ?? ''), `${e1.to}, ${await to.getAttribute('aria-valuetext')}`);
+      const b = await to.boundingBox();
+      await page.mouse.move(b.x + b.width * 0.5, b.y + b.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + b.width * 0.8, b.y + b.height / 2, { steps: 6 });
+      const during = (await ws()).events[0].to;
+      await page.mouse.up();
+      const after = (await ws()).events[0].to;
+      await arr.getByRole('button', { name: 'Undo', exact: true }).click();
+      check('sweep: a drag is one edit, made as it ends', during === e1.to && after !== e1.to && (await ws()).events[0].to === e1.to, `${e1.to} / ${during} / ${after}`);
+      await arr.getByRole('combobox', { name: 'From', exact: true }).selectOption('set');
+      check('sweep: a start value can be set', (await ws()).events[0].from === 1 && (await arr.getByRole('slider', { name: 'Start value', exact: true }).count()) === 1);
+      await arr.getByRole('combobox', { name: 'Length', exact: true }).selectOption('32');
+      check('sweep: and its length', (await ws()).events[0].length === 32);
+
+      at = 'rows';
+      await load(8, [
+        { id: 'a', kind: 'sweep', at: 0, target: 'fx.filter', length: 32, to: 0.2 },
+        { id: 'b', kind: 'sweep', at: 16, target: 'bass.volume', length: 32, to: 0 },
+        { id: 'c', kind: 'sweep', at: 64, target: 'fx.width', length: 16, to: 0 },
+      ]);
+      await page.waitForFunction(() => document.querySelectorAll('.arrangement-marker[data-kind="sweep"]').length === 3, null, RT);
+      const rows = await page.evaluate(() => [...document.querySelectorAll('.arrangement-marker[data-kind="sweep"]')].map((m) => {
+        const t = m.closest('.arrangement-track').getBoundingClientRect(); const r = m.getBoundingClientRect();
+        return { top: Math.round(r.top - t.top), inside: r.bottom <= t.bottom + 0.5 };
+      }));
+      check('sweep: two at once take a row each, inside the lane; one after them goes back to the first', rows.length === 3 && rows[1].top > rows[0].top + 20 && rows[2].top === rows[0].top && rows.every((r) => r.inside), JSON.stringify(rows));
+      await marker.nth(2).click();
+      await arr.getByRole('combobox', { name: 'Control', exact: true }).selectOption('fx.filter');
+      await marker.nth(2).focus();
+      for (let i = 0; i < 4; i += 1) await page.keyboard.press('Shift+ArrowLeft');
+      check('sweep: two on one control can\'t overlap, and it says why', /does one sweep at a time/.test((await status()) ?? '') && (await ws()).events.find((e) => e.id === 'c').at >= 32, await status());
+
+      at = 'play';
+      // Four bars: the filter down over two, the bass out over all four, and Drop halfway.
+      await load(4, [
+        { id: 'f', kind: 'sweep', at: 0, target: 'fx.filter', length: 48, to: 0.1, from: 1 },
+        { id: 'b', kind: 'sweep', at: 0, target: 'bass.volume', length: 64, to: 0, from: 0.9 },
+        { id: 's', kind: 'scene', at: 16, slot: 'drop', crash: false },
+      ]);
+      const filter = page.getByRole('slider', { name: 'Cutoff', exact: true });
+      const bass = page.getByRole('slider', { name: 'Bass volume', exact: true });
+      const read = async () => [Number(await filter.inputValue()), Number(await bass.inputValue())];
+      // Night 28: what sweeps move is no edit until the arrangement stops. Edits made before
+      // and during it are, each with its own undo and its own recovery copy.
+      const revision = async () => Number(/r(\d+)/.exec((await page.getByRole('button', { name: /^Projects ·/ }).first().getAttribute('aria-label')) ?? '')?.[1] ?? NaN);
+      const recovery = () => page.evaluate(() => new Promise((done, fail) => {
+        const open = indexedDB.open('bckgrnd-projects');
+        open.onerror = () => fail(open.error);
+        open.onsuccess = () => {
+          const store = open.result.objectStoreNames[0];
+          const all = open.result.transaction(store).objectStore(store).getAll();
+          all.onsuccess = () => { open.result.close(); done(Math.max(0, ...all.result.map((r) => r.recovery?.revision ?? 0))); };
+        };
+      }));
+      await arr.getByRole('button', { name: 'Play the arrangement', exact: true }).click();
+      const stepAt = (n) => page.waitForFunction((want) => Number(document.querySelector('.arrangement-playhead')?.getAttribute('data-step') ?? -1) >= want, n, RT);
+      await stepAt(6);
+      const r1 = await read();
+      const rev1 = await revision();
+      await stepAt(12);
+      const [rev2, kept] = [await revision(), await recovery()];
+      check('sweep: while it sweeps, the project gains no revisions and its recovery copy is written', rev1 > 0 && rev2 === rev1 && kept === rev1, `r${rev1} -> r${rev2}, recovery r${kept}`);
+      await stepAt(28);
+      const r2 = await read();
+      check('sweep: the filter and the bass fader move on screen as it plays, through a scene landing', r2[0] < r1[0] && r2[1] < r1[1], `${r1} -> ${r2}`);
+      // The hand takes the bass; the filter carries on.
+      await bass.focus();
+      await page.keyboard.press('End');
+      const held = (await read())[1];
+      await stepAt(40);
+      const r3 = await read();
+      check('sweep: a fader moved by hand stays where it was put; the other sweep carries on', r3[1] === held && held > r2[1] && r3[0] < r2[0], `${r2} -> ${r3}, held ${held}`);
+      await page.waitForFunction(() => document.querySelector('.arrangement-status')?.textContent === 'Arrangement played to the end.', null, { timeout: 30_000 });
+      await page.waitForTimeout(200);
+      const r4 = await read();
+      // The Drop landing, the bass by hand, and the sweeps' own result: three, not one a sixteenth.
+      const rev4 = await revision();
+      check('sweep: the whole run is a handful of revisions', rev4 > rev1 && rev4 <= rev1 + 4, `r${rev1} -> r${rev4}`);
+      check('sweep: at the end the filter is at its target, the bass still by hand', r4[1] === held && Math.abs(r4[0] - Number(await filter.getAttribute('max')) * 0.1) <= Number(await filter.getAttribute('max')) * 0.011, `${r4}`);
+      await arr.getByRole('button', { name: 'Play the arrangement', exact: true }).click();
+      await stepAt(4);
+      await page.waitForFunction(() => document.querySelector('.arrangement-status')?.textContent === 'Arrangement played to the end.', null, { timeout: 30_000 });
+      await page.waitForTimeout(200);
+      const r5 = await read();
+      // One undo takes back everything the second run's sweeps did after Drop landed.
+      await page.locator('body').click({ position: { x: 2, y: 2 } });
+      await page.keyboard.press('Control+z');
+      await page.waitForTimeout(400);
+      const r6 = await read();
+      check('sweep: one undo takes the sweeps back whole', r6[1] > r5[1] && r6[0] !== r5[0], `${r5} -> ${r6}`);
+      check('sweep: played again, the bass goes all the way down', r5[1] === Number(await bass.getAttribute('min')), `${r5}`);
+    } catch (e) {
+      check('sweep: the walk-through ran to the end', false, `at ${at}: ${String(e.message).split('\n').slice(0, process.env.VERIFY_VERBOSE ? 14 : 2).join(' | ')}`);
+    }
+    check('sweep: no page errors', errors.length === 0, errors.join('; '));
     await page.close();
   }
 
