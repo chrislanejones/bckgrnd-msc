@@ -117,6 +117,12 @@ async function mix() {
   await page.waitForFunction(() => /Export cancelled/.test(document.querySelector('[data-testid="project-status"]')?.textContent ?? ''), null, T);
   check('mix: Cancel stops it', await group.getByRole('button', { name: 'Export stems' }).isEnabled());
 
+  // A browser out of room for Blobs still says how large one is, and fails on reading it.
+  await page.evaluate(() => { const read = Blob.prototype.arrayBuffer; Blob.prototype.arrayBuffer = function f() { Blob.prototype.arrayBuffer = read; return Promise.reject(new DOMException('gone', 'NotReadableError')); }; });
+  await group.getByRole('button', { name: 'Export stems' }).click();
+  await page.waitForFunction(() => /Export failed: There was no room/.test(document.querySelector('[data-testid="project-status"]')?.textContent ?? ''), null, T).then(() => true, () => false)
+    .then((ok) => check('mix: a file the browser had no room for is not called exported', ok));
+
   await page.getByRole('button', { name: 'Close projects' }).click();
   await page.getByRole('button', { name: 'Cut Kick', exact: true }).first().click();
   group = await openExport(page);

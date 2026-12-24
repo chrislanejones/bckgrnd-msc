@@ -56,6 +56,7 @@ step('compressor render (1.0 bypass bytes, presets, limiter)', 'node', ['tools/c
 step('sidechain render (Night 23 bypass bytes, presets, arrangement)', 'node', ['tools/check-sidechain-render.mjs']);
 step('loudness meter and export normalization', 'node', ['tools/check-loudness.mjs']);
 step('stem export (stems add up to the mix, ZIP)', 'node', ['tools/check-stems.mjs']);
+step('everything in 1.1 at once (limiter, stems, Panic, Stop)', 'node', ['tools/check-combined.mjs']);
 step('typecheck', process.execPath, ['node_modules/typescript/bin/tsc', '--noEmit']);
 step('lint', process.execPath, ['node_modules/eslint/bin/eslint.js', '.']);
 

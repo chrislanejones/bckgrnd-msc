@@ -6,6 +6,7 @@
  * use. Integrated and true peak cover one listen: they start again with playback, a new
  * track, or Reset. "—" is no reading (a window not filled yet, or
  * silence: anything under the standard's absolute gate, such as an echo's last tail).
+ * The legend says what each letter covers, since a touch screen shows no tooltips.
  */
 
 import { useEffect, useRef } from 'react';
@@ -40,7 +41,13 @@ export function LoudnessReadout() {
 
   return (
     <fieldset className="inspector-group inspector-loudness" aria-label="Loudness">
-      <legend className="inspector-legend">Loudness</legend>
+      <legend className="inspector-legend">
+        Loudness
+        <span className="inspector-fold-values">
+          <span className="sr-only">, </span>
+          M 0.4 s · S 3 s · I, TP since Reset
+        </span>
+      </legend>
       <div className="loudness-row">
         <dl className="loudness-values">
           {FIELDS.map(([key, tag, name, unit], i) => (

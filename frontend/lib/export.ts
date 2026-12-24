@@ -67,8 +67,9 @@ export async function exportArrangementWav(input: ArrangementRenderInput, settin
 
 /**
  * Night 27: render the stems of the mix or the arrangement and pack them in one ZIP, in a
- * folder called `folder`. No file when every stem is silent. Each chunk becomes a Blob as it arrives, so the audio waits in the
- * browser's own store rather than in this page's memory.
+ * folder called `folder`. No file when every stem is silent. Each chunk becomes a Blob as
+ * it arrives, so the audio leaves this page's heap. It is still in memory: Chromium kept
+ * nearly all of a 1.5 GB set in its browser process (NIGHT28_SPEC.md).
  */
 export async function exportStemsZip(input: StemRenderInput, folder: string, signal: AbortSignal, progress: (n: number) => void) {
   const wasm = await engineBytes(signal);
