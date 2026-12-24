@@ -739,10 +739,26 @@ export async function arrangementChecks({ open, check }) {
       const filter = page.getByRole('slider', { name: 'Cutoff', exact: true });
       const bass = page.getByRole('slider', { name: 'Bass volume', exact: true });
       const read = async () => [Number(await filter.inputValue()), Number(await bass.inputValue())];
+      // Night 28: what sweeps move is no edit until the arrangement stops. Edits made before
+      // and during it are, each with its own undo and its own recovery copy.
+      const revision = async () => Number(/r(\d+)/.exec((await page.getByRole('button', { name: /^Projects ·/ }).first().getAttribute('aria-label')) ?? '')?.[1] ?? NaN);
+      const recovery = () => page.evaluate(() => new Promise((done, fail) => {
+        const open = indexedDB.open('bckgrnd-projects');
+        open.onerror = () => fail(open.error);
+        open.onsuccess = () => {
+          const store = open.result.objectStoreNames[0];
+          const all = open.result.transaction(store).objectStore(store).getAll();
+          all.onsuccess = () => { open.result.close(); done(Math.max(0, ...all.result.map((r) => r.recovery?.revision ?? 0))); };
+        };
+      }));
       await arr.getByRole('button', { name: 'Play the arrangement', exact: true }).click();
       const stepAt = (n) => page.waitForFunction((want) => Number(document.querySelector('.arrangement-playhead')?.getAttribute('data-step') ?? -1) >= want, n, RT);
       await stepAt(6);
       const r1 = await read();
+      const rev1 = await revision();
+      await stepAt(12);
+      const [rev2, kept] = [await revision(), await recovery()];
+      check('sweep: while it sweeps, the project gains no revisions and its recovery copy is written', rev1 > 0 && rev2 === rev1 && kept === rev1, `r${rev1} -> r${rev2}, recovery r${kept}`);
       await stepAt(28);
       const r2 = await read();
       check('sweep: the filter and the bass fader move on screen as it plays, through a scene landing', r2[0] < r1[0] && r2[1] < r1[1], `${r1} -> ${r2}`);
@@ -756,12 +772,21 @@ export async function arrangementChecks({ open, check }) {
       await page.waitForFunction(() => document.querySelector('.arrangement-status')?.textContent === 'Arrangement played to the end.', null, { timeout: 30_000 });
       await page.waitForTimeout(200);
       const r4 = await read();
+      // The Drop landing, the bass by hand, and the sweeps' own result: three, not one a sixteenth.
+      const rev4 = await revision();
+      check('sweep: the whole run is a handful of revisions', rev4 > rev1 && rev4 <= rev1 + 4, `r${rev1} -> r${rev4}`);
       check('sweep: at the end the filter is at its target, the bass still by hand', r4[1] === held && Math.abs(r4[0] - Number(await filter.getAttribute('max')) * 0.1) <= Number(await filter.getAttribute('max')) * 0.011, `${r4}`);
       await arr.getByRole('button', { name: 'Play the arrangement', exact: true }).click();
       await stepAt(4);
       await page.waitForFunction(() => document.querySelector('.arrangement-status')?.textContent === 'Arrangement played to the end.', null, { timeout: 30_000 });
       await page.waitForTimeout(200);
       const r5 = await read();
+      // One undo takes back everything the second run's sweeps did after Drop landed.
+      await page.locator('body').click({ position: { x: 2, y: 2 } });
+      await page.keyboard.press('Control+z');
+      await page.waitForTimeout(400);
+      const r6 = await read();
+      check('sweep: one undo takes the sweeps back whole', r6[1] > r5[1] && r6[0] !== r5[0], `${r5} -> ${r6}`);
       check('sweep: played again, the bass goes all the way down', r5[1] === Number(await bass.getAttribute('min')), `${r5}`);
     } catch (e) {
       check('sweep: the walk-through ran to the end', false, `at ${at}: ${String(e.message).split('\n').slice(0, process.env.VERIFY_VERBOSE ? 14 : 2).join(' | ')}`);

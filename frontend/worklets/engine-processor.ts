@@ -212,6 +212,8 @@ const SCENE_FX_FILTER = 32;
 const EVENT_WIDTH = 5;
 /** Numbers per event in a posted `sceneEvents` message's `events`. */
 const POSTED_WIDTH = 4;
+/** `ARRANGEMENT_EVENT.ended` (arrangement-playback.ts). */
+const EVENT_ARRANGEMENT_ENDED = 71;
 /** `EVENT_CAPACITY` in engine-core/src/scheduler.rs: one drain empties the ring. */
 const EVENT_CAPACITY = 64;
 const EVENT_SCENE_APPLIED = 2;
@@ -985,6 +987,9 @@ class EngineProcessor extends AudioWorkletProcessor {
       for (let k = 0; k < n; k += 1) {
         const kind = buf[k * EVENT_WIDTH];
         const id = buf[k * EVENT_WIDTH + 1];
+        // Where the sweeps got to goes ahead of the news that their arrangement ended, or the
+        // host hears the last value after it has closed the run (Night 28).
+        if (kind === EVENT_ARRANGEMENT_ENDED) this.followSweeps(engine);
         // What an arrangement lands has no pending request here: its base is the mix now.
         if (id >= ARRANGEMENT_ID_BASE && (kind === EVENT_SCENE_APPLIED || kind === EVENT_BUILD_APPLIED)) {
           if (!this.mix && engine.base_into(this.baseBuf)) this.followScene(this.baseBuf);

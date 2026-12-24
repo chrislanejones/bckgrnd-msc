@@ -81,6 +81,27 @@ final class MobileFilesTest extends TestCase
         }
     }
 
+    /** Night 28: a set of stems is hundreds of MB on a phone that may be nearly full. */
+    public function test_an_unfinished_upload_is_taken_away_and_room_is_asked_for_first(): void
+    {
+        [$a, $b] = [(string) Str::uuid(), (string) Str::uuid()];
+        $send = fn (string $id, string $bytes) => $this->call('POST', "/api/mobile/files/outbox/{$id}?offset=0", [], [], [], ['CONTENT_TYPE' => 'application/octet-stream'], $bytes);
+        $send($a, 'RIFF')->assertOk();
+        $this->postJson("/api/mobile/files/outbox/{$a}/discard")->assertOk();
+        $this->assertDirectoryDoesNotExist($this->storage."/app/outbox/{$a}");
+        // One the page never took away goes when the next starts; a finished one stays.
+        $send($a, 'RIFF')->assertOk();
+        $send($b, 'RIFF')->assertOk();
+        $this->assertDirectoryDoesNotExist($this->storage."/app/outbox/{$a}");
+        $this->postJson("/api/mobile/files/outbox/{$b}/finish", ['name' => 'a.wav', 'size' => 4])->assertOk();
+        $send($a, 'RIFF')->assertOk();
+        $this->assertFileExists($this->storage."/app/outbox/{$b}/a.wav");
+        $this->postJson('/api/mobile/files/outbox/not-a-uuid/discard')->assertNotFound();
+
+        $this->postJson('/api/mobile/files/room', ['bytes' => 1])->assertOk();
+        $this->postJson('/api/mobile/files/room', ['bytes' => 1 << 60])->assertStatus(507);
+    }
+
     public function test_only_the_pickers_copy_can_be_read_back(): void
     {
         $dir = sys_get_temp_dir().'/bckgrnd-picked-'.Str::random(6).'/cache/picked-documents';

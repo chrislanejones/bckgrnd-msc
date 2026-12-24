@@ -100,12 +100,18 @@ document.addEventListener('click', (e) => {
 
 async function upload(blob, name) {
   const id = crypto.randomUUID();
-  for (let offset = 0; offset < blob.size || offset === 0; offset += CHUNK) {
-    const part = await blob.slice(offset, offset + CHUNK).arrayBuffer();
-    await api(`/api/mobile/files/outbox/${id}?offset=${offset}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: part,
-    });
-    if (blob.size === 0) break;
+  try {
+    for (let offset = 0; offset < blob.size || offset === 0; offset += CHUNK) {
+      const part = await blob.slice(offset, offset + CHUNK).arrayBuffer();
+      await api(`/api/mobile/files/outbox/${id}?offset=${offset}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: part,
+      });
+      if (blob.size === 0) break;
+    }
+  } catch (e) {
+    // Hundreds of MB on a phone that may be full: take it away now, not with the next export.
+    await api(`/api/mobile/files/outbox/${id}/discard`, { method: 'POST' }).catch(() => {});
+    throw e;
   }
   const done = await api(`/api/mobile/files/outbox/${id}/finish`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -143,15 +149,17 @@ function blobOf(href) {
 }
 
 async function deliver(href, name) {
+  let sheet = null;
   try {
     const blob = blobOf(href);
-    const sheet = offer(name, blob.size);
+    sheet = offer(name, blob.size);
     const file = await upload(blob, name);
     shell.note('upload', `${file.name} · ${blob.size} bytes`);
     sheet.ready(file);
   } catch (e) {
     shell.note('upload-error', e.message);
-    toast(`Couldn't save ${name}: ${e.message}`);
+    if (sheet) sheet.failed(e.message);
+    else toast(`Couldn't save ${name}: ${e.message}`);
   }
 }
 
@@ -247,6 +255,8 @@ function offer(name, bytes) {
       for (const b of buttons) b.disabled = false;
       buttons[0].focus();
     },
+    /** The file never got here: say so in the sheet, which covers everything else. */
+    failed(reason) { status.textContent = `Couldn't prepare it: ${reason}`; },
   };
 }
 

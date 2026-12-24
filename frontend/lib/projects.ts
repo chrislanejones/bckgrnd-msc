@@ -7,9 +7,12 @@ import { DEFAULT_RENDER } from './project-renderer';
 import { exportArrangementWav, exportProject, exportStemsZip } from './export';
 import { STEM_LANES } from './stem-writer';
 import type { StemRenderInput } from './stem-renderer';
-import { DEFAULT_ARRANGEMENT_RENDER, formatDuration, type ArrangementRenderInput, type ArrangementRenderSettings } from './arrangement-renderer';
+import { DEFAULT_ARRANGEMENT_RENDER, estimateArrangement, formatDuration, type ArrangementRenderInput, type ArrangementRenderSettings } from './arrangement-renderer';
 import type { Arrangement } from './arrangement';
 import { LOUDNESS_TARGETS, lufsText, peakText, type LoudnessResult } from './loudness';
+import type { Project } from './contract';
+import { fileNamePart } from './file-name';
+import { stemBytesUpTo } from './stem-renderer';
 import { isPending } from './scenes';
 import { nativeAction } from './native-projects';
 import { detectPlatform, download, type Platform } from './platform';
@@ -33,7 +36,7 @@ export function useProjects(inst: Instrument) {
   const [platform] = useState<Platform>(detectPlatform);
   const store = useRef(platform.store);
   // `pristine` is a track nobody has touched: nothing to save, recover or warn about.
-  const state = useRef({ id: crypto.randomUUID() as string, trackId: '', source: null as unknown, name: '', revision: 1, saved: 0, pristine: true, content: '' });
+  const state = useRef({ id: crypto.randomUUID() as string, trackId: '', source: null as unknown, name: '', revision: 1, saved: 0, pristine: true, content: '', project: null as Project | null });
   const isDirty = () => !state.current.pristine && state.current.saved !== state.current.revision;
   const loading = useRef(false), saving = useRef(false);
   const [noticeText, setNoticeText] = useState('');
@@ -64,11 +67,15 @@ export function useProjects(inst: Instrument) {
   // Any source load is a new composition, even the track already loaded: it resets the
   // edits, so it must not replace the recovery copy of the work it just discarded.
   if (p && !loading.current && (p !== seenProject.current || current.source !== inst.track)) {
-    seenProject.current = p;
     const content = canonical(p);
-    if (current.trackId !== p.trackId || current.source !== inst.track) {
-      Object.assign(current, { id: crypto.randomUUID(), trackId: p.trackId, source: inst.track, name: p.name, revision: 1, saved: 0, pristine: true, content });
-    } else if (current.content !== content) { current.content = content; current.revision++; current.pristine = false; }
+    const sameSource = current.trackId === p.trackId && current.source === inst.track;
+    // What a playing arrangement's sweeps move isn't an edit until it stops, so it is looked
+    // at again on every render until then: `seenProject` stays behind.
+    const sweeping = sameSource && current.content !== content && inst.swept.absorbs(current.project, p);
+    if (!sweeping) seenProject.current = p;
+    if (!sameSource) {
+      Object.assign(current, { id: crypto.randomUUID(), trackId: p.trackId, source: inst.track, name: p.name, revision: 1, saved: 0, pristine: true, content, project: p });
+    } else if (current.content !== content && !sweeping) { current.content = content; current.project = p; current.revision++; current.pristine = false; }
   }
   const dirty = isDirty();
   const blocked = inst.mixing ? 'Available after mix' : isPending(inst.sceneRequest) ? 'Waiting for scene confirmation' : inst.compare?.listening ? 'Keep current or exit comparison first' : null;
@@ -77,7 +84,10 @@ export function useProjects(inst: Instrument) {
   async function snapshot(): Promise<Snapshot> {
     const i = latest.current;
     if (!i.project || !i.track) throw new Error('No project is open.');
-    return snapshotOf({ ...i.project, name: state.current.name }, i.track, state.current.id, state.current.revision);
+    // A revision is one piece of music. While sweeps move the controls it is the one they
+    // started from; where they end up becomes the next revision.
+    const project = i.swept.absorbs(state.current.project, i.project) ? state.current.project! : i.project;
+    return snapshotOf({ ...project, name: state.current.name }, i.track, state.current.id, state.current.revision);
   }
   /**
    * `after` is the notice of a write that just succeeded: keep it, and add only that the list
@@ -93,9 +103,12 @@ export function useProjects(inst: Instrument) {
     }
   }
   useEffect(() => { void list().catch((e: Error) => setNotice(listUnavailable(e))); }, []);
+  // The revision says what there is to keep. `p` itself also moves with a sweep, many times a
+  // second, and would put the write off for as long as it plays.
+  const hasProject = !!p;
   const flushRecovery = useRef<(() => void) | null>(null);
   useEffect(() => {
-    if (!p || !dirty || loading.current || blocked) return;
+    if (!hasProject || !dirty || loading.current || blocked) return;
     // A fader drag is a revision per tick; hash and write once it settles.
     flushRecovery.current = () => {
       flushRecovery.current = null;
@@ -103,7 +116,7 @@ export function useProjects(inst: Instrument) {
     };
     const timer = window.setTimeout(() => flushRecovery.current?.(), RECOVERY_DELAY_MS);
     return () => { window.clearTimeout(timer); flushRecovery.current = null; };
-  }, [p, current.id, current.revision, dirty, blocked]);
+  }, [hasProject, current.id, current.revision, dirty, blocked]);
   // Leaving must not wait out the delay. Hidden comes first and leaves time to finish
   // the write; pagehide is the last chance, and the browser may still cut it short.
   useEffect(() => {
@@ -201,7 +214,7 @@ export function useProjects(inst: Instrument) {
       const revision = sourceChanged ? Math.max(s.revision, stored?.revision ?? 0) + 1
         : !stored ? s.revision : canonical(asCurrentVersion(stored.project)) === canonical(s.project) ? stored.revision : Math.max(s.revision, stored.revision + 1);
       seenProject.current = latest.current.project;
-      Object.assign(state.current, { id: s.id, trackId: s.project.trackId, source: latest.current.track, name: s.project.name, revision, saved: stored?.revision ?? 0, pristine, content: canonical(latest.current.project) });
+      Object.assign(state.current, { id: s.id, trackId: s.project.trackId, source: latest.current.track, name: s.project.name, revision, saved: stored?.revision ?? 0, pristine, content: canonical(latest.current.project), project: latest.current.project });
       setNotice(`Opened ${s.project.name} · r${s.revision} · stopped`);
       fileBehind.current = false;
       setSourceWarning(sourceChanged ? { id: s.id, text: `The ${s.project.trackId} track has changed in the library since ${s.project.name} was saved, so it may sound different. Your mix and edits are all here. Have a listen, then Save to keep it with the new track.` } : null);
@@ -220,8 +233,9 @@ export function useProjects(inst: Instrument) {
     let finish!: () => void; exportFinished.current = new Promise<void>((resolve) => { finish = resolve; });
     try {
       const file = await render(controller.signal);
+      controller.signal.throwIfAborted();
       if ('data' in file) {
-        const out = await platform.saveFile(file.data, file.name, file.type);
+        const out = await platform.saveFile(file.data, file.name, file.type, controller.signal);
         if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
       }
       setNotice(file.said);
@@ -251,7 +265,7 @@ export function useProjects(inst: Instrument) {
     const { snapshot: s, track, settings } = await captureMix();
     const result = await exportProject(s, track, settings, signal, setExportProgress);
     return {
-      data: result.wav.buffer as ArrayBuffer, name: `${s.project.name}-r${s.revision}.wav`, type: 'audio/wav',
+      data: result.wav.buffer as ArrayBuffer, name: `${fileNamePart(s.project.name)}-r${s.revision}.wav`, type: 'audio/wav',
       said: `Exported ${s.project.name} · r${s.revision} · ${formatDuration(result.frames / DEFAULT_RENDER.sampleRate)} WAV${loudnessNote(result.loudness)}`,
     };
   });
@@ -267,9 +281,10 @@ export function useProjects(inst: Instrument) {
     await exporting(async (signal) => {
       const input = await captureArrangement(working);
       const { snapshot: s } = input;
+      await platform.checkRoom(estimateArrangement(working, settings).bytes);
       const { blob, result } = await exportArrangementWav(input, { ...settings, normalize }, signal, setExportProgress);
       return {
-        data: blob, name: `${s.project.name}-arrangement-r${s.revision}.wav`, type: 'audio/wav',
+        data: blob, name: `${fileNamePart(s.project.name)}-arrangement-r${s.revision}.wav`, type: 'audio/wav',
         said: `Exported arrangement · ${result.lengthBars} bars · ${formatDuration(result.seconds)} · ${result.sampleRate / 1000} kHz WAV${loudnessNote(result.loudness)}${result.notes.length ? ` · ${result.notes[0]}` : ''}`,
       };
     });
@@ -284,7 +299,9 @@ export function useProjects(inst: Instrument) {
         ? { source: 'arrangement', input: await captureArrangement(working!), settings: { ...settings, normalize } }
         : { source: 'mix', ...await captureMix() };
       const s = input.source === 'mix' ? input.snapshot : input.input.snapshot;
-      const name = `${s.project.name}${settings ? '-arrangement' : ''}-r${s.revision}-stems`;
+      const name = `${fileNamePart(s.project.name)}${settings ? '-arrangement' : ''}-r${s.revision}-stems`;
+      await platform.checkRoom(stemBytesUpTo(input.source === 'mix' ? Math.round(input.settings.seconds * input.settings.sampleRate)
+        : estimateArrangement(input.input.arrangement, input.settings).frames));
       const { blob, result } = await exportStemsZip(input, name, signal, setExportProgress);
       if (!blob) return { said: 'Nothing to export: every stem is silent.' };
       const n = result.files.length;
@@ -368,7 +385,7 @@ export function useProjects(inst: Instrument) {
     mixSeconds: mixSeconds(inst.project?.params['transport.bpm'] ?? 120),
     maxExportBytes: platform.capabilities.maxExportBytes,
     cancelExport() { exportJob.current?.abort(); },
-    async projectFile() { try { const s = await snapshot(); download(JSON.stringify(s, null, 2), `${s.project.name}-r${s.revision}.bckgrnd.json`, 'application/json'); } catch (e) { setNotice((e as Error).message); } },
+    async projectFile() { try { const s = await snapshot(); download(JSON.stringify(s, null, 2), `${fileNamePart(s.project.name)}-r${s.revision}.bckgrnd.json`, 'application/json'); } catch (e) { setNotice((e as Error).message); } },
     async remove(id: string) {
       try {
         await store.current.remove(id);

@@ -23,6 +23,7 @@ export async function loadRenderSet(root) {
   ${has('loudness')}
   ${has('stem-renderer')}
   ${has('stem-writer')}
+  ${has('file-name')}
   `;
   const bundled = await build({
     stdin: { contents: entry, resolveDir: join(root, 'frontend/lib'), sourcefile: 'entry.ts', loader: 'ts' },

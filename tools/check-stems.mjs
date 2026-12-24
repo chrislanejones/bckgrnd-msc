@@ -127,10 +127,17 @@ if (part === 'rules') {
   quiet.wavs.forEach((w, s) => { for (let i = 44; i < w.length; i += 3) off = Math.max(off, Math.abs(pcm24(w, i) - pcm24(as.wavs[s], i) * gain)); });
   check('normalized: every stem gets the one gain, and the mix lands on the target', off < 3e-7 && quiet.loudness.normalize.reached && quiet.restarts === 0, `${quiet.loudness.normalize.gainDb} dB, off by ${off.toExponential(1)}`);
 
+  // Held by the ceiling and then turned down for a stem: the note gives the whole shortfall.
+  const held = await stems(mixInput(project('acid'), { startSeconds: 0, normalize: { targetLufs: -9, truePeakDbtp: -1 } }));
+  const short = (-9 - held.loudness.integratedLufs).toFixed(1);
+  check('a ceiling and a hot stem are both said, with the whole shortfall', held.trimDb < 0 && held.loudness.normalize.note.includes(`${short} LU under the target`) && /ceiling/.test(held.loudness.normalize.note), held.loudness.normalize.note);
+
   // An engine whose stems run hot: what a mix leaning on the limiter can do.
   class Hot extends wasm.Engine { stems_into(out) { const n = super.stems_into(out); for (let i = 0; i < n * 18; i++) out[i] *= 2; return n; } }
   const hot = await stems(plain, {}, Hot);
   const top = Math.max(...hot.files.map((f) => f.peak));
+  const names = [['../../AC/DC', '-..-AC-DC'], ['a:b?c', 'a-b-c'], ['..', 'bckgrnd-msc'], ['Night drive', 'Night drive'], ['Été 🎛', 'Été 🎛'], ['x. ', 'x'], ['n'.repeat(200), 'n'.repeat(80)]];
+  check('a project name makes no folders and nothing Windows refuses in a file name', names.every(([from, to]) => R.fileNamePart(from) === to), names.map(([from]) => R.fileNamePart(from)).join(' | '));
   check('a stem past full scale turns the whole set down together, in one more render', hot.restarts === 1 && hot.trimDb < 0 && top <= 1 && top > 0.998, `${hot.trimDb} dB, now ${top.toFixed(4)}`);
   check('and leaves no trace of the first', wellFormed(hot, plain.settings.sampleRate));
 

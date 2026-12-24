@@ -82,6 +82,33 @@ final class NativeExportTest extends TestCase
         $this->assertFileDoesNotExist($this->dir.'/app/last-export.json');
     }
 
+    private function native(string $action, array $body)
+    {
+        return $this->withHeader('X-Bckgrnd-Token', hash_hmac('sha256', 'bckgrnd-projects', 'test'))->postJson('/api/native/projects/'.$action, $body);
+    }
+
+    public function test_room_is_asked_for_and_an_abandoned_upload_can_be_taken_away(): void
+    {
+        $this->native('export-room', ['bytes' => 1])->assertOk();
+        $this->native('export-room', ['bytes' => 1 << 60])->assertStatus(422);
+        $this->assertStringContainsString('Not enough disk space', $this->native('export-room', ['bytes' => 1 << 60])->json('message'));
+        $this->part(0, 'RIFF'."\0\0\0\0".'WAVE')->assertOk();
+        $this->native('export-discard', ['id' => '../projects'])->assertStatus(422);
+        $this->assertCount(1, glob($this->dir.'/app/exports/*'));
+        $this->native('export-discard', ['id' => self::ID])->assertOk();
+        $this->assertSame([], glob($this->dir.'/app/exports/*'));
+    }
+
+    public function test_a_saved_export_is_not_called_failed_over_its_bookkeeping(): void
+    {
+        self::$answer = $this->dir.'/chosen.wav';
+        // Reveal Export's note can't be written: its place is a folder.
+        mkdir($this->dir.'/app/last-export.json/x', 0700, true);
+        $this->part(0, 'RIFF'."\0\0\0\0".'WAVE')->assertOk();
+        $this->finish(12)->assertOk()->assertJson(['path' => self::$answer]);
+        $this->assertSame(12, filesize(self::$answer));
+    }
+
     public function test_what_is_not_an_export_never_reaches_the_dialog(): void
     {
         self::$answer = $this->dir.'/chosen.zip';

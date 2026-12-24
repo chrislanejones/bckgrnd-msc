@@ -39,6 +39,16 @@ export async function exportProject(snapshot: Snapshot, source: TrackArrangement
 }
 
 /**
+ * A Blob is only a promise of its bytes. When the browser runs out of room for them it still
+ * has a size, and fails when read, so read the end before saying the export worked.
+ */
+async function checkReadable(blob: Blob, signal: AbortSignal) {
+  try { await blob.slice(-1).arrayBuffer(); }
+  catch { throw new Error('There was no room to keep the finished file. Free some space or export less at once.'); }
+  signal.throwIfAborted();
+}
+
+/**
  * Night 14: render the working arrangement to a WAV `Blob`. The worker streams the PCM
  * out a chunk at a time and keeps none of it; the chunks become the Blob's parts.
  */
@@ -51,6 +61,7 @@ export async function exportArrangementWav(input: ArrangementRenderInput, settin
   }, progress);
   const blob = new Blob([result.header as BlobPart, ...(parts as BlobPart[])], { type: 'audio/wav' });
   if (blob.size !== result.bytes) throw new Error(`The rendered file is ${blob.size} bytes, not the ${result.bytes} expected. Export discarded.`);
+  await checkReadable(blob, signal);
   return { blob, result };
 }
 
@@ -71,5 +82,6 @@ export async function exportStemsZip(input: StemRenderInput, folder: string, sig
   const zip = zipLayout(result.files.map((f) => ({ name: `${folder}/${stemFileName(f.lane)}`, size: f.bytes, crc: crc32Join(crc32(f.header), crcs[f.lane]!, f.bytes - f.header.length) })));
   const blob = new Blob([...result.files.flatMap((f, i) => [zip.headers[i] as BlobPart, f.header as BlobPart, ...parts[f.lane]!]), zip.end as BlobPart], { type: 'application/zip' });
   if (blob.size !== zip.bytes) throw new Error(`The ZIP is ${blob.size} bytes, not the ${zip.bytes} expected. Export discarded.`);
+  await checkReadable(blob, signal);
   return { blob, result };
 }

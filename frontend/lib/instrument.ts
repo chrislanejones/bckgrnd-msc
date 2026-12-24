@@ -120,6 +120,7 @@ import { STEM_ORDER, STEPS } from './stems';
 import { LANE_IDS, type LaneId, type ScenePatterns } from './patterns';
 import { usePatternWorkspace } from './workspace';
 import { useProjectHistory } from './project-history';
+import { SweptValues } from './swept-values';
 import type { Fill, LibraryResponse, Mix, StemId, TrackArrangement, TrackSummary } from './types';
 import {
   RecordingSession,
@@ -1980,7 +1981,10 @@ export function useInstrument() {
   }, []);
 
   const edited = project && track ? !sameMusic(project, projectFromTrack(track)) : false;
-  const projectHistory = useProjectHistory(project, historyEpoch, !!mixing || !!patterns.preview || !!compare?.listening || isPending(sceneRequest), patterns.undoLabel, (p) => {
+  const [playback, setPlayback] = useState<ArrangementPlayback>(IDLE_PLAYBACK);
+  const [swept] = useState(() => new SweptValues());
+  swept.playing = playback.status === 'playing';
+  const projectHistory = useProjectHistory(project, historyEpoch, !!mixing || !!patterns.preview || !!compare?.listening || isPending(sceneRequest), patterns.undoLabel, swept, (p) => {
     setBpm(p.params['transport.bpm']); setSwing(p.params['transport.swing']); setMaster(p.params['master.level']);
     setDynamics(dynamicsOf(p));
     setSidechain(sidechainOf(p));
@@ -2168,7 +2172,6 @@ export function useInstrument() {
   // The working arrangement compiled (arrangement-playback.ts) and played by the engine's
   // cue player on the live deck. The engine keeps the time; the host only sets the start,
   // follows what lands on screen, and says how it ended.
-  const [playback, setPlayback] = useState<ArrangementPlayback>(IDLE_PLAYBACK);
   /**
    * The document, compile and scene slots being played, to name what lands, and the deck
    * and its load generation: a landing from before a track or project load is ignored.
@@ -2203,9 +2206,10 @@ export function useInstrument() {
             e.kind === 'sweep' && sweepTarget(e.target)?.slot === slot ? [e.to, e.from ?? e.to] : []);
           pairs.push([slot, named.find((v) => Math.fround(v) === value) ?? value]);
         }
+        swept.show(pairs);
         showControlsRef.current(pairs);
       }),
-    [],
+    [swept],
   );
   useEffect(
     () =>
@@ -2282,6 +2286,7 @@ export function useInstrument() {
       sendMix(mix);
       showMix(mix);
       sweptByHand.current.clear();
+      swept.clear();
       playingDoc.current = { doc, compiled, slots: scenes.slots, deck: liveDeck, generation: generations.current[liveDeck] };
       setPlayback({ status: 'playing', step: -1, lengthSteps: compiled.lengthSteps, seconds: compiled.seconds, notes: compiled.notes, endedBy: null, message: null });
       try {
@@ -2492,6 +2497,8 @@ export function useInstrument() {
     loopBars,
     // project
     project,
+    /** What a playing arrangement's sweeps moved, which isn't an edit yet (swept-values.ts). */
+    swept,
     edited,
     patterns: { ...patterns, ...projectHistory },
     // scenes

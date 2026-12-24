@@ -182,11 +182,64 @@ async function layout(name, width, height, touch) {
   await context.close();
 }
 
+/**
+ * Night 28, desktop pages only (the static build has no bridge): the upload to PHP stops when
+ * the export is cancelled, before any Save dialog, and a failed one is taken away. The bridge
+ * is answered here; NativeExportTest covers the PHP side.
+ */
+async function desktopSaving() {
+  if ((await fetch(new URL('/api/tracks', baseUrl))).status === 404) return;
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  let calls = [], answer = {}, slow = 0;
+  await page.route(new URL('/', baseUrl).href, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace('<head>', '<head><meta name="bckgrnd-native-token" content="test">') });
+  });
+  await page.route('**/api/native/projects/**', async (route) => {
+    const action = new URL(route.request().url()).pathname.split('/').pop();
+    calls.push(action);
+    if (action === 'export-part' && slow) await new Promise((r) => setTimeout(r, slow));
+    const a = answer[action];
+    await route.fulfill(a ? { status: 422, json: { message: a } } : { json: action === 'list' ? [] : { ok: true } }).catch(() => {});
+  });
+  await page.goto(`${baseUrl}/`, { waitUntil: 'networkidle' });
+  await page.waitForSelector('article.stem');
+  const group = await openExport(page);
+  await group.getByRole('radio', { name: 'Stems' }).click();
+  const button = group.getByRole('button', { name: 'Export stems' });
+  const run = async (until, act) => {
+    calls = [];
+    await button.click();
+    await act?.();
+    await page.waitForFunction((t) => document.querySelector('[data-testid="project-status"]')?.textContent?.includes(t), until, T);
+    await button.waitFor({ state: 'visible' });
+    return calls.filter((c) => c.startsWith('export'));
+  };
+  const count = (c, name) => c.filter((x) => x === name).length;
+  answer = { 'export-room': 'Not enough disk space: this export can need 78 MB and 3 MB is free.' };
+  let c = await run('Not enough disk space');
+  check('desktop: no room is said before anything renders', c.length === 1, c.join(', '));
+  answer = { 'export-part': 'The disk is full. Free some space, then export again.' };
+  c = await run('The disk is full');
+  check('desktop: a failed upload is taken away and never reaches the Save dialog', count(c, 'export-discard') === 1 && count(c, 'export') === 0, c.join(', '));
+  answer = {}; slow = 300;
+  c = await run('Export cancelled', async () => {
+    await page.waitForRequest(/export-part/, T);
+    await group.getByRole('button', { name: /^Cancel export/ }).click();
+  });
+  check('desktop: Cancel stops the upload, takes it away and opens no Save dialog', count(c, 'export-part') <= 2 && count(c, 'export-discard') === 1 && count(c, 'export') === 0, c.join(', '));
+  slow = 0;
+  c = await run('Exported');
+  check('desktop: and the next export goes through', count(c, 'export') === 1 && count(c, 'export-part') > 2, `${count(c, 'export-part')} pieces`);
+  await context.close();
+}
+
 const guard = (name, f) => f().catch((e) => check(`${name}: ran to the end`, false, String(e.message).split('\n').slice(0, 3).join(' ')));
 // Nothing here is timed, so three pages at once: each renders in its own worker.
 const SIZES = [['1440x900', 1440, 900], ['1280x720', 1280, 720], ['1024x768', 1024, 768], ['390x844', 390, 844, true], ['360x780', 360, 780, true], ['844x390', 844, 390, true]];
 await Promise.all([
-  guard('mix', mix), guard('arrangement', arrangement),
+  guard('mix', mix), guard('arrangement', arrangement), guard('desktop', desktopSaving),
   (async () => { for (const [name, w, h, touch] of SIZES) await guard(name, () => layout(name, w, h, touch)); })(),
 ]);
 await browser.close();

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Support\Project\DiskRoom;
 use App\Support\Project\ExportUpload;
 use Illuminate\Support\Facades\File;
 use RuntimeException;
@@ -85,6 +86,25 @@ final class ExportUploadTest extends TestCase
         $this->exports->add(self::ID, 0, self::wav(100));
         $this->exports->add(self::OTHER, 0, self::wav(100));
         $this->assertCount(1, glob($this->dir.'/exports/*.part'));
+    }
+
+    /** Night 28: Laravel turns the full disk's warning into an exception, which skipped the clean-up. */
+    public function test_a_full_disk_is_said_in_words_and_keeps_nothing(): void
+    {
+        if (!is_writable('/dev/full')) $this->markTestSkipped('Needs /dev/full.');
+        $part = $this->dir.'/full.part';
+        symlink('/dev/full', $part);
+        $this->refuses('The disk is full', fn () => DiskRoom::append($part, str_repeat('x', 100_000)));
+        $this->assertFalse(is_link($part), 'nothing is left behind');
+    }
+
+    public function test_room_is_checked_first_and_an_abandoned_upload_counts_as_room(): void
+    {
+        $this->exports->add(self::ID, 0, self::wav(100));
+        $this->refuses('Not enough disk space', fn () => $this->exports->room(PHP_INT_MAX - DiskRoom::SPARE));
+        $this->assertSame([], glob($this->dir.'/exports/*.part'));
+        $this->exports->room(1);
+        $this->addToAssertionCount(1);
     }
 
     public function test_ids_and_sizes_are_checked(): void

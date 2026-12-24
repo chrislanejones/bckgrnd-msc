@@ -21,7 +21,7 @@ import {
   ARRANGEMENT_HELD_FRAMES, estimateArrangement, formatDuration, renderPass as arrangementPass, wavHeader, WAV_HEADER_BYTES,
   type ArrangementEngine, type ArrangementRenderInput, type ArrangementRenderSettings,
 } from './arrangement-renderer';
-import { withLoudness, type LoudnessResult } from './loudness';
+import { peakText, withLoudness, type LoudnessResult } from './loudness';
 import { renderPass as mixPass, type RenderSettings } from './project-renderer';
 import type { Snapshot } from './snapshot';
 import { STEM_BYTES_PER_FRAME, STEM_FORMAT, STEM_LANES, STEM_MAX_SECONDS, StemWriter, type StemChunk } from './stem-writer';
@@ -121,7 +121,9 @@ export async function renderStems(
   });
   if (trimDb && loudness?.normalize) {
     loudness.normalize = { ...loudness.normalize, gainDb: Math.round((loudness.normalize.gainDb + trimDb) * 100) / 100, reached: false,
-      note: `Under the target by ${(-trimDb).toFixed(1)} dB, so that no stem clips.` };
+      // The ceiling may have held the mix short already: say that too, and the whole shortfall.
+      note: loudness.integratedLufs === null ? loudness.normalize.note
+        : `${loudness.normalize.gainDb < loudness.normalize.targetLufs - (loudness.normalize.before.integratedLufs ?? 0) - 0.02 ? `Held by the ${peakText(loudness.normalize.truePeakDbtp)} ceiling, then turned down` : 'Turned down'} ${(-trimDb).toFixed(1)} dB so that no stem clips: ${(loudness.normalize.targetLufs - loudness.integratedLufs).toFixed(1)} LU under the target.` };
   }
   const bytes = WAV_HEADER_BYTES + result.frames * STEM_BYTES_PER_FRAME;
   const lanes = STEM_LANES.map((l, lane) => ({ lane, ...l, peak: peaks[lane]! }));

@@ -23,6 +23,18 @@ final class ExportUpload
 
     public function __construct(private readonly string $root) {}
 
+    /** Before a long render: room for the upload, once what an abandoned one left is gone. */
+    public function room(int $bytes): void
+    {
+        $this->clear();
+        DiskRoom::need($this->root, $bytes);
+    }
+
+    private function clear(): void
+    {
+        foreach (glob($this->root.'/*.part') ?: [] as $old) @unlink($old);
+    }
+
     public function add(string $id, int $offset, string $bytes): void
     {
         $part = $this->path($id);
@@ -30,14 +42,11 @@ final class ExportUpload
         if ($offset + strlen($bytes) > self::MAX_SIZE) throw new RuntimeException('That export is too large to save.');
         if ($offset === 0) {
             if (!is_dir($this->root) && !mkdir($this->root, 0700, true) && !is_dir($this->root)) throw new RuntimeException('Cannot make room for the export.');
-            foreach (glob($this->root.'/*.part') ?: [] as $old) @unlink($old);
+            $this->clear();
         }
         clearstatcache(true, $part);
         if ((is_file($part) ? filesize($part) : 0) !== $offset) throw new RuntimeException('The export arrived out of order. Try again.');
-        if (file_put_contents($part, $bytes, FILE_APPEND | LOCK_EX) !== strlen($bytes)) {
-            @unlink($part);
-            throw new RuntimeException('The disk is full. Free some space, then export again.');
-        }
+        DiskRoom::append($part, $bytes);
     }
 
     /**
@@ -58,6 +67,7 @@ final class ExportUpload
 
     public function saveTo(string $id, string $path): void
     {
+        DiskRoom::need(dirname(is_link($path) ? (realpath($path) ?: $path) : $path), (int) filesize($this->path($id)));
         ProjectFiles::copyToChosenFile($this->path($id), $path);
     }
 

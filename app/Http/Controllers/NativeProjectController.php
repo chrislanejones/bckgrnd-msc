@@ -50,6 +50,14 @@ class NativeProjectController
                 case 'update-file':
                     $data = $request->validate(['snapshot' => 'required|array']);
                     return response()->json(['path' => $files->updateLinkedFile($data['snapshot'])]);
+                case 'export-room':
+                    $data = $request->validate(['bytes' => 'required|integer|min:1']);
+                    (new ExportUpload(storage_path('app/exports')))->room($data['bytes']);
+                    return response()->json(['ok' => true]);
+                case 'export-discard':
+                    $data = $request->validate(['id' => 'required|uuid']);
+                    (new ExportUpload(storage_path('app/exports')))->discard($data['id']);
+                    return response()->json(['ok' => true]);
                 case 'export-part':
                     $data = $request->validate(['id' => 'required|uuid', 'offset' => 'required|integer|min:0']);
                     (new ExportUpload(storage_path('app/exports')))->add($data['id'], (int) $data['offset'], $request->getContent());
@@ -63,7 +71,9 @@ class NativeProjectController
                         if (!$path) return response()->json(['cancelled' => true]);
                         $exports->saveTo($data['id'], $path);
                     } finally { $exports->discard($data['id']); }
-                    ProjectFiles::atomicWrite(storage_path('app/last-export.json'), json_encode(['path' => $path], JSON_THROW_ON_ERROR));
+                    // Only for Reveal Export: the export is saved, so failing here must not say it wasn't.
+                    try { ProjectFiles::atomicWrite(storage_path('app/last-export.json'), json_encode(['path' => $path], JSON_THROW_ON_ERROR)); }
+                    catch (\Throwable $e) { report($e); }
                     return response()->json(['path' => $path]);
                 case 'reveal':
                     $path = storage_path('app/last-export.json');

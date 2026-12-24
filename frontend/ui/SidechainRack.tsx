@@ -123,6 +123,7 @@ export function SidechainRack({
             radio
             value={d.target}
             onPick={inst.setSidechainTarget}
+            disabled={!d.enabled}
             options={SIDECHAIN_TARGETS.map((t) => ({ value: t.id, label: t.label }))}
             title="Bass: the bass alone. Music: bass, stab, lead, pad and arp."
           />
