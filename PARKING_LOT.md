@@ -1169,3 +1169,21 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   (sound, no action)
 - **A new stage in the master chain must be modelled in `stems.rs`** too; the null tests catch it if
   it isn't. (engine)
+
+## Found on Night 28: 1.1 brought together (12-24-2026)
+
+- **Every compressor preset is quieter than Off**, by 2 to 5 LU, so a quick on/off comparison flatters
+  Off. Makeup gain would change every project that uses them. (sound, owner)
+- **Deep Pump holds the bass down between kicks** on fast tracks: about −3 dB on Ravetape, Acid Line,
+  Tunnel and Warehouse. Listen before changing the release. (sound, owner)
+- **The first kick of an export ducks slightly less than it does live**, because the compressor and
+  sidechain fade in over about 10 ms on a new engine. Fixing it changes exported bytes. (engine)
+- **Ten minutes of stems takes about 2 GB of browser memory** until it is saved. A computer or phone
+  with little memory may not manage it; no phone was tried. (hardware)
+- **The menu entry of the `.deb` has an empty link type** (`MimeType=x-scheme-handler/;`), from
+  NativePHP. It works, but a stricter desktop could refuse it. `prepare-native` could remove it. (packaging)
+- **The hosting image still has no variation catalog**, so its build id differs from the packages'. As
+  in rc.5. (packaging)
+- **An MCP server that is killed outright** while writing stems leaves a hidden `.bckgrnd-` folder beside
+  the destination. Cancelling cleans up. (tools)
+- **Three MCP audio tests can time out at 5 s** on a very busy machine. (tests)

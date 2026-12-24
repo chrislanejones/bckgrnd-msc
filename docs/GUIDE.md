@@ -484,6 +484,10 @@ sound like the mix.
   change.
 - If a stem would be too loud for a file on its own, all of them are turned down together, and
   the message says by how much.
+- **The desktop app checks for disk space first**, on its own disk and where you save. A long set
+  needs the space twice while it saves: up to about 3.2 GB for ten minutes at 48 kHz.
+- **A browser holds the whole set in memory** until it is saved. Ten minutes at 48 kHz took about
+  2 GB in Chromium. Close other tabs first, or export at 44.1 kHz.
 - Files are 24-bit stereo. The limit is ten minutes of music. Stems are large, about 17 MB a
   minute each, and a phone can save up to 768 MB at once, about five minutes.
 
@@ -509,6 +513,8 @@ the echo into a drop. Open the **Arrangement** drawer, make or open an arrangeme
 - For a shape, put sweeps end to end.
 - As it plays, the knobs and faders move. Move one yourself and it's yours until its next sweep.
   Low, Mid and High go together.
+- What the sweeps moved over a whole play is one step for Undo: undo once and the controls are
+  back where they were.
 - A scene that lands during a sweep changes everything else. On the sweep's last step, the scene
   wins.
 - After the end the control stays where the sweep left it, as after a scene.

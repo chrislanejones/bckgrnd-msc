@@ -1584,3 +1584,39 @@ deployed or merged. Details: [docs/NIGHT27_SPEC.md](docs/NIGHT27_SPEC.md); decis
 
 1. Chris: ADR-037 to ADR-041.
 2. Open a set of stems in a music program and listen, with the presets and sweeps still waiting.
+
+# Night 28: 1.1 brought together, refined and measured (12-24-2026)
+
+Nights 23 to 27 on one branch, from app `f83506c` and MCP `50448ec`. `main` hadn't moved, so there
+was nothing to merge. Nothing tagged, published, deployed or merged; the stacked pull requests stay
+open. Details: [docs/NIGHT28_SPEC.md](docs/NIGHT28_SPEC.md).
+
+| Commit | What |
+|---|---|
+| `2694843` | What the review of Nights 24 to 27 found: sweeps and Undo, recovery, full disks, Cancel, ZIP names |
+| `99a6fc0` | Measuring tools, a check of everything at once, the loudness heading; the commit the packages and the MCP come from |
+| MCP | Resync; ordinary permissions on the stems folder |
+| docs | Spec, guide, this log, parking lot, checklist; the installed-app check now exports stems |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| No preset tuned, engine untouched | The numbers raise questions only listening can answer |
+| What a sweep moves isn't an edit until the arrangement stops | Undo, revisions and recovery are for what a person did |
+| Check disk space before rendering | A full disk found after two minutes of work is too late |
+| Keep ten minutes and 768 MB | Ten minutes works, with memory to match. No phone evidence to change the other |
+| Test packages say `1.1.0-dev.28` | The repository still says rc.5, and these aren't it |
+
+## Results
+
+- Rust 470 / 1 ignored; PHPUnit 392 / 1 skipped; web steps 23/23, desktop steps 25/25; phone 51/51
+  and WebView 56/56 (emulation); MCP vitest 125/125, parity 74/74, packed stdio test passed.
+- Linux tar and `.deb` installed and driven in Xvfb; hosting image checked locally.
+- NOT RUN: listening, a real desktop session, phone, Windows, macOS, iOS, stems in a music program.
+
+## Next
+
+1. Chris: listen to the 27 matched files, then ADR-037 to ADR-041.
+2. Review the two integration pull requests. Close the stacked ones only after that.
+3. 1.0 first. A 1.1 release candidate comes after it.

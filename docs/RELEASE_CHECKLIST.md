@@ -375,6 +375,24 @@ Not part of 1.0. Stacked on Night 26; app `db86121`, MCP `50448ec`. Details:
 - [ ] A real phone (memory with a large set) and an installed desktop app (Save dialog). **NOT RUN**
 - [ ] Owner: ADR-041.
 
+## Night 28 — 1.1 brought together (12-24-2026)
+
+Not part of 1.0. Nights 23 to 27 on one branch; app `99a6fc0`, MCP synced from it. Details:
+[NIGHT28_SPEC.md](NIGHT28_SPEC.md). Nothing published, deployed, tagged or merged.
+
+- [x] Both repos reviewed as a whole; what was found is fixed. Same engine as Night 27, rebuilt here.
+- [x] Rust 470 / 1 ignored; PHPUnit 392 / 1 skipped; phone 51/51 and WebView 56/56 (emulation).
+- [x] Web steps 23/23, desktop steps 25/25, arrangement drawer at seven sizes.
+- [x] MCP vitest 125/125, parity 74/74, packed stdio test passed.
+- [x] Stem export: memory measured to ten minutes, disk full, cancel. Limits unchanged.
+- [x] Linux tar and `.deb` installed and driven on a virtual display; projects kept on reinstall.
+- [x] Hosting image: PHP 8.4, not root, presets read-only, desktop bridge off. Not deployed.
+- [ ] Listening: presets at matched loudness, sweeps, a set of stems in a music program. **NOT RUN**
+- [ ] A real desktop session (Fedora/KDE), upgrade from rc.5. **NOT RUN**
+- [ ] Pixel 5, Windows, macOS, iOS. **NOT RUN**
+- [ ] Owner: ADR-037 to ADR-041.
+- [ ] Owner: a 1.1 release candidate, after 1.0.
+
 ## 1.0 rollback guard (12-19-2026)
 
 Owner decision (Chris, 12-19-2026): before 1.0 ships, make it safe to roll back from 1.1 to 1.0

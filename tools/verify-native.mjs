@@ -128,15 +128,25 @@ try {
   const wav = join(dir, 'native-export.wav');
   await fileDialog('Export WAV', wav); await status('Exported ');
   const bytes = readFileSync(wav); assert.equal(bytes.toString('ascii', 0, 4), 'RIFF'); assert(bytes.subarray(44).some(b => b));
+  // The stems, handed to PHP in pieces and saved as one ZIP (Nights 27 and 28).
+  await page.getByRole('radio', { name: 'Stems', exact: true }).click();
+  await page.getByRole('button', { name: 'Export stems', exact: true }).click();
+  const zip = join(dir, 'native-stems.zip');
+  await poll(() => windowId('Export Stems'), 120000);
+  await fileDialog('Export Stems', zip); await status(' stems · ');
+  execFileSync('unzip', ['-tq', zip]);
+  const stems = execFileSync('unzip', ['-Z1', zip], { encoding: 'utf8' }).trim().split('\n');
+  assert(stems.length >= 8 && stems.every((f) => /^[^/]+\/\d .+\.wav$/.test(f)), stems.join(', '));
   // Files the person chose get ordinary permissions (this umask's default), never 0600.
   const probe = join(dir, 'umask-probe'); writeFileSync(probe, '');
   const mode = (path) => (statSync(path).mode & 0o777).toString(8);
   assert.equal(mode(savedFile), mode(probe), 'Save As file permissions');
   assert.equal(mode(wav), mode(probe), 'Exported WAV permissions');
+  assert.equal(mode(zip), mode(probe), 'Exported stems permissions');
   const diagnostics = await page.evaluate(async () => (await fetch('/api/native/projects/diagnostics', { method: 'POST', headers: { 'X-Bckgrnd-Token': document.querySelector('meta[name="bckgrnd-native-token"]').content } })).json());
   assert(diagnostics.php.startsWith('8.4.')); assert(!diagnostics.storage.startsWith(binary));
-  writeFileSync(join(dir, 'evidence.json'), JSON.stringify({ binary, checkoutHidden: !!process.env.BWRAP, diagnostics, savedFile, wav, bytes: bytes.length, modes: { savedFile: mode(savedFile), wav: mode(wav) } }, null, 2));
-  console.log(`PASS installed Linux: native import/cancel/save-as/export, edited drums+bass, Full → Drop → Cancel, failed-save close, keep-open/cancel-export quit, persistent reopen without autoplay. ${dir}`);
+  writeFileSync(join(dir, 'evidence.json'), JSON.stringify({ binary, checkoutHidden: !!process.env.BWRAP, diagnostics, savedFile, wav, bytes: bytes.length, zip, stems, modes: { savedFile: mode(savedFile), wav: mode(wav) } }, null, 2));
+  console.log(`PASS installed Linux: native import/cancel/save-as/export/stems, edited drums+bass, Full → Drop → Cancel, failed-save close, keep-open/cancel-export quit, persistent reopen without autoplay. ${dir}`);
 } finally {
   await quit();
   if (browser) await browser.close().catch(() => {});
