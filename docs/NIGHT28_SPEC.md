@@ -160,8 +160,8 @@ they can't be mistaken for rc.5; the repository still says 1.0.0-rc.5.
 | `bckgrnd-msc-1.1.0-dev.28.tar.xz` | `2ced6e3b69580ff139d20f326b499fccb501260a0452825d3c7840001c62bd12` |
 | `bckgrnd-msc_1.1.0-dev.28_amd64.deb` | `5d56f95ab5b9352ddac718907db23cba99239fcb6121ab1201341c70e5453f74` |
 
-**No durable copy.** They were built in a temporary container and go with it. Build them again at
-`99a6fc0`:
+**No public copy.** The tar was sent to Chris in the session. The `.deb` goes with the temporary
+container that built it. Build them again at `99a6fc0`; a rebuild may not match these checksums:
 
 ```bash
 pnpm install && pnpm run build:netlify && pnpm run build
