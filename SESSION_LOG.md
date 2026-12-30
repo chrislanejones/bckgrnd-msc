@@ -1620,3 +1620,23 @@ open. Details: [docs/NIGHT28_SPEC.md](docs/NIGHT28_SPEC.md).
 1. Chris: listen to the 27 matched files, then ADR-037 to ADR-041.
 2. Review the two integration pull requests. Close the stacked ones only after that.
 3. 1.0 first. A 1.1 release candidate comes after it.
+
+# Review of Nights 23 to 28 (12-30-2026)
+
+CodeRabbit read the eight stacked pull requests. What was real is fixed on the integration branch only;
+the stacked branches are as they were. Nothing merged, tagged, published or deployed.
+
+| Commit | What |
+|---|---|
+| `79891d3` | An arrangement without sweeps saves as version 1 |
+| `86c6e16`, `19eb5df` | Rack menus; finer loudness gate, the last samples' true peak, an honest missed-target note |
+| `46ec9d3` | Engine: a scene that starts during a sweep, a sweep that is stopped. Sweep keys and touch sizes |
+| `73e72c0` | Shared types resolve under Node's rules |
+| `d63e6f5` | Long names in any script, touch sizes in Projects, stems still on their loudness target |
+| MCP `8b5532a` | Resync from `d63e6f5`; the right renderer name; lengths checked by event kind; loudnorm's report |
+
+- Rust 474 / 1 ignored; PHPUnit 393 / 2 skipped (they need an ordinary user; both passed without root's
+  override); web steps 23/23, desktop steps 25/25; phone 51/51 and WebView 56/56 (emulation); MCP
+  vitest 128/128, parity 74/74, packed stdio test passed.
+- The Night 28 test packages are older than these fixes. No new ones were built.
+- NOT RUN: listening, a real desktop session, phone, tablet, Windows, macOS, iOS.
