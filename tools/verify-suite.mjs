@@ -69,6 +69,7 @@ if (target === 'web') {
     step('static browser: chords and melodic variation', 'node', ['tools/verify-ui-harmony.mjs', url]);
     step('static browser: compressor', 'node', ['tools/verify-ui-dynamics.mjs', url]);
     step('static browser: kick sidechain', 'node', ['tools/verify-ui-sidechain.mjs', url]);
+    step('static browser: matrices and held pads', 'node', ['tools/verify-ui-matrix.mjs', url]);
     step('static browser: loudness', 'node', ['tools/verify-ui-loudness.mjs', url]);
     step('static browser: stem export', 'node', ['tools/verify-ui-stems.mjs', url]);
   });
@@ -83,6 +84,7 @@ if (target === 'web') {
     step('chords and melodic variation', 'node', ['tools/verify-ui-harmony.mjs', url]);
     step('compressor', 'node', ['tools/verify-ui-dynamics.mjs', url]);
     step('kick sidechain', 'node', ['tools/verify-ui-sidechain.mjs', url]);
+    step('matrices and held pads', 'node', ['tools/verify-ui-matrix.mjs', url]);
     step('loudness', 'node', ['tools/verify-ui-loudness.mjs', url]);
     step('stem export', 'node', ['tools/verify-ui-stems.mjs', url]);
   });

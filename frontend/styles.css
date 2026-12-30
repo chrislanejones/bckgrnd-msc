@@ -2501,7 +2501,7 @@ body {
   box-shadow: var(--state-held-glow);
 }
 
-.pad[aria-pressed="true"] /* A label with a glyph lays out as one flex line no taller than the text, and the glyph
+/* A label with a glyph lays out as one flex line no taller than the text, and the glyph
    takes no pointer events, so a press always lands on the pad's own label. */
 .pad-label:has(.pad-icon) {
   display: inline-flex;
@@ -2521,10 +2521,6 @@ body {
   height: 0.75rem;
 }
 
-.pad-hint {
-  opacity: 0.8;
-}
-
 .pad-label {
   font-size: 0.8125rem;
   font-weight: 700;
@@ -2538,6 +2534,11 @@ body {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   opacity: 0.6;
+}
+
+/* The ink on a held pad needs more than the resting 0.6 to read. */
+.pad[aria-pressed="true"] .pad-hint {
+  opacity: 0.8;
 }
 
 /* Status: a dot and words, one per state in the stem vocabulary. */
@@ -3935,6 +3936,136 @@ body {
   line-height: 1.3;
 }
 
+/* The note, and Knobs or Matrix beside it (Night 29). The note's two lines are held, so a
+   preset change never moves the controls. */
+.setting-view {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: calc(2 * 1.3 * var(--text-label));
+}
+
+.setting-view > .segmented-block {
+  flex: none;
+}
+
+/* A matrix (Night 29): row names, then four cells across. The lit cell is filled acid with
+   a larger dot, its row and column tinted, so its place reads without the color. */
+.matrix-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.matrix-axis {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.matrix-axis-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.matrix-axis-value {
+  color: var(--color-fg);
+  font-weight: 700;
+}
+
+.matrix {
+  display: grid;
+  gap: 3px;
+}
+
+.matrix-row {
+  display: grid;
+  grid-template-columns: 3.25rem repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 3px;
+}
+
+.matrix-head,
+.matrix-corner {
+  font-size: var(--text-label);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.matrix-head {
+  color: var(--color-muted);
+}
+
+.matrix-head[role="columnheader"] {
+  text-align: center;
+}
+
+.matrix-head[data-on="yes"] {
+  color: var(--color-fg);
+  font-weight: 800;
+}
+
+.matrix-cell {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 1.75rem;
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+  color: var(--color-muted);
+}
+
+.matrix-cell[data-line="yes"] {
+  background: var(--state-active-tint);
+}
+
+.matrix-cell:not(:disabled):hover {
+  border-color: color-mix(in srgb, var(--color-acid) 40%, var(--color-line));
+}
+
+.matrix-cell[aria-selected="true"] {
+  border-color: var(--color-acid);
+  background: var(--color-acid);
+  color: var(--color-acid-ink);
+}
+
+.matrix-dot {
+  width: 0.25rem;
+  height: 0.25rem;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.matrix-cell[aria-selected="true"] > .matrix-dot {
+  width: 0.625rem;
+  height: 0.625rem;
+}
+
+.matrix[aria-disabled="true"] {
+  opacity: 0.4;
+}
+
+.matrix-cell:disabled {
+  cursor: not-allowed;
+}
+
+/* Bypassed, the pair is still shown, but nothing is on: no acid. */
+.matrix-cell:disabled[aria-selected="true"] {
+  border-color: var(--color-muted);
+  background: var(--color-muted);
+}
+
 .comp-meter {
   display: grid;
   grid-template-columns: auto 1fr 4.2rem;
@@ -4022,6 +4153,18 @@ body {
   .comp-reset {
     width: var(--control-md);
     height: var(--control-md);
+  }
+
+  .matrix-cell {
+    min-height: var(--control-md);
+  }
+}
+
+/* With a mouse the switch stands no taller than the note's two lines. */
+@media (pointer: fine) and (min-width: 900px) {
+  .setting-view .segment {
+    min-height: 1.5rem;
+    padding-block: 0;
   }
 }
 

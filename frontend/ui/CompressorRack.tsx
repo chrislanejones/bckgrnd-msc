@@ -14,8 +14,10 @@ import { ChevronRight } from 'lucide-react';
 import { DYNAMICS_DEFAULT, DYNAMICS_PRESETS, isDefaultDynamics, matchPreset, type DynamicsValueKey } from '../lib/dynamics';
 import type { Instrument } from '../lib/instrument';
 import { COMP_MAPPINGS, display } from '../lib/mappings';
+import { COMP_MATRIX } from '../lib/matrix';
 import { Knob } from './Knob';
-import { reductionMeter, SettingHead, StageMeter } from './settingRack';
+import { MatrixReadout, ParameterMatrix } from './ParameterMatrix';
+import { reductionMeter, SettingHead, SettingNote, StageMeter, type SettingView } from './settingRack';
 
 const MAIN: Array<[DynamicsValueKey, string]> = [
   ['thresholdDb', 'Threshold'],
@@ -23,6 +25,9 @@ const MAIN: Array<[DynamicsValueKey, string]> = [
   ['attackMs', 'Attack'],
   ['releaseMs', 'Release'],
 ];
+
+/** The main values the matrix doesn't set: they stay knobs beside it. */
+const MATRIX_REST = MAIN.filter(([id]) => id !== COMP_MATRIX.rows.id && id !== COMP_MATRIX.columns.id);
 
 const ADVANCED: Array<[DynamicsValueKey, string]> = [
   ['kneeDb', 'Knee'],
@@ -44,14 +49,19 @@ export function CompressorRack({
   inst,
   advancedOpen,
   onAdvancedOpen,
+  view,
+  onView,
 }: {
   inst: Instrument;
   advancedOpen: boolean;
   onAdvancedOpen: (open: boolean) => void;
+  view: SettingView;
+  onView: (view: SettingView) => void;
 }) {
   const d = inst.dynamics;
   const advancedId = useId();
   const noteId = useId();
+  const readoutId = useId();
   const preset = matchPreset(d);
   const presetName = preset ? preset.name : 'Custom';
   const state = d.enabled ? presetName : 'bypassed';
@@ -77,13 +87,24 @@ export function CompressorRack({
           onReset={inst.resetDynamics}
           canReset={!isDefaultDynamics(d)}
         />
-        <p className="comp-note">{preset && d.enabled ? PRESET_NOTES[preset.id] : '\u00a0'}</p>
+        <SettingNote view={view} onView={onView}>
+          {view === 'matrix' ? <MatrixReadout id={readoutId} matrix={COMP_MATRIX} values={d} /> : preset && d.enabled ? PRESET_NOTES[preset.id] : null}
+        </SettingNote>
         <span id={noteId} className="sr-only">
           {bypassNote}
         </span>
         <StageMeter enabled={d.enabled} meter={REDUCTION} />
+        {view === 'matrix' ? (
+          <ParameterMatrix
+            matrix={COMP_MATRIX}
+            values={d}
+            onPick={inst.setDynamicsValues}
+            disabled={!d.enabled}
+            describedBy={bypassNote ? `${readoutId} ${noteId}` : readoutId}
+          />
+        ) : null}
         <div className="knob-row comp-knobs">
-          {MAIN.map(([id, label]) => (
+          {(view === 'matrix' ? MATRIX_REST : MAIN).map(([id, label]) => (
             <Knob
               key={id}
               label={label}

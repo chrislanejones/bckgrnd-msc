@@ -266,6 +266,10 @@ function paintMutes(mask: Mask, drums: StemId[], music: StemId[]): Record<StemId
   return flags;
 }
 
+/** Several values of one setting changed together, each kept in its range. */
+const withEach = <T, K extends string>(setting: T, values: Partial<Record<K, number>>, withValue: (s: T, id: K, v: number) => T): T =>
+  (Object.entries(values) as Array<[K, number]>).reduce((next, [id, value]) => withValue(next, id, value), setting);
+
 export function useInstrument() {
   const [library, setLibrary] = useState<LibraryResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1586,6 +1590,11 @@ export function useInstrument() {
     setDynamics(withDynamicsValue(dynamicsRef.current, key, value));
   }
 
+  /** Two or more values as one edit (a matrix cell): one state change, one message, one undo. */
+  function setDynamicsValues(values: Partial<Record<DynamicsValueKey, number>>) {
+    setDynamics(withEach(dynamicsRef.current, values, withDynamicsValue));
+  }
+
   function setDynamicsEnabled(enabled: boolean) {
     setDynamics({ ...dynamicsRef.current, enabled });
   }
@@ -1608,6 +1617,11 @@ export function useInstrument() {
 
   function setSidechainValue(key: SidechainValueKey, value: number) {
     setSidechain(withSidechainValue(sidechainRef.current, key, value));
+  }
+
+  /** Two or more values as one edit, as the compressor's. */
+  function setSidechainValues(values: Partial<Record<SidechainValueKey, number>>) {
+    setSidechain(withEach(sidechainRef.current, values, withSidechainValue));
   }
 
   function setSidechainTarget(target: SidechainTarget) {
@@ -2404,10 +2418,12 @@ export function useInstrument() {
     setSwing,
     setMaster,
     setDynamicsValue,
+    setDynamicsValues,
     setDynamicsEnabled,
     applyDynamicsPreset,
     resetDynamics,
     setSidechainValue,
+    setSidechainValues,
     setSidechainTarget,
     setSidechainEnabled,
     applySidechainPreset,

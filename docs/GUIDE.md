@@ -371,6 +371,7 @@ never turns it on plays exactly as it did in 1.0.
 | Threshold | −60 to 0 dB. Louder than this gets turned down. |
 | Ratio | 1:1 (no compression) to 20:1. |
 | Attack / Release | How fast it clamps down (0.1–100 ms) and lets go (20–1000 ms). |
+| Knobs / Matrix | Set Threshold and Ratio with knobs, or together from a [grid](#knobs-or-matrix-version-11). |
 | Advanced: Knee | 0 dB is a hard knee; up to 12 dB eases in around the threshold. |
 | Advanced: Makeup | 0 to +12 dB back on after compression. The limiter still holds −0.3 dBFS. |
 | Advanced: Mix | How much of the compressed mix is blended with the dry one (Parallel uses 35%). |
@@ -410,6 +411,7 @@ exactly as before. The drums are never turned down.
 | Amount | The most it may turn down, 0 to 24 dB. |
 | Attack / Release | How fast it dips (0.1–100 ms) and comes back (20–1000 ms). A long release under a fast kick never quite comes back. |
 | Mix | Blends the ducked signal with the original. |
+| Knobs / Matrix | Set Amount and Release with knobs, or together from a [grid](#knobs-or-matrix-version-11). |
 | Advanced: Threshold, Ratio, Knee | How loud the kick must be, and how much of the Amount it earns. |
 | Advanced: Key filter | Takes the lowest notes out of what the detector hears (20–500 Hz). You never hear this filter. |
 
@@ -429,6 +431,26 @@ exactly as before. The drums are never turned down.
 - In a deck mix, each track ducks only to its own kick.
 - The MCP's ducking under a narration is separate and comes after: use both and the music
   dips for the kick and for the voice.
+
+## Knobs or Matrix (version 1.1)
+
+**Comp** and **Side** each have a **Knobs / Matrix** switch. The matrix is a grid of sixteen
+starting points for the two controls that shape the sound most:
+
+| Tab | Down the side | Across the top |
+|---|---|---|
+| Side | Amount: 2, 4, 6, 12 dB | Release: 60, 120, 180, 250 ms |
+| Comp | Threshold: −6, −12, −18, −24 dB | Ratio: 1.5, 2, 4, 8 to 1 |
+
+- Picking a cell sets both values at once, as one undo step. Everything else stays as it was,
+  and the other controls are still knobs beside it.
+- It is the same setting the knobs show. Turn a knob, pick a preset or undo, and the lit cell
+  follows. When a value isn't one of the cells, the corner says **Custom** and the exact
+  values are written beside the switch. Opening the matrix never changes them.
+- While the stage is bypassed the cells are disabled, as the knobs are. Turn it on first.
+- With a keyboard, the arrows, Home and End move between cells without changing the sound, and
+  **Enter** picks. Space is still play and stop.
+- Which view you use is remembered in this browser, for both tabs. It isn't part of a project.
 
 ## Loudness (version 1.1)
 

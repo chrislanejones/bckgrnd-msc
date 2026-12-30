@@ -23,8 +23,10 @@ import {
   type SidechainValueKey,
 } from '../lib/sidechain';
 import { Segmented } from './controls';
+import { SIDECHAIN_MATRIX } from '../lib/matrix';
 import { Knob } from './Knob';
-import { reductionMeter, SettingHead, StageMeter, type MeterSpec } from './settingRack';
+import { MatrixReadout, ParameterMatrix } from './ParameterMatrix';
+import { reductionMeter, SettingHead, SettingNote, StageMeter, type MeterSpec, type SettingView } from './settingRack';
 
 const MAIN: Array<[SidechainValueKey, string]> = [
   ['amountDb', 'Amount'],
@@ -32,6 +34,9 @@ const MAIN: Array<[SidechainValueKey, string]> = [
   ['releaseMs', 'Release'],
   ['mix', 'Mix'],
 ];
+
+/** The main values the matrix doesn't set: they stay knobs beside it. */
+const MATRIX_REST = MAIN.filter(([id]) => id !== SIDECHAIN_MATRIX.rows.id && id !== SIDECHAIN_MATRIX.columns.id);
 
 const ADVANCED: Array<[SidechainValueKey, string]> = [
   ['thresholdDb', 'Threshold'],
@@ -65,14 +70,19 @@ export function SidechainRack({
   inst,
   advancedOpen,
   onAdvancedOpen,
+  view,
+  onView,
 }: {
   inst: Instrument;
   advancedOpen: boolean;
   onAdvancedOpen: (open: boolean) => void;
+  view: SettingView;
+  onView: (view: SettingView) => void;
 }) {
   const d = inst.sidechain;
   const advancedId = useId();
   const noteId = useId();
+  const readoutId = useId();
   const preset = matchSidechainPreset(d);
   const state = d.enabled ? (preset?.name ?? 'Custom') : 'bypassed';
   const bypassNote = d.enabled ? '' : 'The sidechain is bypassed';
@@ -110,7 +120,9 @@ export function SidechainRack({
           onReset={inst.resetSidechain}
           canReset={!isDefaultSidechain(d)}
         />
-        <p className="comp-note">{preset && d.enabled ? PRESET_NOTES[preset.id] : '\u00a0'}</p>
+        <SettingNote view={view} onView={onView}>
+          {view === 'matrix' ? <MatrixReadout id={readoutId} matrix={SIDECHAIN_MATRIX} values={d} /> : preset && d.enabled ? PRESET_NOTES[preset.id] : null}
+        </SettingNote>
         <span id={noteId} className="sr-only">
           {bypassNote}
         </span>
@@ -130,7 +142,16 @@ export function SidechainRack({
         </div>
         <StageMeter enabled={d.enabled} meter={KICK} />
         <StageMeter enabled={d.enabled} meter={REDUCTION} />
-        <div className="knob-row comp-knobs">{MAIN.map(knob)}</div>
+        {view === 'matrix' ? (
+          <ParameterMatrix
+            matrix={SIDECHAIN_MATRIX}
+            values={d}
+            onPick={inst.setSidechainValues}
+            disabled={!d.enabled}
+            describedBy={bypassNote ? `${readoutId} ${noteId}` : readoutId}
+          />
+        ) : null}
+        <div className="knob-row comp-knobs">{(view === 'matrix' ? MATRIX_REST : MAIN).map(knob)}</div>
         <button
           type="button"
           className="comp-advanced-toggle"
