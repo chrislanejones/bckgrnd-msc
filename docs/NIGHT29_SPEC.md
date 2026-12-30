@@ -120,8 +120,8 @@ Run step by step in parallel, not through `verify:web` and `verify:desktop`, on 
 The new checks were tried against broken code: a pick made in two steps fails them, and so does
 Night 28's Repeat pad.
 
-The render, web and phone checks ran at `da1e676`; the desktop ones and both matrix runs at `a1cb418`.
-The two differ by one line, in a test.
+The desktop checks and both matrix runs were on `a1cb418`. The render, shared, other web and phone checks
+ran on the commit just before it was amended (not pushed), which differs by one line in the matrix test.
 
 ## The MCP needs a small resync
 
