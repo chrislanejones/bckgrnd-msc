@@ -86,14 +86,16 @@ export function SettingHead({
         <span className="sr-only">{title} preset</span>
         <select
           id={presetId}
-          value={preset ?? 'custom'}
+          value={enabled && preset ? preset : 'current'}
           onChange={(e) => {
-            if (e.target.value !== 'custom') onPreset(e.target.value);
+            if (e.target.value !== 'current') onPreset(e.target.value);
           }}
         >
-          {preset ? null : (
-            <option value="custom" disabled>
-              Custom
+          {/* Bypassed, the name shown is not the preset's own option, so picking that preset
+              is a change and turns the stage on. */}
+          {enabled && preset ? null : (
+            <option value="current" disabled hidden={preset !== null}>
+              {presets.find((p) => p.id === preset)?.name ?? 'Custom'}
             </option>
           )}
           {presets.map((p) => (

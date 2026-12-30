@@ -361,6 +361,7 @@ export function Segmented<T extends string | number>({
   title,
   radio = false,
   disabled = false,
+  describedBy,
 }: {
   label: string;
   /** A shorter word shown in place of the label; the full label stays the group's name. */
@@ -383,6 +384,8 @@ export function Segmented<T extends string | number>({
   /** A radio group rather than toggle buttons (see above). */
   radio?: boolean;
   disabled?: boolean;
+  /** The id of a note about the group, such as why it is disabled. */
+  describedBy?: string;
 }) {
   const id = useId();
   // With nothing checked, the first radio takes the group's one tab stop.
@@ -448,6 +451,7 @@ export function Segmented<T extends string | number>({
           className="segmented"
           role={radio ? 'radiogroup' : 'group'}
           aria-labelledby={id}
+          aria-describedby={describedBy}
           style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
         >
           {options.map(pill)}
