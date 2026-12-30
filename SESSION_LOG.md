@@ -1620,3 +1620,36 @@ open. Details: [docs/NIGHT28_SPEC.md](docs/NIGHT28_SPEC.md).
 1. Chris: listen to the 27 matched files, then ADR-037 to ADR-041.
 2. Review the two integration pull requests. Close the stacked ones only after that.
 3. 1.0 first. A 1.1 release candidate comes after it.
+
+# Night 29: 1.1's open items (12-30-2026)
+
+Five of Night 28's findings, on top of app `cc11163` and MCP `48f636d`, with the
+review fixes made there since (`86c6e16`, `d43e004`). Nothing tagged, published,
+deployed or merged. Details: [docs/NIGHT29_SPEC.md](docs/NIGHT29_SPEC.md).
+
+| Commit | What |
+|---|---|
+| `71eaeb6` | First kick, build id, link type |
+| `1426f50` | The Gentle Glue renders recorded again |
+| `28cbd36` | Merge of Night 28's review fixes; the commit the MCP is synced from |
+| MCP | Resync; scratch folders cleaned up after a stopped or killed server; test time limit |
+| docs | Spec, this log, parking lot, checklist |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Start settled only before an engine's first sample | Nothing is sounding, so there is nothing to click. Any later change still fades |
+| Leave the built-in glue's starting level | It would change every 1.0 export |
+| Leave old hidden folders alone | They don't say whose they are, and one could be in use |
+
+## Results
+
+- Rust 473 / 1 ignored; PHPUnit 392 / 1 skipped; app, web and desktop checks 33/33; phone 51/51 and
+  WebView 56/56 (emulation); MCP vitest 133/133, parity 74/74, packed stdio test passed.
+- NOT RUN: listening, devices, the full desktop package and Docker image from this commit.
+
+## Next
+
+1. Chris: listen, then ADR-037 to ADR-041.
+2. 1.0 first, then a 1.1 release candidate.

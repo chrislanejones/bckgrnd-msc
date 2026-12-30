@@ -393,6 +393,19 @@ Not part of 1.0. Nights 23 to 27 on one branch; app `99a6fc0`, MCP synced from i
 - [ ] Owner: ADR-037 to ADR-041.
 - [ ] Owner: a 1.1 release candidate, after 1.0.
 
+## Night 29 — 1.1's open items (12-30-2026)
+
+Not part of 1.0. On top of Night 28; app `28cbd36`, MCP synced from it. Details:
+[NIGHT29_SPEC.md](NIGHT29_SPEC.md). Nothing published, deployed, tagged or merged.
+
+- [x] An export's first kick is ducked as live playback ducks it. Renders with neither effect are
+  byte-identical to Night 23.
+- [x] No empty link type in the `.deb`; one build id for the packages and the hosting build.
+- [x] Rust 473 / 1 ignored; PHPUnit 392 / 1 skipped; phone 51/51 and WebView 56/56 (emulation).
+- [x] App, web and desktop checks 33/33; MCP vitest 133/133, parity 74/74, packed stdio test passed.
+- [ ] The full desktop package and Docker image, rebuilt from this commit. **NOT RUN**
+- [ ] Listening and devices, as under Night 28. **NOT RUN**
+
 ## 1.0 rollback guard (12-19-2026)
 
 Owner decision (Chris, 12-19-2026): before 1.0 ships, make it safe to roll back from 1.1 to 1.0

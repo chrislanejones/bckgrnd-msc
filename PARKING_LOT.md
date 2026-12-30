@@ -1176,14 +1176,18 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   Off. Makeup gain would change every project that uses them. (sound, owner)
 - **Deep Pump holds the bass down between kicks** on fast tracks: about −3 dB on Ravetape, Acid Line,
   Tunnel and Warehouse. Listen before changing the release. (sound, owner)
-- **The first kick of an export ducks slightly less than it does live**, because the compressor and
-  sidechain fade in over about 10 ms on a new engine. Fixing it changes exported bytes. (engine)
 - **Ten minutes of stems takes about 2 GB of browser memory** until it is saved. A computer or phone
   with little memory may not manage it; no phone was tried. (hardware)
-- **The menu entry of the `.deb` has an empty link type** (`MimeType=x-scheme-handler/;`), from
-  NativePHP. It works, but a stricter desktop could refuse it. `prepare-native` could remove it. (packaging)
-- **The hosting image still has no variation catalog**, so its build id differs from the packages'. As
-  in rc.5. (packaging)
-- **An MCP server that is killed outright** while writing stems leaves a hidden `.bckgrnd-` folder beside
-  the destination. Cancelling cleans up. (tools)
-- **Three MCP audio tests can time out at 5 s** on a very busy machine. (tests)
+- Fixed on Night 29: the first kick of an export, the empty link type in the `.deb`, the hosting
+  image's build id, the MCP's leftover folder and its test timeouts.
+
+## Found on Night 29: the open items (12-30-2026)
+
+- **A new engine's first kick isn't quite a long-idle one's**, by up to 0.03 of full scale, with
+  every effect off. The built-in glue starts at −120 dB and silence settles it at −180. It is 1.0's
+  sound, and changing it changes every export. (sound, no action)
+- **A fade never quite arrives.** In 32-bit numbers a glide to −30 dB stops about 0.001 dB short.
+  Fades to zero do arrive, so Off is exact. Inaudible. (engine, no action)
+- **The MCP carries the variation catalog without using or checking it.** `sync-engine` copies the
+  whole library folder, and the manifest no longer lists that part. Leave it out at a later sync.
+  (tools)
