@@ -31,7 +31,7 @@ reader refuses the same file.
 - **Amount is a ceiling.** Threshold, ratio and knee give the reduction; Amount caps it.
 - **It multiplies with the built-in pump** and does not replace it.
 - **Off and settled is not processed.** The output is then bit-identical to Night 23.
-  Switching fades over 10 ms, values glide over 20 ms. Stop and Panic clear the readings and
+  Switching fades over 10 ms (not before an engine's first sample; Night 29), values glide over 20 ms. Stop and Panic clear the readings and
   let the gain release by itself (ADR-037's rule). A track load keeps the setting.
 - **Engine API.** `set_sidechain(&[f32]) -> bool` takes the whole vector or refuses it whole.
   `take_sidechain_reduction()` and `take_sidechain_key()` return NaN while it did not run.

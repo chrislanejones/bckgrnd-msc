@@ -2,11 +2,13 @@
  * Night 24 (1.1): the kick sidechain, rendered offline on the built wasm engine.
  * docs/NIGHT24_SPEC.md, ADR-038.
  *
- * 1. Off is byte-identical to Night 23, with the compressor off and on. The fixed set
+ * 1. Off is byte-identical to Night 23, and with the compressor on, to Night 29 (whose
+ *    engine starts the compressor settled, which changed those renders). The fixed set
  *    (tools/render-set.mjs) must hash as `tests/fixtures/sidechain/night23-renders.json`
  *    records, for projects that hold a sidechain setting that is switched off. That file
  *    was written from a checkout of Night 23 (`4b66b77`), with its own renderer and
- *    engine. Projects with no `sidechain` at all are check-dynamics-render.mjs's set.
+ *    engine; `night29-renders.json` from Night 29, for projects with no sidechain at all, so
+ *    it also says that a sidechain set but off is the same as none. Projects with no `sidechain` at all are check-dynamics-render.mjs's set.
  * 2. On: every preset and target renders the same bytes twice, changes the render, and is
  *    never louder; a cut kick, silence and zero amount duck nothing; the arrangement
  *    render carries it at both rates, scene pattern lanes included, at exactly the plain
@@ -16,6 +18,7 @@
  * Usage:
  *   node tools/check-sidechain-render.mjs                              # check
  *   node tools/check-sidechain-render.mjs --write <file> --tree <dir>  # record from a Night 23 checkout
+ *   node tools/check-sidechain-render.mjs --write-glue <file>          # record the compressor half from this tree
  * Build the engine first (pnpm run build:engine).
  */
 
@@ -45,6 +48,18 @@ if (writeTo) {
   process.exit(0);
 }
 
+const glueTo = option('--write-glue');
+if (glueTo) {
+  const renders = { 'gentle-glue': await renderSet(withGlue) };
+  writeFileSync(glueTo, `${JSON.stringify({
+    $comment: 'SHA-256 of WAV renders on Night 29 with the Gentle Glue compressor and no sidechain. They differ from Night 23 because the compressor no longer fades in under the first 10 ms (docs/NIGHT29_OPEN_ITEMS.md). Written by tools/check-sidechain-render.mjs --write-glue. A project whose sidechain is off must reproduce every hash.',
+    recordedWith: { engine: engineHash },
+    renders,
+  }, null, 2)}\n`);
+  console.log(`wrote ${Object.keys(renders['gentle-glue']).length} hashes (engine ${engineHash})`);
+  process.exit(0);
+}
+
 const failures = [];
 const check = (name, ok, detail) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
@@ -52,17 +67,18 @@ const check = (name, ok, detail) => {
 };
 const db = (ratio) => 20 * Math.log10(ratio);
 
-// ---- 1. Off is byte-identical to Night 23 --------------------------------------------
-const record = JSON.parse(readFileSync(join(root, 'tests/fixtures/sidechain/night23-renders.json'), 'utf8'));
+// ---- 1. Off changes nothing ----------------------------------------------------------
+const recordOf = (night) => JSON.parse(readFileSync(join(root, `tests/fixtures/sidechain/night${night}-renders.json`), 'utf8'));
 const setButOff = {
   enabled: false, target: 'bass', amountDb: 24, attackMs: 0.1, releaseMs: 900, mix: 0.4,
   thresholdDb: -60, ratio: 20, kneeDb: 0, keyHpfHz: 200,
 };
-for (const [name, withProject] of [['plain', (p) => p], ['gentle-glue', withGlue]]) {
+for (const [name, night, withProject] of [['plain', 23, (p) => p], ['gentle-glue', 29, withGlue]]) {
+  const record = recordOf(night);
   const got = await renderSet((p) => ({ ...withProject(p), sidechain: setButOff }));
   const want = record.renders[name];
   const differ = Object.keys(want).filter((k) => got[k] !== want[k]);
-  check(`set but off, ${name}: all ${Object.keys(want).length} renders byte-identical to Night 23 (engine ${record.recordedWith.engine.slice(0, 8)}…, now ${engineHash.slice(0, 8)}…)`,
+  check(`set but off, ${name}: all ${Object.keys(want).length} renders byte-identical to Night ${night} (engine ${record.recordedWith.engine.slice(0, 8)}…, now ${engineHash.slice(0, 8)}…)`,
     differ.length === 0 && Object.keys(got).length === Object.keys(want).length, differ.join(', '));
 }
 
@@ -121,7 +137,7 @@ for (const sampleRate of [44100, 48000]) {
   const a = await go(duck), b = await go(duck);
   const c = await go(bare);
   check(`arrangement @${sampleRate}: same bytes twice, not the plain one, exactly its length`,
-    arrangementSha(a) === arrangementSha(b) && arrangementSha(c) === record.renders.plain[`arrangement:warehouse@${sampleRate}`]
+    arrangementSha(a) === arrangementSha(b) && arrangementSha(c) === recordOf(23).renders.plain[`arrangement:warehouse@${sampleRate}`]
     && arrangementSha(a) !== arrangementSha(c) && a.frames === c.frames && a.musicFrames === c.musicFrames, `${a.frames} frames`);
 }
 {

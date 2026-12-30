@@ -15,7 +15,8 @@
 //! - **Bypass is identity.** Off and settled, [`BusCompressor::idle`] is true and the
 //!   master does not call it at all, so a project without dynamics renders bit for bit
 //!   as it did before this stage existed. Turning it on or off crossfades over
-//!   [`BYPASS_GLIDE`]; threshold, ratio, knee, makeup and mix glide over
+//!   [`BYPASS_GLIDE`], except before an engine's first sample, where there is nothing to
+//!   fade from ([`BusCompressor::settle`]); threshold, ratio, knee, makeup and mix glide over
 //!   [`PARAM_GLIDE`]; attack and release take effect at once (they are rates, so a
 //!   change cannot step the signal).
 //! - **Real-time safe.** Fixed-size state, no allocation, no locks, no logging. A
@@ -182,6 +183,15 @@ impl BusCompressor {
         self.attack_coef = ballistic(values[ATTACK_MS], sr);
         self.release_coef = ballistic(values[RELEASE_MS], sr);
         self.reduction = 0.0;
+    }
+
+    /// Finish every fade and glide at once. For an engine that has rendered nothing yet
+    /// ([`crate::Engine::set_dynamics`]): an export's first kick is then compressed as the
+    /// same kick is live, where the fade was over long before Play.
+    pub fn settle(&mut self) {
+        let values = self.values;
+        self.settle_to(&values);
+        self.blend.settle();
     }
 
     /// The setting as last accepted.
