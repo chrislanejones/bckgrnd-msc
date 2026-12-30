@@ -1178,6 +1178,8 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   Tunnel and Warehouse. Listen before changing the release. (sound, owner)
 - **Ten minutes of stems takes about 2 GB of browser memory** until it is saved. A computer or phone
   with little memory may not manage it; no phone was tried. (hardware)
+- **On a wide touch screen the transport runs off the right edge**, by 4 px at 1180 wide and 16 px at
+  1280: the touch sizes don't quite fit the desktop row. Older than 1.1; a mouse doesn't show it. (layout)
 - Fixed on Night 29: the first kick of an export, the empty link type in the `.deb`, the hosting
   image's build id, the MCP's leftover folder and its test timeouts.
 

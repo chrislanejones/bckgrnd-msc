@@ -430,6 +430,9 @@ exactly as before. The drums are never turned down.
 - The MCP's ducking under a narration is separate and comes after: use both and the music
   dips for the kick and for the voice.
 
+Like the compressor, it is saved with the project, undoes, stays when you change tracks,
+and is not changed by scenes, fills, takes or arrangements.
+
 ## Loudness (version 1.1)
 
 The master meter shows peaks. **Loudness** shows how loud the music sounds, in LUFS, the
@@ -443,7 +446,7 @@ tab, so you can compare a setting on and off at the same loudness.
 | I | Integrated: the whole listen, with quiet stretches left out |
 | TP | True peak: the highest level so far, between the samples too, in dBTP |
 
-**I** and **TP** start again when you press Play, start an arrangement, load a track, finish an
+**I** and **TP** start again when you press Play or Cue, start an arrangement, load a track, finish an
 auto mix, or press Reset. Stop keeps them. **—** means there is nothing to read yet, or silence.
 
 ### Exporting at a loudness
@@ -490,9 +493,6 @@ sound like the mix.
   2 GB in Chromium. Close other tabs first, or export at 44.1 kHz.
 - Files are 24-bit stereo. The limit is ten minutes of music. Stems are large, about 17 MB a
   minute each, and a phone can save up to 768 MB at once, about five minutes.
-
-Like the compressor, it is saved with the project, undoes, stays when you change tracks,
-and is not changed by scenes, fills, takes or arrangements.
 
 ## Sweeps in an arrangement (version 1.1)
 

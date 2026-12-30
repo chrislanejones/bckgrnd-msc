@@ -396,7 +396,7 @@ Not part of 1.0. Nights 23 to 27 on one branch; app `99a6fc0`, MCP synced from i
 ## Night 29 — 1.1's open items (12-30-2026)
 
 Not part of 1.0. On top of Night 28; app `28cbd36`, MCP synced from it. Details:
-[NIGHT29_SPEC.md](NIGHT29_SPEC.md). Nothing published, deployed, tagged or merged.
+[NIGHT29_OPEN_ITEMS.md](NIGHT29_OPEN_ITEMS.md). Nothing published, deployed, tagged or merged.
 
 - [x] An export's first kick is ducked as live playback ducks it. Renders with neither effect are
   byte-identical to Night 23.

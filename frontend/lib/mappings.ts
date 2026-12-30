@@ -39,6 +39,21 @@ export type Mapping = {
   keyStep: number;
 };
 
+/** Where a key press takes a control: `delta` along its travel, and always to another value.
+    Where the mapping snaps to a step coarser than that (Makeup's 0.5 dB, or a value held at a
+    snap point), one step would land back on the same value, so it keeps going the same way to
+    the next value it can hold, or the end of the range. */
+export function keyStepped(mapping: Mapping, value: number, delta: number): number {
+  const q = (v: number) => (mapping.quantize ? mapping.quantize(v) : v);
+  const from = q(value);
+  let n = mapping.toNorm(value);
+  for (let i = 0; i < 10_000; i += 1) {
+    n = clamp01(n + delta);
+    if (Math.abs(q(mapping.fromNorm(n)) - from) > 1e-6 || n <= 0 || n >= 1) break;
+  }
+  return mapping.fromNorm(n);
+}
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const clamp01 = (v: number) => clamp(v, 0, 1);
 

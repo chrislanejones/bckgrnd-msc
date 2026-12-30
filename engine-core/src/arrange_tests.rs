@@ -452,6 +452,39 @@ fn a_scene_inside_a_sweep_moves_everything_else_and_one_on_its_last_step_wins() 
 }
 
 #[test]
+fn a_scene_launched_now_between_steps_leaves_a_swept_control_alone() {
+    let mut e = loaded(48_000.0, &sweep(0, FILTER, 16, 0.1, Some(0.9)), 48);
+    e.arrangement_play();
+    assert!(near(base_at(&mut e, 8)[FILTER], 0.5));
+    // Off the grid: the next sixteenth is still to come.
+    render(&mut e, 256, 128);
+    assert_eq!(e.queue_scene(7, 0, &scene(0.9)), 0);
+    render(&mut e, 128, 128);
+    assert_eq!(e.arrangement_step(), 8.0, "still between steps");
+    let v = e.base();
+    assert_eq!(v[0], 0.9, "the scene landed");
+    assert!(near(v[FILTER], 0.5), "the filter never left its sweep");
+    assert!(near(base_at(&mut e, 12)[FILTER], 0.3));
+}
+
+#[test]
+fn a_rise_called_off_between_steps_leaves_a_swept_control_alone() {
+    let mut e = loaded(48_000.0, &sweep(0, FILTER, 64, 0.1, Some(0.9)), 96);
+    e.arrangement_play();
+    base_at(&mut e, 4);
+    assert_eq!(e.queue_build(7, 2, &scene(0.9), &[]), 0);
+    let at = base_at(&mut e, 32);
+    assert!(near(at[FILTER], 0.5));
+    assert!(e.active_build().is_some() && at[0] != 0.1);
+    render(&mut e, 256, 128);
+    let before = e.base();
+    assert!(e.cancel_build(7));
+    let v = e.base();
+    assert_ne!(v[0], before[0], "the kick went back");
+    assert!(near(v[FILTER], 0.5), "the filter never left its sweep");
+}
+
+#[test]
 fn sweeps_meet_end_to_end_and_start_from_a_landing_scene_or_rise() {
     let cues = [
         sweep(0, FILTER, 8, 0.2, Some(1.0)),

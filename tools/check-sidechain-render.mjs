@@ -52,7 +52,7 @@ const glueTo = option('--write-glue');
 if (glueTo) {
   const renders = { 'gentle-glue': await renderSet(withGlue) };
   writeFileSync(glueTo, `${JSON.stringify({
-    $comment: 'SHA-256 of WAV renders on Night 29 with the Gentle Glue compressor and no sidechain. They differ from Night 23 because the compressor no longer fades in under the first 10 ms (docs/NIGHT29_SPEC.md). Written by tools/check-sidechain-render.mjs --write-glue. A project whose sidechain is off must reproduce every hash.',
+    $comment: 'SHA-256 of WAV renders on Night 29 with the Gentle Glue compressor and no sidechain. They differ from Night 23 because the compressor no longer fades in under the first 10 ms (docs/NIGHT29_OPEN_ITEMS.md). Written by tools/check-sidechain-render.mjs --write-glue. A project whose sidechain is off must reproduce every hash.',
     recordedWith: { engine: engineHash },
     renders,
   }, null, 2)}\n`);

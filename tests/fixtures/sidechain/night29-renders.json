@@ -1,5 +1,5 @@
 {
-  "$comment": "SHA-256 of WAV renders on Night 29 with the Gentle Glue compressor and no sidechain. They differ from Night 23 because the compressor no longer fades in under the first 10 ms (docs/NIGHT29_SPEC.md). Written by tools/check-sidechain-render.mjs --write-glue. A project whose sidechain is off must reproduce every hash.",
+  "$comment": "SHA-256 of WAV renders on Night 29 with the Gentle Glue compressor and no sidechain. They differ from Night 23 because the compressor no longer fades in under the first 10 ms (docs/NIGHT29_OPEN_ITEMS.md). Written by tools/check-sidechain-render.mjs --write-glue. A project whose sidechain is off must reproduce every hash.",
   "recordedWith": {
     "engine": "a0e662221e0f46e82c84630b0dc26a6f5cb6dec39b4d62a705fa7ad324b1eae9"
   },
