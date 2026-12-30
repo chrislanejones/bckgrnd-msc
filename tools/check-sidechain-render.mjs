@@ -112,8 +112,8 @@ for (const preset of R.SIDECHAIN_PRESETS) {
 }
 {
   const both = withGlue({ ...project, sidechain: R.withSidechainPreset('kick-space') });
-  const a = await render(both), b = await render(both), glue = await render(withGlue(project));
-  check('Kick Space into Gentle Glue: same bytes twice, unlike either alone', shaOf(a.wav) === shaOf(b.wav) && shaOf(a.wav) !== shaOf(glue.wav));
+  const a = await render(both), b = await render(both), glue = await render(withGlue(project)), duck = await render({ ...project, sidechain: R.withSidechainPreset('kick-space') });
+  check('Kick Space into Gentle Glue: same bytes twice, unlike either alone', shaOf(a.wav) === shaOf(b.wav) && shaOf(a.wav) !== shaOf(glue.wav) && shaOf(a.wav) !== shaOf(duck.wav));
 
   // The kick cut: nothing to key from, so the only difference is arithmetic by unity gain.
   const cut = structuredClone(project);

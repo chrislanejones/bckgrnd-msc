@@ -602,7 +602,7 @@ export function arrangementFilename(track: string, when: Date = new Date()): str
 
 /** An arrangement as its own file. */
 export function exportArrangement(a: Arrangement, when: Date = new Date()): TakeExport {
-  return { filename: arrangementFilename(a.track, when), json: `${JSON.stringify(a, null, 2)}\n` };
+  return { filename: arrangementFilename(a.track, when), json: `${JSON.stringify({ ...a, version: versionFor(a.events) }, null, 2)}\n` };
 }
 
 /** contracts/arrangement.json, checked with the same validator as a take. */

@@ -342,6 +342,9 @@ async function runChecks(a, check) {
     const back = a.openArrangementText(text);
     check('sweep: saves and opens the same, and fits the contract', back.ok && JSON.stringify(back.arrangement.events) === JSON.stringify(el.working.events) && arrValid(JSON.parse(text)).length === 0, back.reason ?? arrValid(JSON.parse(text)).join('; '));
     const file = (over, ev) => JSON.stringify({ ...JSON.parse(text), ...over, events: [{ id: 'x', kind: 'sweep', at: 0, target: 'fx.filter', length: 4, to: 0.5, ...ev }] });
+    const bare = { ...JSON.parse(text), version: 2, events: JSON.parse(text).events.filter((e) => e.kind !== 'sweep') };
+    const opened = a.openArrangementText(JSON.stringify(bare));
+    check('sweep: a version 2 file without one opens, and saves as version 1', opened.ok && JSON.parse(a.exportArrangement(opened.arrangement, NOW).json).version === 1, opened.reason);
     refuses('sweep: a version 1 file with one', a.openArrangementText(file({ version: 1 }, {})), /version 1 but has a sweep/);
     refuses('sweep: a file out of its control\'s range', a.openArrangementText(file({}, { to: 3 })), /out of range. Filter goes from 0 to 1/);
     refuses('sweep: a file with an unknown control', a.openArrangementText(file({}, { target: 'master.level' })), /./);
