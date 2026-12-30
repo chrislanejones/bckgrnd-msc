@@ -120,10 +120,14 @@ export async function renderStems(
     }
   });
   if (trimDb && loudness?.normalize) {
-    loudness.normalize = { ...loudness.normalize, gainDb: Math.round((loudness.normalize.gainDb + trimDb) * 100) / 100, reached: false,
+    const n = loudness.normalize;
+    n.gainDb = Math.round((n.gainDb + trimDb) * 100) / 100;
+    // A hair of trim can leave the set on its target, which `reached` already measured.
+    if (!n.reached && loudness.integratedLufs !== null) {
       // The ceiling may have held the mix short already: say that too, and the whole shortfall.
-      note: loudness.integratedLufs === null ? loudness.normalize.note
-        : `${loudness.normalize.gainDb < loudness.normalize.targetLufs - (loudness.normalize.before.integratedLufs ?? 0) - 0.02 ? `Held by the ${peakText(loudness.normalize.truePeakDbtp)} ceiling, then turned down` : 'Turned down'} ${(-trimDb).toFixed(1)} dB so that no stem clips: ${(loudness.normalize.targetLufs - loudness.integratedLufs).toFixed(1)} LU under the target.` };
+      const held = n.gainDb - trimDb < n.targetLufs - (n.before.integratedLufs ?? 0) - 0.02;
+      n.note = `${held ? `Held by the ${peakText(n.truePeakDbtp)} ceiling, then turned down` : 'Turned down'} ${(-trimDb).toFixed(1)} dB so that no stem clips: ${(n.targetLufs - loudness.integratedLufs).toFixed(1)} LU under the target.`;
+    }
   }
   const bytes = WAV_HEADER_BYTES + result.frames * STEM_BYTES_PER_FRAME;
   const lanes = STEM_LANES.map((l, lane) => ({ lane, ...l, peak: peaks[lane]! }));

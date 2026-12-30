@@ -4,7 +4,7 @@
  * Export's Files choice: One file by default, Stems for the current mix and the
  * arrangement. The downloaded ZIP is opened here: its WAVs are 24-bit, one length, and add
  * up to the one file the same project exports. A cut stem is left out and named; Cancel
- * works; the project is unchanged. Layout at six sizes: nothing scrolls sideways or is
+ * works; the project is unchanged. Layout at seven sizes: nothing scrolls sideways or is
  * cut, targets are 24 px with a mouse and 44 px on touch.
  *
  * Usage: node tools/verify-ui-stems.mjs [base-url] [--shots <dir>]
@@ -108,7 +108,13 @@ async function mix() {
 
   await group.getByLabel('Loudness').selectOption('broadcast');
   const loud = await get(page, group, 'Export stems');
-  check('mix: normalized, they add up to −23 LUFS', /−23\.\d LUFS|−22\.9 LUFS/.test(loud.notice), loud.notice);
+  check('mix: normalized, they add up to −23 LUFS', /−(23\.[01]|22\.9) LUFS/.test(loud.notice), loud.notice);
+  await files.getByRole('radio', { name: 'One file' }).click();
+  const loudOne = await get(page, group, 'Export WAV');
+  await files.getByRole('radio', { name: 'Stems' }).click();
+  const l = compare(unzip(loud.path), loudOne.path);
+  const quieter = compare(unzip(loud.path), one.path);
+  check('mix: and to the one file exported at that loudness, which is not the one as mixed', l.formats && l.worst < 6.2e-4 && quieter.worst > 0.01, `off by ${l.worst.toExponential(1)}; from the one as mixed, ${quieter.worst.toExponential(1)}`);
   await group.getByLabel('Loudness').selectOption('');
   check('mix: the project is unchanged', before === await page.evaluate(() => JSON.stringify(window.__BCKGRND_PROJECT__())));
 
@@ -181,7 +187,7 @@ async function layout(name, width, height, touch) {
       small: Math.min(...[...g.querySelectorAll('button')].map((el) => el.getBoundingClientRect().height)),
     };
   });
-  check(`${name}: fits across, nothing cut`, !m.sideways && !m.cut.length && !m.outside.length, [...m.cut, ...m.outside].join(', '));
+  check(`${name}: fits across, nothing cut`, !m.sideways && !m.cut.length && !m.outside.length, [m.sideways ? 'scrolls sideways' : '', ...m.cut, ...m.outside].filter(Boolean).join(', '));
   check(`${name}: targets are ${touch ? 44 : 24} px`, m.small >= (touch ? 44 : 24) - 0.5, `${m.small}`);
   if (shots) await page.screenshot({ path: join(shots, `stems-${name}.png`) });
   check(`${name}: no page errors`, errors.length === 0, errors.join('; '));
@@ -243,7 +249,7 @@ async function desktopSaving() {
 
 const guard = (name, f) => f().catch((e) => check(`${name}: ran to the end`, false, String(e.message).split('\n').slice(0, 3).join(' ')));
 // Nothing here is timed, so three pages at once: each renders in its own worker.
-const SIZES = [['1440x900', 1440, 900], ['1280x720', 1280, 720], ['1024x768', 1024, 768], ['390x844', 390, 844, true], ['360x780', 360, 780, true], ['844x390', 844, 390, true]];
+const SIZES = [['1440x900', 1440, 900], ['1280x720', 1280, 720], ['1024x768', 1024, 768], ['1024x768 tablet', 1024, 768, true], ['390x844', 390, 844, true], ['360x780', 360, 780, true], ['844x390', 844, 390, true]];
 await Promise.all([
   guard('mix', mix), guard('arrangement', arrangement), guard('desktop', desktopSaving),
   (async () => { for (const [name, w, h, touch] of SIZES) await guard(name, () => layout(name, w, h, touch)); })(),

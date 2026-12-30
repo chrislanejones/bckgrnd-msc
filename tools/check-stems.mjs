@@ -139,6 +139,13 @@ if (part === 'rules') {
   const names = [['../../AC/DC', '-..-AC-DC'], ['a:b?c', 'a-b-c'], ['..', 'bckgrnd-msc'], ['Night drive', 'Night drive'], ['Été 🎛', 'Été 🎛'], ['x. ', 'x'], ['n'.repeat(200), 'n'.repeat(80)]];
   check('a project name makes no folders and nothing Windows refuses in a file name', names.every(([from, to]) => R.fileNamePart(from) === to), names.map(([from]) => R.fileNamePart(from)).join(' | '));
   check('a stem past full scale turns the whole set down together, in one more render', hot.restarts === 1 && hot.trimDb < 0 && top <= 1 && top > 0.998, `${hot.trimDb} dB, now ${top.toFixed(4)}`);
+  // A hair past full scale: the whole set goes down 0.01 dB, still as loud as asked.
+  const hair = 1.0005 / Math.max(...quiet.files.map((f) => f.peak));
+  class Hair extends wasm.Engine { stems_into(out) { const n = super.stems_into(out); for (let i = 0; i < n * 18; i++) out[i] *= hair; return n; } }
+  const near = await stems({ ...plain, settings: { ...plain.settings, normalize } }, {}, Hair);
+  check('turned down so little that it is still on the target, it says it got there', near.trimDb < 0 && near.trimDb > -0.05 && near.loudness.normalize.reached && near.loudness.normalize.note === null, `${near.trimDb} dB: ${near.loudness.normalize.note}`);
+  const long = ['夜'.repeat(200), '🎛'.repeat(200)].map((n) => R.fileNamePart(n));
+  check('a long name in any script fits a disk\'s 255 bytes with its ending', long.every((n) => n && !n.includes('\ufffd') && Buffer.byteLength(`${n}-arrangement-r99999-stems.zip`) <= 255), long.map((n) => Buffer.byteLength(n)).join(', '));
   check('and leaves no trace of the first', wellFormed(hot, plain.settings.sampleRate));
 
   const cut = await stems(mixInput(project('warehouse', (p) => { p.stems.bass.muted = true; p.stems.clap.muted = true; }), { seconds: 4 }));
