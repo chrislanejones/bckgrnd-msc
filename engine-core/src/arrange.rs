@@ -351,6 +351,12 @@ impl Player {
         }
     }
 
+    /// The slots a sweep is moving now, a bit each.
+    #[inline]
+    pub fn sweeping(&self) -> u64 {
+        self.sweeping
+    }
+
     /// The slots in `mask` were moved by hand: their sweeps let go. The host reads those
     /// once more, now the hand's own value, whatever it had from before.
     #[inline]
