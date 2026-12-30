@@ -13,6 +13,13 @@ const hashTree = (path) => {
     }
   }; visit(path); return entries;
 };
+// The static site reads the exported variation catalog, so its manifest (written to dist/)
+// lists it. Everywhere else PHP answers, and `public/library/variations` is only there if a
+// static build ran first: left out, so one commit has one build id in the desktop packages,
+// the hosting image and the phone app.
+const isStatic = !!process.env.BCKGRND_MANIFEST_PATH;
+const library = Object.fromEntries(Object.entries(hashTree(resolve(root, 'public/library')))
+  .filter(([file]) => isStatic || !file.startsWith('variations/')));
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 // A Docker build has no .git (Dockerfile): it passes the commit in BCKGRND_APP_COMMIT.
 const pinned = process.env.BCKGRND_APP_COMMIT;
@@ -24,7 +31,7 @@ const manifest = {
   projectVersion: JSON.parse(readFileSync(resolve(root, 'contracts/project.schema.json'), 'utf8')).properties.version.const,
   snapshotVersion: 1,
   frontend: hashTree(resolve(root, 'frontend')),
-  engine: hashTree(resolve(root, 'public/wasm')), library: hashTree(resolve(root, 'public/library')),
+  engine: hashTree(resolve(root, 'public/wasm')), library,
   contracts: hashTree(resolve(root, 'contracts')), shared: hashTree(resolve(root, 'public/shared')),
   worklet: sha(readFileSync(resolve(root, 'public/build/engine-worklet.js'))),
 };

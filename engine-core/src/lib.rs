@@ -536,6 +536,9 @@ pub struct Engine {
     /// Beat Repeat's stutter, between the stem sum and the master chain. Follows whether
     /// a kind 3 gesture is held; its division is a live setting, never saved.
     repeat: repeat::Repeat,
+    /// Whether [`Engine::process`] has rendered a sample. Until then the compressor and
+    /// the sidechain take their settings without a fade: there is no sound to fade.
+    rendered: bool,
     /// A stem export's lanes (Night 27). None, and nothing run, for all other playback.
     stems: Option<Box<stems::Stems>>,
     /// The token `repeat started` (61) named for the stutter engaged now, until its
@@ -651,6 +654,7 @@ impl Engine {
             echo_latch: false,
             gestures: gesture::Gestures::new(sr),
             repeat: repeat::Repeat::new(sr),
+            rendered: false,
             stems: None,
             repeat_token: None,
             solo_was: false,
@@ -998,8 +1002,13 @@ impl Engine {
     /// (`contracts/dynamics.json` `vector`). Returns false, changing nothing, unless all
     /// eight are finite and in range. Project-global: kept across track loads, scenes,
     /// builds, Stop and Panic. Stop and Panic clear its detector, not its setting.
+    /// Before the engine's first sample it applies at once, with no fade.
     pub fn set_dynamics(&mut self, values: &[f32]) -> bool {
-        self.master.set_dynamics(values)
+        let accepted = self.master.set_dynamics(values);
+        if accepted && !self.rendered {
+            self.master.settle_dynamics();
+        }
+        accepted
     }
 
     /// The deepest gain reduction the mix bus compressor applied since the last call,
@@ -1015,7 +1024,11 @@ impl Engine {
     /// nothing, unless all ten are finite and in range. Project-global, and kept, as
     /// [`Engine::set_dynamics`] is. It does not touch the track's built-in pump.
     pub fn set_sidechain(&mut self, values: &[f32]) -> bool {
-        self.sidechain.set(values)
+        let accepted = self.sidechain.set(values);
+        if accepted && !self.rendered {
+            self.sidechain.settle();
+        }
+        accepted
     }
 
     /// The deepest gain reduction the kick sidechain gave its targets since the last
@@ -1543,6 +1556,7 @@ impl Engine {
     /// does no allocation on the audio path.
     pub fn process(&mut self, out_l: &mut [f32], out_r: &mut [f32]) {
         let n = out_l.len().min(out_r.len());
+        self.rendered |= n > 0;
         if let Some(s) = self.stems.as_deref_mut() {
             s.begin();
         }

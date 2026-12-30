@@ -930,6 +930,11 @@ impl Master {
         self.bus.set(values)
     }
 
+    /// Finish the compressor's fades at once, on an engine that has rendered nothing yet.
+    pub fn settle_dynamics(&mut self) {
+        self.bus.settle();
+    }
+
     /// The mix bus compressor's setting as last accepted.
     pub fn dynamics(&self) -> [f32; crate::dynamics::VECTOR_LEN] {
         self.bus.values()
