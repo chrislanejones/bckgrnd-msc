@@ -1620,3 +1620,43 @@ open. Details: [docs/NIGHT28_SPEC.md](docs/NIGHT28_SPEC.md).
 1. Chris: listen to the 27 matched files, then ADR-037 to ADR-041.
 2. Review the two integration pull requests. Close the stacked ones only after that.
 3. 1.0 first. A 1.1 release candidate comes after it.
+
+---
+
+# Night 29: performance controls and the mix matrix (12-30-2026)
+
+From Night 28's `cc11163`. Nothing tagged, published, deployed or merged. Details:
+[docs/NIGHT29_SPEC.md](docs/NIGHT29_SPEC.md).
+
+| Commit | What |
+|---|---|
+| `d18ed06` | Knobs / Matrix in Comp and Side; the Repeat pad keeps its size; `tools/verify-ui-matrix.mjs` in both suites |
+| `a1cb418` | PR #46's two newest fixes merged in (`79891d3`, `86c6e16`), and the matrix checks updated for them |
+| docs | Spec with before and after pictures, this log, parking lot, checklist |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| No deck control moved | Night 21's placement holds at all six sizes |
+| A switch inside Comp and Side, not a new workspace | The matrix is another way to set the same two values |
+| Cells disabled while bypassed | The knobs are; a pick must not turn a stage on |
+| Enter picks, Space doesn't | Space is play and stop everywhere |
+| No Echo matrix, no Meters view | Echo has no 1/2 and its time is its off switch; loudness already fits |
+| MCP resync rehearsed, not pushed | The matrix changes nothing there, but `79891d3` from PR #46 changes `shared/runtime.js` |
+
+## Results
+
+Rust 470, PHPUnit 392 and 51, every shared check, web 9 of 9 and desktop 11 of 11 browser and PHP steps,
+the new matrix suite 140, phone WebView 56 of 56 (emulated). Engine bytes unchanged.
+
+Two false starts, both in the testing. One desktop run was thrown away: an old PHP server had been left on
+the port and was writing its own errors into every page. And one new check pressed the wrong key.
+
+**Not run:** listening, an installed or packaged app, a real desktop, upgrade from rc.5, Pixel 5, Windows,
+macOS, iOS, stems in a music program.
+
+## Next
+
+1. Chris: the listening pass, now with the matrix cells, then ADR-037 to ADR-041.
+2. Night 30: hardware acceptance and release readiness.

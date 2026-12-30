@@ -393,6 +393,21 @@ Not part of 1.0. Nights 23 to 27 on one branch; app `99a6fc0`, MCP synced from i
 - [ ] Owner: ADR-037 to ADR-041.
 - [ ] Owner: a 1.1 release candidate, after 1.0.
 
+## Night 29 — controls and the mix matrix, version 1.1 (12-30-2026)
+
+Not part of 1.0. App `a1cb418`. Details: [NIGHT29_SPEC.md](NIGHT29_SPEC.md).
+Nothing published, deployed, tagged or merged.
+
+- [x] Rust 470; PHPUnit 392 and 51; shared checks and offline renders.
+- [x] Web and desktop browser steps in Chromium, the new matrix suite included (140 checks).
+- [x] Phone WebView, emulated: 56 of 56. Not device evidence.
+- [x] Same engine, contracts and library as Night 28.
+- [ ] MCP resync for `79891d3` (`shared/runtime.js`). Rehearsed on a copy, not pushed.
+- [ ] Listening, now including the matrix cells. **NOT RUN**
+- [ ] Upgrade from an installed rc.5 on a real desktop; Pixel 5; Windows, macOS, iOS. **NOT RUN**
+- [ ] Stems in a music program; stem export memory on a phone. **NOT RUN**
+- [ ] Owner: ADR-037 to ADR-041; project v7 and arrangement v2.
+
 ## 1.0 rollback guard (12-19-2026)
 
 Owner decision (Chris, 12-19-2026): before 1.0 ships, make it safe to roll back from 1.1 to 1.0

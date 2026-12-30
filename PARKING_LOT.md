@@ -1187,3 +1187,15 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **An MCP server that is killed outright** while writing stems leaves a hidden `.bckgrnd-` folder beside
   the destination. Cancelling cleans up. (tools)
 - **Three MCP audio tests can time out at 5 s** on a very busy machine. (tests)
+
+## Found on Night 29: the mix matrix, 1.1 (12-30-2026)
+
+- **The MCP needs a resync** for `79891d3`: an arrangement without sweeps is saved as version 1. Rehearsed,
+  not pushed. (MCP)
+- **The matrix cells were chosen on paper.** Each is a valid setting; none was picked by ear. (sound, owner)
+- **On phones the matrix view scrolls in its sheet**, by 20 px at 390×844 and 84 px at 360×780. Smaller
+  cells would fit but miss 44 px. (UI)
+- **An Echo matrix** needs a 1/2 time in the contract, or a grid of the times that exist, and a rule for
+  Echo being off. (feature, owner)
+- **A preset's one-line note is hidden in the matrix view**, where the exact values stand instead. It is
+  back under Knobs. (UI)
