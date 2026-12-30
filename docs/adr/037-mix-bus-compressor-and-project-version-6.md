@@ -23,7 +23,8 @@ unknown ones (ADR-012). A field added to version 5 would be dropped without a wo
 - **Where.** After the tape sweep, before master gain, width, balance and the limiter,
   so the limiter still holds the ceiling whatever makeup is set.
 - **Off is not processed.** Bypassed and settled, the stage is skipped, so output is
-  bit-identical to 1.0. Turning it on or off crossfades over 10 ms; threshold, ratio
+  bit-identical to 1.0. Turning it on or off crossfades over 10 ms (not before an engine's
+  first sample, so an export starts as live playback does; Night 29); threshold, ratio
   (as its slope), knee, makeup and mix glide over 20 ms. Stop and Panic clear the detector
   and keep the setting. A track load keeps the setting, as it keeps `master.level`.
 - **Engine API.** `set_dynamics(&[f32]) -> bool` takes the whole setting as one vector in

@@ -1644,6 +1644,39 @@ the stacked branches are as they were. Nothing merged, tagged, published or depl
   `4cabb4c9ab131e4dc93c59f086c3a769e528e6603f26f94b1668aee0eab850b2`.
 - NOT RUN: listening, a real desktop session, phone, tablet, Windows, macOS, iOS.
 
+# Night 29: 1.1's open items (12-30-2026)
+
+Five of Night 28's findings, on top of app `cc11163` and MCP `48f636d`, with the
+review fixes made there since (up to `16bdcae` and `8b5532a`). Nothing tagged, published,
+deployed or merged. Details: [docs/NIGHT29_OPEN_ITEMS.md](docs/NIGHT29_OPEN_ITEMS.md).
+
+| Commit | What |
+|---|---|
+| `71eaeb6` | First kick, build id, link type |
+| `1426f50` | The Gentle Glue renders recorded again |
+| `28cbd36`, `0b98f27` | Merges of Night 28's review fixes; the second is the commit the MCP is synced from |
+| MCP | Resync; scratch folders cleaned up after a stopped or killed server; test time limit |
+| docs | Spec, this log, parking lot, checklist |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Start settled only before an engine's first sample | Nothing is sounding, so there is nothing to click. Any later change still fades |
+| Leave the built-in glue's starting level | It would change every 1.0 export |
+| Leave old hidden folders alone | They don't say whose they are, and one could be in use |
+
+## Results
+
+- Rust 477 / 1 ignored; PHPUnit 393 / 2 skipped; app, web and desktop checks 33/33; phone 51/51 and
+  WebView 56/56 (emulation); MCP vitest 135/135, parity 74/74, packed stdio test passed.
+- NOT RUN: listening, devices, the full desktop package and Docker image from this commit.
+
+## Next
+
+1. Chris: listen, then ADR-037 to ADR-041.
+2. 1.0 first, then a 1.1 release candidate.
+
 ---
 
 # Night 29: performance controls and the mix matrix (12-30-2026)

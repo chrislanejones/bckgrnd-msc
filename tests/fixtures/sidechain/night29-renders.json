@@ -1,0 +1,34 @@
+{
+  "$comment": "SHA-256 of WAV renders on Night 29 with the Gentle Glue compressor and no sidechain. They differ from Night 23 because the compressor no longer fades in under the first 10 ms (docs/NIGHT29_OPEN_ITEMS.md). Written by tools/check-sidechain-render.mjs --write-glue. A project whose sidechain is off must reproduce every hash.",
+  "recordedWith": {
+    "engine": "a0e662221e0f46e82c84630b0dc26a6f5cb6dec39b4d62a705fa7ad324b1eae9"
+  },
+  "renders": {
+    "gentle-glue": {
+      "track:warehouse": "b53ff50d607498fa4027161fde116f17f42a7af2b7b437b18b1b8b3f0e0b581a",
+      "track:basement": "f2a2cdd44d406613e1120c173a39f973cb0f282da222a82be8758ef18e52049e",
+      "track:tunnel": "dabdc022d4be3ee2674877a1efe55625e3b2c2114ca2fa488273dc66f4ffe9b3",
+      "track:drive": "f23d6e220baed9a0272d1c6b714f81560aa7e6c5721c1e82d4cc384fda51c2f4",
+      "track:glass": "0d52a4d462b3f2839eeb745fb0f2de9589ab1a2b1394959ce0512767e5d0ab47",
+      "track:acid": "a6283853d3695c88fe224a474d8be73ac7da47b55182c183b16793b0b6c5fc99",
+      "track:cipher": "28a1d1910190fcff81fca0e59b945b068c98f9c9e37c9398ff72d4e17b39ef00",
+      "track:boulevard": "41e740b16b21f9fa7bbdb2e11677fb49fdeaea2d4ea24ef681f3f28bcdb2b24b",
+      "track:rain": "116f40b8eba74110521e670e90b5e9d4d942e178d42fffb4069bc316ad3b2d3b",
+      "track:study": "9fdc90a463aba171f60b7f326aaef3338b2f96d698134139b7d2e35b0c637923",
+      "track:porch": "f47c2cdde0ce18e41479b1a39a38846872d767b8b4d2ded4dd48b9a268341675",
+      "track:tape": "78bc781d13cdab4d01a4a92a311387ef44760aac602362bed67bb75ef5edc858",
+      "track:nightbus": "fbc0a617771b3469cf88c935dfdef6718aac537649653731049307c3603a05c7",
+      "track:kettle": "92cd763fb059583f84a202dbb4b947dd5398b6a4cf6d3cb72a498a2fa5e33558",
+      "track:southside": "c14ff9a5df40468598264a1ed20d81104ebeea418ffeb7d62db58916201aa156",
+      "track:pirate": "fae482a808abdfb793e3273e6ddebf8e1c649c5d0bb44ea65a2d443c080d40ea",
+      "track:bricks": "db46342a9148a380183e44b724220eaa4d0416c7f974f8f73779e180f7fb685d",
+      "track:ravetape": "4438e564ab153d5005caf522321df5c7378c04810b67326343f56782dfa34530",
+      "track:lowtide": "bc6abbaadda182d18d1039f3c299145a888dceb417ca58e9e996777dc07c8b5d",
+      "track:slipstream": "0cb392dc723313e70fbce85149db3dd5c77c30e6ca3f2da1f29203592c3b2b16",
+      "release:edited": "13366a5704ac2fabc0609d907c41c01abc300da2fe5109e484b056e286d91dd2",
+      "release:silent": "5d5feae439275091428babe18c83e451fbdb51ed4774674416437731fe7ed4c4",
+      "arrangement:warehouse@44100": "d77709f1caeb9adad282af1908c3efe481971463656e3b929f5470c5fcd9bd80",
+      "arrangement:warehouse@48000": "bd0ba62a4889775dc4aded2c065b61db1311118f6c285f28d4ad017330af1145"
+    }
+  }
+}

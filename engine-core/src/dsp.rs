@@ -777,6 +777,11 @@ impl Smoothed {
         }
     }
 
+    /// Arrive at the target now. Only where nothing is sounding: anywhere else it clicks.
+    pub fn settle(&mut self) {
+        self.value = self.target;
+    }
+
     /// Advance one step and return the new value.
     #[inline]
     pub fn next(&mut self) -> f32 {

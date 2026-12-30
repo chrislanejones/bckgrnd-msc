@@ -61,6 +61,12 @@ replace('resources/electron/electron-builder.mjs', "target: ['AppImage', 'deb'],
 // The menu section: freedesktop's Audio/Music (AudioVideo is the required main category),
 // the same as install-linux.sh writes for the tar, not electron-builder's default Utility.
 replace('resources/electron/electron-builder.mjs', "category: 'Utility',", "category: 'AudioVideo;Audio;Music;',");
+// The app has no deep link. Without a scheme NativePHP still declares one, and the .deb's
+// menu entry gets an empty type: MimeType=x-scheme-handler/;
+replace('resources/electron/electron-builder.mjs', `    protocols: {
+        name: deepLinkProtocol,
+        schemes: [deepLinkProtocol],
+    },`, `    ...(deepLinkProtocol ? { protocols: { name: deepLinkProtocol, schemes: [deepLinkProtocol] } } : {}),`);
 replace('resources/electron/electron-builder.mjs', 'maintainer: appUrl,', 'maintainer: appAuthor,\n        syncDesktopName: true,');
 replace('resources/electron/electron-builder.mjs', 'homepage: appUrl,', "homepage: appUrl,\n        license: 'MIT',\n        desktopName: 'com.chrislanejones.bckgrndmsc.desktop',");
 const pkgPath = resolve(base, 'resources/electron/package.json');

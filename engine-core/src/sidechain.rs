@@ -221,6 +221,23 @@ impl KickDucker {
         self.clear_detector();
     }
 
+    /// Finish every fade and glide at once, for an engine that has rendered nothing yet
+    /// ([`crate::dynamics::BusCompressor::settle`]).
+    pub fn settle(&mut self) {
+        for glide in [
+            &mut self.blend,
+            &mut self.synths,
+            &mut self.amount,
+            &mut self.mix,
+            &mut self.threshold,
+            &mut self.slope,
+            &mut self.knee,
+        ] {
+            glide.settle();
+        }
+        self.clear_detector();
+    }
+
     fn clear_detector(&mut self) {
         self.reduction = 0.0;
         for f in &mut self.key_hp {
