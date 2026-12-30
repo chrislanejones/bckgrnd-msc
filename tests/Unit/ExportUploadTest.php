@@ -120,4 +120,22 @@ final class ExportUploadTest extends TestCase
         $this->refuses('', fn () => @$this->exports->saveTo(self::ID, $this->dir.'/no-such-folder/mine.wav'));
         $this->assertSame('wav', $this->exports->finish(self::ID, 100), 'the upload is still there to try again');
     }
+
+    public function test_a_replacement_that_fails_leaves_the_file_as_it_was(): void
+    {
+        $this->exports->add(self::ID, 0, self::wav(100));
+        $folder = $this->dir.'/locked';
+        mkdir($folder);
+        file_put_contents($folder.'/mine.wav', 'an older export');
+        chmod($folder, 0500);
+        // Root writes a 0500 folder anyway (ProjectFilesTest says more), so nothing would fail.
+        if (is_writable($folder)) {
+            chmod($folder, 0700);
+            $this->markTestSkipped('This user can write a 0500 folder (root?), so a failed save cannot be staged.');
+        }
+        try { $this->refuses('', fn () => @$this->exports->saveTo(self::ID, $folder.'/mine.wav')); }
+        finally { chmod($folder, 0700); }
+        $this->assertSame('an older export', file_get_contents($folder.'/mine.wav'));
+        $this->assertSame(['.', '..', 'mine.wav'], scandir($folder));
+    }
 }

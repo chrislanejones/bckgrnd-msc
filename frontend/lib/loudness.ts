@@ -17,6 +17,8 @@ export type NormalizeSettings = { targetLufs: number; truePeakDbtp: number };
 export interface Meter {
   process(left: Float32Array, right: Float32Array): void;
   read_into(out: Float32Array): void;
+  /** The end of a file: count the true peak of its last samples. */
+  finish(): void;
   reset(): void;
   free(): void;
 }
@@ -55,7 +57,9 @@ export const LOUDNESS_LIMITS = { targetLufs: limits('targetLufs'), truePeakDbtp:
 export const level = (v: number | undefined): number | null =>
   v !== undefined && Number.isFinite(v) && v > contract.silence ? v : null;
 
+/** The reading of a finished file. */
 export function readMeter(meter: Meter): FileLoudness {
+  meter.finish();
   const out = new Float32Array(LOUDNESS_READING_LENGTH);
   meter.read_into(out);
   return { integratedLufs: level(out[2]), truePeakDbtp: level(out[3]) };
@@ -75,6 +79,17 @@ export function normalizeGainDb(before: FileLoudness, n: NormalizeSettings): num
   if (before.integratedLufs === null || before.truePeakDbtp === null) return 0;
   const gain = Math.min(n.targetLufs - before.integratedLufs, n.truePeakDbtp - before.truePeakDbtp);
   return Math.floor(gain * 100) / 100;
+}
+
+/** Why a file missed its target, or null if it didn't. */
+export function missNote(before: FileLoudness, after: FileLoudness, n: NormalizeSettings): string | null {
+  if (after.integratedLufs === null || before.integratedLufs === null || before.truePeakDbtp === null) return 'Too quiet or too short to measure, so the level was left as mixed.';
+  if (Math.abs(after.integratedLufs - n.targetLufs) <= contract.toleranceLu) return null;
+  if (n.truePeakDbtp - before.truePeakDbtp < n.targetLufs - before.integratedLufs) {
+    return `Held at ${lufsText(after.integratedLufs)} by the ${peakText(n.truePeakDbtp)} ceiling; ${lufsText(n.targetLufs)} would need limiting.`;
+  }
+  // The gate is at a fixed level, so a gain can move quiet passages across it.
+  return `Measures ${lufsText(after.integratedLufs)}, not ${lufsText(n.targetLufs)}: with the level changed, a different part of the quiet passages counts.`;
 }
 
 export const lufsText = (v: number) => `${signed(v)} LUFS`;
@@ -101,9 +116,6 @@ export async function withLoudness<T extends { measured: FileLoudness | null }>(
   const gainDb = normalizeGainDb(before, n);
   const { measured, ...result } = await pass(10 ** (gainDb / 20), true, (p) => progress?.(50 + Math.floor(p / 2)));
   const after = measured!;
-  const reached = after.integratedLufs !== null && Math.abs(after.integratedLufs - n.targetLufs) <= contract.toleranceLu;
-  const note = reached ? null
-    : after.integratedLufs === null ? 'Too quiet or too short to measure, so the level was left as mixed.'
-    : `Held at ${lufsText(after.integratedLufs)} by the ${peakText(n.truePeakDbtp)} ceiling; ${lufsText(n.targetLufs)} would need limiting.`;
-  return { result, loudness: { ...after, normalize: { ...n, gainDb, before, reached, note } } };
+  const note = missNote(before, after, n);
+  return { result, loudness: { ...after, normalize: { ...n, gainDb, before, reached: note === null, note } } };
 }

@@ -630,6 +630,25 @@ export async function arrangementChecks({ open, check }) {
     await page.close();
   }
 
+  // ---- The phone tier with a mouse: a narrow window's sweep sliders are 44px too. -------
+  {
+    const { page, errors } = await open(800, 900);
+    try {
+      await page.evaluate(() => localStorage.setItem('bckgrnd-msc:arrangement-open', 'open'));
+      await page.reload({ waitUntil: 'networkidle' });
+      const arr = page.locator('.arrangement');
+      await arr.getByRole('button', { name: 'Start an empty arrangement', exact: true }).click();
+      await arr.getByRole('button', { name: 'Sweep', exact: true }).click();
+      await arr.getByRole('combobox', { name: 'From', exact: true }).selectOption('set');
+      const tall = await arr.locator('.arrangement-sweep-value .fader').evaluateAll((es) => es.map((e) => Math.round(e.getBoundingClientRect().height)));
+      check('800px with a mouse: both sweep sliders are 44px tall', tall.length === 2 && tall.every((h) => h >= 44), tall.join(', '));
+    } catch (e) {
+      check('800px sweep: the walk-through ran to the end', false, String(e.message).split('\n')[0]);
+    }
+    check('800px sweep: no page errors', errors.length === 0, errors.join('; '));
+    await page.close();
+  }
+
   // ---- Night 26: a phone on its side: the lanes and every sweep field can be reached. ---
   {
     const { page, errors } = await open(844, 390, { hasTouch: true, isMobile: true });
@@ -710,6 +729,34 @@ export async function arrangementChecks({ open, check }) {
       check('sweep: a start value can be set', (await ws()).events[0].from === 1 && (await arr.getByRole('slider', { name: 'Start value', exact: true }).count()) === 1);
       await arr.getByRole('combobox', { name: 'Length', exact: true }).selectOption('32');
       check('sweep: and its length', (await ws()).events[0].length === 32);
+      // Controls that snap to their middle: an arrow leaves it, either way, and a run of them carries on.
+      // Focus stays on the slider, so the next arrow is its too and never nudges the sweep.
+      const stuck = [];
+      const at0 = (await ws()).events[0].at;
+      for (const [control, middle] of [['fx.stereo', 0.5], ['fx.low', 1], ['fx.width', 1]]) {
+        await arr.getByRole('combobox', { name: 'Control', exact: true }).selectOption(control);
+        await arr.getByRole('combobox', { name: 'From', exact: true }).selectOption('here');
+        await arr.getByRole('combobox', { name: 'From', exact: true }).selectOption('set');
+        const start = arr.getByRole('slider', { name: 'Start value', exact: true });
+        const from = async () => (await ws()).events[0].from;
+        const v0 = await from();
+        await start.focus();
+        await page.keyboard.press('ArrowRight');
+        const v1 = await from();
+        await page.keyboard.press('ArrowRight');
+        const v2 = await from();
+        for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowLeft');
+        const v3 = await from();
+        if (!(v0 === middle && v1 > v0 && v2 > v1 && v3 < v0)) stuck.push(`${control} ${v0} -> ${v1} -> ${v2} -> ${v3}`);
+      }
+      check('sweep: the arrows move a value off the middle it snaps to, both ways', stuck.length === 0, stuck.join('; '));
+      check('sweep: after a key edit the slider keeps the focus, and the sweep stays where it was',
+        (await ws()).events[0].at === at0 && await arr.getByRole('slider', { name: 'Start value', exact: true }).evaluate((el) => document.activeElement === el), `${at0} -> ${(await ws()).events[0].at}`);
+      // The same from a menu: an edit of the selection leaves the focus in the field.
+      const len = arr.getByRole('combobox', { name: 'Length', exact: true });
+      await len.focus();
+      await len.selectOption('16');
+      check('sweep: a menu keeps the focus after it changes the event', (await ws()).events[0].length === 16 && await len.evaluate((el) => document.activeElement === el));
 
       at = 'rows';
       await load(8, [

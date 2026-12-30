@@ -2111,7 +2111,14 @@ impl Engine {
         // A scene that lands over a timed build replaces it: the scene is complete, so
         // nothing is restored and nothing is left half-built.
         self.replace_build(request_id);
-        self.commit_targets(values);
+        // A control under a sweep stays the sweep's, also when the scene lands between
+        // steps (Now) and the sweep would only write it again on the next onset.
+        let sweeping = self.arrangement.sweeping();
+        if sweeping == 0 {
+            self.commit_targets(values);
+        } else {
+            self.write_base(values, sweeping);
+        }
         if self
             .scene_lanes
             .as_ref()

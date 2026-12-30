@@ -627,12 +627,14 @@ impl Engine {
         let Some(b) = self.build.take() else {
             return false;
         };
+        // What a sweep is moving stays the sweep's, as when a scene lands.
+        let sweeping = self.arrangement.sweeping();
         if b.started {
-            self.write_base(&b.restore, b.touched);
+            self.write_base(&b.restore, b.touched | sweeping);
         } else if b.inherited {
             // Waiting to take over from a build it replaced: the mix is still where
             // that one left it, so it goes back to before that one.
-            self.write_base(&b.restore, b.keep);
+            self.write_base(&b.restore, b.keep | sweeping);
         }
         self.scheduler
             .events

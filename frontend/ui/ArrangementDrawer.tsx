@@ -65,6 +65,7 @@ import { FILL_LENGTHS, FILL_LENGTH_LABEL, FILL_STYLES, FILL_STYLE_LABEL } from '
 import { Segmented } from './controls';
 import type { TakeSource } from './EventsDrawer';
 import { stepsToSeconds } from '../lib/arrangement-playback';
+import { keyStepped } from '../lib/mappings';
 import { sweepTarget, sweepText, SWEEP_TARGETS, type SweepSpec } from '../lib/sweeps';
 import { MAX_BARS, SNAP_STEPS, snapAt, spanOf, type Arrangement, type ArrangementEvent, type Result as EditResult, type Snap, type SweepEvent, type UpdateProps } from '../lib/arrangement';
 import type { Instrument } from '../lib/instrument';
@@ -547,7 +548,7 @@ export function ArrangementDrawer({
   });
 
   /** Apply an edit: a refusal's reason to the status line (and inline when asked); else select its result. */
-  const act = (r: EditResult | boolean | void, opts: { select?: string | null; inline?: boolean; done?: string; none?: string } = {}) => {
+  const act = (r: EditResult | boolean | void, opts: { select?: string | null; inline?: boolean; done?: string; none?: string; keepFocus?: boolean } = {}) => {
     if (r === false) {
       setStatus({ text: opts.none ?? 'Nothing to do', tone: 'refused' });
       return false;
@@ -560,6 +561,8 @@ export function ArrangementDrawer({
     setInlineRefusal(null);
     setStatus(opts.done ? { text: opts.done, tone: 'done' } : null);
     const next = r && typeof r === 'object' && r.ok && r.id ? r.id : opts.select;
+    // An edit made in a field of the inspector: the next key belongs to that field, too.
+    if (opts.keepFocus) return true;
     // The edit chose the selection (a group nudge keeps the group): focus only.
     if (next && editing && editor && editor.selected === next) focusKey.current = next;
     else if (next !== undefined) select(next, true);
@@ -1167,7 +1170,7 @@ export function ArrangementDrawer({
           sceneName={sceneName}
           refusal={inlineRefusal}
           also={many ? selection.size - 1 : 0}
-          act={(r) => act(r, { inline: true })}
+          act={(r) => act(r, { inline: true, keepFocus: true })}
           onNudge={(dir) => selected?.w && doNudge(selected.key, dir, undefined, true)}
         />
       ) : (
@@ -1444,6 +1447,10 @@ function SweepValue({ label, target, value, onCommit }: { label: string; target:
   const { mapping } = target;
   const shown = draft ?? value;
   const inputId = useId();
+  const put = (v: number) => {
+    const q = mapping.quantize ? mapping.quantize(v) : v;
+    setDraft(Math.min(target.max, Math.max(target.min, Number(q.toFixed(4)))));
+  };
   const commit = () => {
     if (draft !== null && draft !== value) onCommit(draft);
     setDraft(null);
@@ -1460,10 +1467,13 @@ function SweepValue({ label, target, value, onCommit }: { label: string; target:
         step={5}
         value={Math.round(mapping.toNorm(shown) * 1000)}
         aria-valuetext={mapping.speak(shown)}
-        onChange={(ev) => {
-          const v = mapping.fromNorm(Number(ev.target.value) / 1000);
-          const q = mapping.quantize ? mapping.quantize(v) : v;
-          setDraft(Math.min(target.max, Math.max(target.min, Number(q.toFixed(4)))));
+        onChange={(ev) => put(mapping.fromNorm(Number(ev.target.value) / 1000))}
+        onKeyDown={(ev) => {
+          // The browser's own arrow step could not leave a snap point (Balance's center).
+          const up = ev.key === 'ArrowUp' || ev.key === 'ArrowRight';
+          if (!up && ev.key !== 'ArrowDown' && ev.key !== 'ArrowLeft') return;
+          ev.preventDefault();
+          put(keyStepped(mapping, shown, up ? 0.005 : -0.005));
         }}
         onPointerUp={commit}
         onKeyUp={commit}

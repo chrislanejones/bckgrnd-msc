@@ -77,7 +77,7 @@ Rust 1.98.1 (`engine-core/rust-toolchain.toml`; rustup installs it), wasm-pack 0
 (`cargo install wasm-pack --version 0.15.0 --locked`) and wasm-opt 132
 (`npm install --global binaryen@132.0.0`). `pnpm run build:engine` refuses other versions
 and prints the engine's sha256: the same source and toolchain give the same bytes on any
-machine.
+machine. The test suites (`verify:web`, `verify:desktop`) also need `ffmpeg` on the path.
 The installed desktop app includes PHP and all audio assets; playback and WAV
 export need none of these developer tools.
 

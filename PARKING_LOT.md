@@ -1187,6 +1187,8 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **An MCP server that is killed outright** while writing stems leaves a hidden `.bckgrnd-` folder beside
   the destination. Cancelling cleans up. (tools)
 - **Three MCP audio tests can time out at 5 s** on a very busy machine. (tests)
+- **On a wide touch screen the transport runs off the right edge**, by 4 px at 1180 wide and 16 px at
+  1280: the touch sizes don't quite fit the desktop row. Older than 1.1; a mouse doesn't show it. (layout)
 
 ## Found on Night 29: the mix matrix, 1.1 (12-30-2026)
 

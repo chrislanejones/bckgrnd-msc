@@ -1968,6 +1968,7 @@ body {
     flex: 1 1 auto;
     width: auto;
     min-width: 0;
+    height: var(--control-md);
   }
 }
 
@@ -7800,9 +7801,10 @@ html[data-control-drag="yes"] * {
   .export-progress > span { transition: none; }
 }
 
-/* Below 900 px every Projects button is a full touch target (--control-md), the
-   export choices included: in the browser's dialog and on the phone's Projects page. */
-@media (max-width: 899.98px) {
+/* On touch, and below 900 px, every Projects button is a full touch target (--control-md),
+   the export choices included: in the browser's dialog and on the phone's Projects page. */
+@media (pointer: coarse), (max-width: 899.98px) {
+  .project-dialog button,
   .project-dialog .export-source .segment,
   .project-dialog .export-rate .segment,
   .project-dialog label.export-tail {

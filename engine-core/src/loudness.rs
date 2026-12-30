@@ -9,9 +9,11 @@
 //! - **Windows.** Momentary 400 ms and short-term 3 s, both moving in 100 ms steps.
 //!   Integrated over 400 ms blocks with 75% overlap, gated at -70 LUFS and then 10 LU
 //!   under the mean of what is left.
-//! - **Integrated memory is constant.** Blocks go into 0.1 LU bins that keep their energy
-//!   sum, so the only approximation is which side of the relative gate one bin falls.
-//! - **True peak** by 4x oversampling, on the unweighted signal.
+//! - **Integrated memory is constant.** Blocks go into 0.01 LU bins that keep their energy
+//!   sum, so the only approximation is which side of the relative gate one bin falls. That
+//!   can matter only for a stretch within 0.01 LU of the gate. (ffmpeg's bins are as wide.)
+//! - **True peak** by 4x oversampling, on the unweighted signal. It runs about 12 samples
+//!   behind; `finish` catches up at the end of a file.
 //! - **Real-time safe.** Fixed-size state, no allocation after `new`, no locks, no logging.
 //!   A non-finite sample is measured as silence.
 
@@ -37,9 +39,9 @@ pub const SECONDS: usize = 4;
 /// 100 ms steps in the momentary and short-term windows.
 const MOMENTARY_STEPS: usize = 4;
 const SHORT_STEPS: usize = 30;
-/// 0.1 LU bins from -70 to +10 LUFS; louder blocks share the last.
-const BINS: usize = 800;
-const BINS_PER_LU: f64 = 10.0;
+/// 0.01 LU bins from -70 to +10 LUFS; louder blocks share the last.
+const BINS: usize = 8000;
+const BINS_PER_LU: f64 = 100.0;
 
 const OVERSAMPLE: usize = 4;
 /// Taps per interpolated phase. Phase 0 is the sample itself.
@@ -167,26 +169,13 @@ impl LoudnessMeter {
     pub fn process(&mut self, left: &[f32], right: &[f32]) {
         for (&l, &r) in left.iter().zip(right) {
             let mut sum = 0.0;
-            let mut at = self.history_at + 1;
-            if at == TAPS {
-                at = 0;
-            }
-            self.history_at = at;
+            self.advance();
             for (ch, x) in [l, r].into_iter().enumerate() {
                 let x = if x.is_finite() { x } else { 0.0 };
                 let y = self.filters[0].process(ch, x as f64);
                 let y = self.filters[1].process(ch, y);
                 sum += y * y;
-                let history = &mut self.history[ch];
-                history[at] = x;
-                history[at + TAPS] = x;
-                let mut peak = self.peak.max(x.abs());
-                let recent = &history[at + 1..at + 1 + TAPS];
-                for taps in &self.taps {
-                    let v: f32 = taps.iter().zip(recent).map(|(t, s)| t * s).sum();
-                    peak = peak.max(v.abs());
-                }
-                self.peak = peak;
+                self.track_peak(ch, x);
             }
             self.step_energy += sum;
             self.step_at += 1;
@@ -200,6 +189,16 @@ impl LoudnessMeter {
     /// Momentary, short-term and integrated LUFS, the true peak in dBTP and the seconds
     /// measured. NaN is "no reading yet" (a window not filled, nothing over the gate);
     /// `SILENCE` is a measured silence.
+    /// The end of a file: include what its last samples still do to the true peak, as if
+    /// silence followed. The time, the windows and the integrated reading don't move.
+    pub fn finish(&mut self) {
+        for _ in 0..TAPS {
+            self.advance();
+            self.track_peak(0, 0.0);
+            self.track_peak(1, 0.0);
+        }
+    }
+
     pub fn read_into(&self, out: &mut [f32]) {
         let values = [
             self.window(MOMENTARY_STEPS),
@@ -253,6 +252,30 @@ impl LoudnessMeter {
             peak: 0.0,
             frames: 0,
         }
+    }
+
+    /// Make room for the next sample of each channel.
+    #[inline]
+    fn advance(&mut self) {
+        self.history_at += 1;
+        if self.history_at == TAPS {
+            self.history_at = 0;
+        }
+    }
+
+    #[inline]
+    fn track_peak(&mut self, ch: usize, x: f32) {
+        let at = self.history_at;
+        let history = &mut self.history[ch];
+        history[at] = x;
+        history[at + TAPS] = x;
+        let mut peak = self.peak.max(x.abs());
+        let recent = &history[at + 1..at + 1 + TAPS];
+        for taps in &self.taps {
+            let v: f32 = taps.iter().zip(recent).map(|(t, s)| t * s).sum();
+            peak = peak.max(v.abs());
+        }
+        self.peak = peak;
     }
 
     fn finish_step(&mut self) {
