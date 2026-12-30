@@ -119,6 +119,19 @@ try {
   const short = await render('warehouse', { seconds: 0.3, normalize });
   check('so is one too short to have an integrated loudness', short.loudness.normalize.gainDb === 0 && short.loudness.truePeakDbtp !== null);
 
+  // A file cut on loud samples: its true peak falls after the last of them.
+  const engine = new wasm.Engine(48000), meter = engine.loudness_meter();
+  meter.process(new Float32Array([...Array(100).fill(0), 0.9, 0.9]), new Float32Array(102));
+  const { truePeakDbtp } = R.readMeter(meter);
+  meter.free(); engine.free();
+  check('a file cut on loud samples counts the peak they still make', truePeakDbtp > 1 && truePeakDbtp < 1.2, `${truePeakDbtp?.toFixed(2)} dBTP`);
+
+  const at = (integratedLufs, truePeakDbtp) => ({ integratedLufs, truePeakDbtp });
+  const miss = (before, after) => R.missNote(before, after, { targetLufs: -16, truePeakDbtp: -1 });
+  check('a miss names the ceiling only when the ceiling set the gain', miss(at(-20, -10), at(-16.05, -6)) === null
+    && /Held at .* ceiling/.test(miss(at(-20, -3), at(-18, -1)))
+    && !/ceiling|limiting/.test(miss(at(-50, -40), at(-17, -6))) && /quiet passages/.test(miss(at(-50, -40), at(-17, -6))));
+
   class OldEngine extends wasm.Engine {}
   Object.defineProperty(OldEngine.prototype, 'loudness_meter', { value: undefined });
   const old = (settings) => R.renderProject(OldEngine, snapshotFor(project('warehouse')), warehouse.track, { ...CLIP, seconds: 10, ...settings });

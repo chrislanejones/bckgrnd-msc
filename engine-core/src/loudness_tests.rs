@@ -81,6 +81,20 @@ fn the_relative_gate_drops_quiet_stretches() {
 }
 
 #[test]
+fn levels_either_side_of_the_relative_gate_are_told_apart() {
+    // The gate lands between two quiet stretches 0.08 dB apart. Worked out block by block:
+    // the louder one counts, the quieter one doesn't.
+    for rate in RATES {
+        let x = sine(
+            rate,
+            1000.0,
+            &[(30.0, -40.09), (30.0, -40.01), (6.0, -19.96)],
+        );
+        near(measure(rate, &x)[INTEGRATED], -27.606, 0.1);
+    }
+}
+
+#[test]
 fn k_weighting_matches_the_printed_coefficients_at_48k() {
     let [shelf, highpass] = k_weighting(48_000.0);
     let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-8, "{a} {b}");
@@ -117,6 +131,24 @@ fn true_peak_sees_between_the_samples() {
         let sample_peak = x.iter().fold(0.0f32, |a, v| a.max(v.abs()));
         near(20.0 * sample_peak.log10(), -9.03, 0.01);
         near(measure(rate, &x)[TRUE_PEAK], -6.02, 0.1);
+    }
+}
+
+#[test]
+fn finish_sees_a_peak_after_the_last_samples() {
+    for rate in RATES {
+        let mut x = vec![0.0f32; rate as usize];
+        x.extend([0.9, 0.9]);
+        let mut m = LoudnessMeter::new(rate);
+        m.process(&x, &x);
+        let before = read(&m);
+        near(before[TRUE_PEAK], -0.915, 0.01);
+        m.finish();
+        let after = read(&m);
+        near(after[TRUE_PEAK], 1.097, 0.05);
+        assert_eq!(after[SECONDS], before[SECONDS]);
+        assert_eq!(after[SHORT_TERM].to_bits(), before[SHORT_TERM].to_bits());
+        assert_eq!(after[INTEGRATED].to_bits(), before[INTEGRATED].to_bits());
     }
 }
 

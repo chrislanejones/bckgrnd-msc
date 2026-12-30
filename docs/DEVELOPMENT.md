@@ -43,6 +43,10 @@ read `netlify.toml`.
 
 ## Checks
 
+`verify:web`, `verify:desktop` and `check:loudness` need `ffmpeg` on the path: the loudness
+meter is compared with its `ebur128`, and that check fails without it.
+`node tools/check-loudness.mjs --no-ffmpeg` runs the rest and says what it left out.
+
 | Command | What it checks |
 |---|---|
 | `cargo fmt --check --manifest-path engine-core/Cargo.toml` | Formatting. |

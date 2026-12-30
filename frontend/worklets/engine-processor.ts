@@ -415,8 +415,9 @@ class EngineProcessor extends AudioWorkletProcessor {
       case 'transport': {
         const engine = this.engines[message.deck];
         if (!engine) return;
-        // Integrated loudness is of one listen: it starts again when playback does.
-        if (message.action === 'play' && message.deck === this.live && !engine.is_playing()) this.meter?.reset();
+        // Integrated loudness is of one listen: it starts again when playback does, and
+        // Play on a running deck (Cue) starts it over.
+        if (message.action === 'play' && message.deck === this.live) this.meter?.reset();
         if (message.action === 'play') engine.play();
         else engine.stop();
         return;

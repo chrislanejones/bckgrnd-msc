@@ -74,11 +74,17 @@ async function live() {
   const a = await read(page);
   check('live: all four read the music', a.integrated < -8 && a.integrated > -35 && a.shortTerm > -35 && a.truePeak <= 0 && a.truePeak > -20, JSON.stringify(a));
 
+  const restart = page.waitForFunction(() => document.querySelector('[data-loudness="integrated"]')?.textContent === '—', null, { timeout: 5000, polling: 'raf' }).then(() => true, () => false);
+  await page.getByRole('button', { name: 'Cue to the start' }).click();
+  check('live: Cue while playing starts the reading again', await restart);
+  await page.waitForFunction(() => document.querySelector('[data-loudness="integrated"]')?.textContent !== '—', null, T);
+
   const reset = page.getByRole('button', { name: 'Reset loudness reading' });
   await page.getByRole('button', { name: 'Stop the track', exact: true }).click();
-  await page.waitForTimeout(3500);
+  // The echo and room ring on, then the 3 s window has to empty.
+  await page.waitForFunction(() => ['momentary', 'shortTerm'].every((k) => document.querySelector(`[data-loudness="${k}"]`)?.textContent === '—'), null, T).catch(() => {});
   const stopped = await read(page);
-  check('live: stopped, the moving windows empty and the integrated reading stays', stopped.momentary === null && stopped.integrated !== null, JSON.stringify(stopped));
+  check('live: stopped, the moving windows empty and the integrated reading stays', stopped.momentary === null && stopped.shortTerm === null && stopped.integrated !== null, JSON.stringify(stopped));
   await reset.click();
   await page.waitForTimeout(400);
   const cleared = await read(page);
