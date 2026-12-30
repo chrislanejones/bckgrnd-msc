@@ -2040,6 +2040,40 @@ body {
   }
 }
 
+/* The one-row bar at 1180-1439px, measured in every state: touch sizes and a finished
+   take's Clear button each need more than it has, and Panic paid for it by running off the
+   right edge. Room comes from the gaps first; with a take, the save status is its icon
+   (as at 900-1279); on touch with a take, the tempo rides under the track name too. */
+@media (min-width: 1180px) and (max-width: 1439.98px) {
+  .transport:has(.record-clear) {
+    column-gap: 0.6875rem;
+  }
+
+  .transport:has(.record-clear) .save-status-icon {
+    display: block;
+  }
+
+  .transport:has(.record-clear) .save-status .status-text {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) and (min-width: 1180px) and (max-width: 1439.98px) {
+  .transport {
+    column-gap: 0.6875rem;
+  }
+
+  .transport:has(.record-clear) .tempo-readout {
+    display: none;
+  }
+
+  .transport:has(.record-clear) .now-sub-bpm {
+    display: inline;
+    color: var(--color-fg);
+    font-weight: 600;
+  }
+}
+
 /* Inside the Record cell the chips sit closer than the cell's own gap. */
 .record {
   gap: var(--space-1);
