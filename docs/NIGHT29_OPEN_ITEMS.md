@@ -5,10 +5,10 @@ development only: nothing tagged, published, deployed or merged. No new features
 
 | | Commit |
 |---|---|
-| App, starting point | Night 28, `cc11163`, then its review fixes, merged at `86c6e16` |
-| App, built; the MCP is synced from it | `28cbd36`, build `f88f886b`. Later commits change only docs |
-| MCP, starting point | Night 28, `48f636d`, then its review fix, merged at `d43e004` |
-| Engine | `a0e662221e0f46e82c84630b0dc26a6f5cb6dec39b4d62a705fa7ad324b1eae9` (was `b8f4a2db…`) |
+| App, starting point | Night 28, `cc11163`, then its review fixes, merged up to `16bdcae` |
+| App, built; the MCP is synced from it | `0b98f27`, build `a92db094`. Later commits change only docs |
+| MCP, starting point | Night 28, `48f636d`, then its review fix, merged up to `8b5532a` |
+| Engine | `f198af93269504a038fa140d6087598e524381aee1ad8f90c816161002f6991c` (was `38341d8b…`) |
 
 ## Fixed
 
@@ -62,11 +62,11 @@ hand when no render is running.
 
 | Check | Result |
 |---|---|
-| Rust | 473 passed, 1 ignored (4 new, in `tests/first_sample.rs`); fmt and clippy clean |
-| PHPUnit | 392 / 1 skipped; phone 51 |
+| Rust | 477 passed, 1 ignored (4 new, in `tests/first_sample.rs`); fmt and clippy clean |
+| PHPUnit | 393 / 2 skipped (they need an ordinary user); phone 51 |
 | App, web and desktop checks | 33 of 33 steps. `check-sidechain-render` failed on the first run, on the recorded Gentle Glue renders described above |
 | Phone WebView (Chromium emulation) | 56/56 |
-| MCP | vitest 133/133 (7 new tonight); packed stdio test passed |
+| MCP | vitest 135/135 (7 new tonight); packed stdio test passed |
 | App and MCP parity | 74/74 byte-identical |
 | `.deb` | Built with the project's packaging settings around a stand-in app, before and after: the empty `MimeType` line is gone |
 

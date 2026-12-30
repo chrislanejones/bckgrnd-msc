@@ -1638,20 +1638,23 @@ the stacked branches are as they were. Nothing merged, tagged, published or depl
 - Rust 474 / 1 ignored; PHPUnit 393 / 2 skipped (they need an ordinary user; both passed without root's
   override); web steps 23/23, desktop steps 25/25; phone 51/51 and WebView 56/56 (emulation); MCP
   vitest 128/128, parity 74/74, packed stdio test passed.
-- The Night 28 test packages are older than these fixes. No new ones were built.
+- New Linux test packages from `9e1b9e9`, version `1.1.0-dev.28.1`; the Night 28 ones are older than
+  these fixes. Both pass the installed-app check in Xvfb, the tar with no network. SHA-256: tar
+  `5c49db76952a175c09f22434aa74b0386b2cd341d0c72b8611c5ffba3e9b8ff0`, `.deb`
+  `4cabb4c9ab131e4dc93c59f086c3a769e528e6603f26f94b1668aee0eab850b2`.
 - NOT RUN: listening, a real desktop session, phone, tablet, Windows, macOS, iOS.
 
 # Night 29: 1.1's open items (12-30-2026)
 
 Five of Night 28's findings, on top of app `cc11163` and MCP `48f636d`, with the
-review fixes made there since (`86c6e16`, `d43e004`). Nothing tagged, published,
+review fixes made there since (up to `16bdcae` and `8b5532a`). Nothing tagged, published,
 deployed or merged. Details: [docs/NIGHT29_OPEN_ITEMS.md](docs/NIGHT29_OPEN_ITEMS.md).
 
 | Commit | What |
 |---|---|
 | `71eaeb6` | First kick, build id, link type |
 | `1426f50` | The Gentle Glue renders recorded again |
-| `28cbd36` | Merge of Night 28's review fixes; the commit the MCP is synced from |
+| `28cbd36`, `0b98f27` | Merges of Night 28's review fixes; the second is the commit the MCP is synced from |
 | MCP | Resync; scratch folders cleaned up after a stopped or killed server; test time limit |
 | docs | Spec, this log, parking lot, checklist |
 
@@ -1665,8 +1668,8 @@ deployed or merged. Details: [docs/NIGHT29_OPEN_ITEMS.md](docs/NIGHT29_OPEN_ITEM
 
 ## Results
 
-- Rust 473 / 1 ignored; PHPUnit 392 / 1 skipped; app, web and desktop checks 33/33; phone 51/51 and
-  WebView 56/56 (emulation); MCP vitest 133/133, parity 74/74, packed stdio test passed.
+- Rust 477 / 1 ignored; PHPUnit 393 / 2 skipped; app, web and desktop checks 33/33; phone 51/51 and
+  WebView 56/56 (emulation); MCP vitest 135/135, parity 74/74, packed stdio test passed.
 - NOT RUN: listening, devices, the full desktop package and Docker image from this commit.
 
 ## Next
