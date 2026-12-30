@@ -420,6 +420,17 @@ Nothing published, deployed, tagged or merged.
 - [ ] Stems in a music program; stem export memory on a phone. **NOT RUN**
 - [ ] Owner: ADR-037 to ADR-041; project v7 and arrangement v2.
 
+## Night 30 — release readiness (12-30-2026)
+
+App `208afc6` (PR #47 and PR #48 together), MCP `97cca49`. Details: [NIGHT30_SPEC.md](NIGHT30_SPEC.md).
+
+- [x] rc.5 rebuilt from source: the released build id and engine.
+- [x] Both Night 29 pull requests in one build: every automated check.
+- [x] rc.5 → 1.1 → rc.5 → 1.1 with installed `.deb` files, on a virtual display. No save lost.
+- [ ] 1.0: [hands-on list](releases/1.0-hands-on.md), B2 or B, and C. **NOT RUN**
+- [ ] 1.1: [hands-on list](releases/1.1-hands-on.md). **NOT RUN**
+- [ ] Owner: ship 1.0; ADR-037 to ADR-041; then a 1.1 release candidate.
+
 ## 1.0 rollback guard (12-19-2026)
 
 Owner decision (Chris, 12-19-2026): before 1.0 ships, make it safe to roll back from 1.1 to 1.0

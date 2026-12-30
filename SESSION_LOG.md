@@ -1716,3 +1716,18 @@ macOS, iOS, stems in a music program.
 
 1. Chris: the listening pass, now with the matrix cells, then ADR-037 to ADR-041.
 2. Night 30: hardware acceptance and release readiness.
+
+---
+
+# Night 30: release readiness (12-30-2026)
+
+PR #47 and PR #48 tested as one build, and rc.5 → 1.1 → rc.5 → 1.1 on installed apps: nothing lost.
+Details: [docs/NIGHT30_SPEC.md](docs/NIGHT30_SPEC.md).
+
+- `208afc6`: Rust 478, PHPUnit 393 (2 skipped) and 51, web 9 of 9, desktop 11 of 11, WebView 56 of 56
+  (emulated), the installed `.deb` on a virtual display.
+- Two false alarms in the upgrade test, both in the test: a killed app's child kept the debug port, and it
+  compared whole files where a project and its recovery copy share one.
+- **Not run:** listening, a real desktop, Pixel 5, Windows, macOS, iOS, stems in a music program.
+- **Next:** Chris, rc.5 first ([1.0-hands-on.md](docs/releases/1.0-hands-on.md)), then
+  [1.1-hands-on.md](docs/releases/1.1-hands-on.md).
