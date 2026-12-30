@@ -395,14 +395,13 @@ Not part of 1.0. Nights 23 to 27 on one branch; app `99a6fc0`, MCP synced from i
 
 ## Night 29 — controls and the mix matrix, version 1.1 (12-30-2026)
 
-Not part of 1.0. App `a1cb418`. Details: [NIGHT29_SPEC.md](NIGHT29_SPEC.md).
+Not part of 1.0. App `90663f4`, MCP `8b5532a`. Details: [NIGHT29_SPEC.md](NIGHT29_SPEC.md).
 Nothing published, deployed, tagged or merged.
 
-- [x] Rust 470; PHPUnit 392 and 51; shared checks and offline renders.
+- [x] Rust 474; PHPUnit 393 and 51; shared checks and offline renders.
 - [x] Web and desktop browser steps in Chromium, the new matrix suite included (140 checks).
 - [x] Phone WebView, emulated: 56 of 56. Not device evidence.
-- [x] Same engine, contracts and library as Night 28.
-- [ ] MCP resync for `79891d3` (`shared/runtime.js`). Rehearsed on a copy, not pushed.
+- [x] Same engine, contracts, library and shared runtime as PR #46, so no MCP resync.
 - [ ] Listening, now including the matrix cells. **NOT RUN**
 - [ ] Upgrade from an installed rc.5 on a real desktop; Pixel 5; Windows, macOS, iOS. **NOT RUN**
 - [ ] Stems in a music program; stem export memory on a phone. **NOT RUN**

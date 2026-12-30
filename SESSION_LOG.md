@@ -1651,7 +1651,7 @@ From Night 28's `cc11163`. Nothing tagged, published, deployed or merged. Detail
 | Commit | What |
 |---|---|
 | `d18ed06` | Knobs / Matrix in Comp and Side; the Repeat pad keeps its size; `tools/verify-ui-matrix.mjs` in both suites |
-| `a1cb418` | PR #46's two newest fixes merged in (`79891d3`, `86c6e16`), and the matrix checks updated for them |
+| `a1cb418`, `90663f4` | PR #46's review fixes merged in as they landed, and the matrix checks updated for them |
 | docs | Spec with before and after pictures, this log, parking lot, checklist |
 
 ## Decisions
@@ -1663,12 +1663,12 @@ From Night 28's `cc11163`. Nothing tagged, published, deployed or merged. Detail
 | Cells disabled while bypassed | The knobs are; a pick must not turn a stage on |
 | Enter picks, Space doesn't | Space is play and stop everywhere |
 | No Echo matrix, no Meters view | Echo has no 1/2 and its time is its off switch; loudness already fits |
-| MCP resync rehearsed, not pushed | The matrix changes nothing there, but `79891d3` from PR #46 changes `shared/runtime.js` |
+| Nothing pushed to the MCP | `8b5532a` already matches `90663f4`; an older resync prepared here would have put back an older engine |
 
 ## Results
 
-Rust 470, PHPUnit 392 and 51, every shared check, web 9 of 9 and desktop 11 of 11 browser and PHP steps,
-the new matrix suite 140, phone WebView 56 of 56 (emulated). Engine bytes unchanged.
+On `90663f4`: Rust 474, PHPUnit 393 (2 skipped) and 51, every shared check, web 9 of 9 and desktop 11 of 11 browser and PHP steps,
+the new matrix suite 140, phone WebView 56 of 56 (emulated). Engine bytes the same as PR #46's.
 
 Two false starts, both in the testing. One desktop run was thrown away: an old PHP server had been left on
 the port and was writing its own errors into every page. And one new check pressed the wrong key.

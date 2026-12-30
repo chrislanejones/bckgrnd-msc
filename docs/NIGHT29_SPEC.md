@@ -7,12 +7,12 @@ Date: 12-30-2026. Version 1.1 development only: nothing tagged, published, deplo
 |---|---|
 | App, starting point | Night 28, `cc11163` (PR #46) |
 | Tonight's change | `d18ed06` |
-| Merged in later | Two fixes that reached PR #46 while this was being built, up to `86c6e16` |
-| App, built and tested | `a1cb418`, build `ac8a57ee` |
-| MCP | `d43e004` (PR #19), **not changed here, but it now needs a resync**: see below |
-| Engine | `b8f4a2db52a964f881a2a82678c5d4177e302e61ab5efd8767a5edb0cfabc3d5`, the same bytes as Nights 27 and 28, rebuilt here from source |
+| Merged in later | Night 28's branch as it moved, up to `9e1b9e9`: its review fixes for Nights 23 to 28 |
+| App, built and tested | `90663f4`, build `486739ac` |
+| MCP | `8b5532a` (PR #19), **not changed here**: it already matches, see below |
+| Engine | `38341d8b2265db8abc9f3a4e5ee782a6a71a02a7f5d07dbd0c3b39d40bb21c95`, rebuilt here from source. The same bytes as PR #46's; its review fixes changed them, the matrix didn't |
 
-**No sound, contract or file format changed.** Project version 7 and arrangement version 2 stay,
+**The matrix changed no sound, contract or file format.** Project version 7 and arrangement version 2 stay,
 and so does the 1.0 rollback guard. No earlier matrix was found on any pushed branch.
 
 ## The deck: nothing moved, one bug fixed
@@ -103,42 +103,28 @@ Night 28 on the left of each pair, tonight on the right.
 
 ## Results
 
-Run step by step in parallel, not through `verify:web` and `verify:desktop`, on the commits above.
+Run step by step in parallel, not through `verify:web` and `verify:desktop`, on `90663f4`.
 
 | Check | Result |
 |---|---|
-| Rust | 470 passed, 1 ignored (at `d18ed06`; the engine hasn't changed since) |
-| PHPUnit, app / phone | 392 (1 skipped) / 51 |
+| Rust | 474 passed, 1 ignored; format clean |
+| PHPUnit, app / phone | 393 (2 skipped) / 51 |
 | Contracts, scenes, recording, arrangement, editing, harmony, types, lint | Pass (lint: 5 older warnings) |
 | Offline renders: arrangement, harmony, compressor, sidechain, loudness, stems, everything at once | Pass |
 | Web build in Chromium | 9 of 9 steps |
 | Desktop code paths in Chromium | 11 of 11 steps, PHPUnit included |
 | New: matrices and held pads | 140 checks, on both builds |
 | Phone WebView, **emulated** | 56 of 56 |
-| Rust format and clippy, packaging, installed app, hosting image | **Not run tonight.** The engine and packaging code didn't change |
+| Clippy, packaging, installed app, hosting image | **Not run tonight** |
 
-The new checks were tried against broken code: a pick made in two steps fails them, and so does
+On `d18ed06`, the new checks were tried against broken code: a pick made in two steps fails them, and so does
 Night 28's Repeat pad.
 
-The desktop checks and both matrix runs were on `a1cb418`. The render, shared, other web and phone checks
-ran on the commit just before it was amended (not pushed), which differs by one line in the matrix test.
+## The MCP needs no resync
 
-## The MCP needs a small resync
-
-**The matrix doesn't touch the MCP.** Its sync tool, run on a copy against `d18ed06`, found all 206
-vendored files identical.
-
-**One of the fixes merged from PR #46 does.** `79891d3` saves an arrangement without sweeps as version 1,
-and the MCP saves arrangements with the same code (`shared/runtime.js`). Until it is resynced, the MCP
-can still save such a file as version 2 where the app says 1. The app opens either.
-
-The resync was rehearsed on a copy of `d43e004` against `a1cb418`, with nothing edited by hand. It changes
-`vendor/shared/runtime.js` and the ids in `vendor/SOURCE.json`, and nothing else.
-
-On that copy: tests 125 of 125, types and lint clean, packaged install works, and app and MCP renders
-byte-identical in 74 of 74 cases.
-
-It has not been committed or pushed: PR #19 belongs to Night 28's branch.
+PR #19 was resynced on Night 28's branch (`8b5532a`, from app `d63e6f5`). Its sync tool, run on a copy
+against `90663f4`, found every vendored file identical; only the commit and build id in `SOURCE.json` would
+change. Nothing was pushed to the MCP from here, and its tests were not run again on `8b5532a`.
 
 ## Still open for 1.1
 
@@ -157,7 +143,6 @@ It has not been committed or pushed: PR #19 belongs to Night 28's branch.
 | ADR-037 to ADR-041, project v7, arrangement v2 | Listen first, then accept |
 | The sixteen cells in each matrix | Chosen by the brief, not by ear. Listen before 1.1 |
 | Echo matrix with the times that exist | Leave it out of 1.1 |
-| The MCP resync | Do it on PR #19, once this branch or PR #46 has settled |
 | Merging this branch into PR #46 | After review |
 
 Night 30 goes back to hardware acceptance and release readiness, not features.

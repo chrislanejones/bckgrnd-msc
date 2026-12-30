@@ -1192,8 +1192,6 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 
 ## Found on Night 29: the mix matrix, 1.1 (12-30-2026)
 
-- **The MCP needs a resync** for `79891d3`: an arrangement without sweeps is saved as version 1. Rehearsed,
-  not pushed. (MCP)
 - **The matrix cells were chosen on paper.** Each is a valid setting; none was picked by ear. (sound, owner)
 - **On phones the matrix view scrolls in its sheet**, by 20 px at 390×844 and 84 px at 360×780. Smaller
   cells would fit but miss 44 px. (UI)
