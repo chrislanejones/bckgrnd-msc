@@ -1731,3 +1731,17 @@ Details: [docs/NIGHT30_SPEC.md](docs/NIGHT30_SPEC.md).
 - **Not run:** listening, a real desktop, Pixel 5, Windows, macOS, iOS, stems in a music program.
 - **Next:** Chris, rc.5 first ([1.0-hands-on.md](docs/releases/1.0-hands-on.md)), then
   [1.1-hands-on.md](docs/releases/1.1-hands-on.md).
+
+---
+
+# Night 31: known small bugs (12-30-2026)
+
+Details: [docs/NIGHT31_SPEC.md](docs/NIGHT31_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- `4aee400`: the top bar fits at 1180–1439 px on touch and with a take; `build:static` needs PHP 8.4; the
+  interface check runs in parallel; the suite stops the servers it starts.
+- The parked bug was the small half. With a mouse and a take, the bar was also too wide.
+- `verify:desktop` 33 of 33 and `verify:web` 24 of 24, each as one command; phone 51 and WebView 56 of 56
+  (emulated).
+- **Not run:** listening, a real touch screen or desktop, Pixel 5, Windows, macOS, iOS.
+- **Next:** still the two hands-on lists from Night 30.

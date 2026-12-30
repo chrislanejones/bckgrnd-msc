@@ -1110,8 +1110,6 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   passed). (UI)
 - **Knob Reset was 20 px with a mouse.** It now has a 24 px hit area everywhere (invisible
   `::before`), the WCAG 2.2 minimum the 1.1 plan asks for. Its look is unchanged. (UI)
-- **`build:static` on PHP 8.3 rewrote `basement.json` again** (Night 21's item). A guard in
-  `build-static` that refuses PHP < 8.4 would end this. (build)
 - **The repository's Playwright pins a newer headless shell than the cloud image ships.**
   The checks ran with `PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium`; the suite already
   honours it. (environment)
@@ -1129,8 +1127,6 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **During a Beat Repeat the meters show the music underneath**, not the loop you hear. In the
   guide; a meter on the captured loop would need its own capture. (UI)
 - **The MCP has no input for the sidechain**, as for the compressor. (MCP)
-- **`verify-ui.mjs` takes about 12 minutes** and is most of the desktop suite. Splitting it by
-  screen size would let it run in parallel. (tests)
 - **`acid`, `kettle` and `warehouse`** are good tracks for the listening pass: fast, sparse and
   long-tailed kicks. (sound)
 
@@ -1178,8 +1174,6 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   Tunnel and Warehouse. Listen before changing the release. (sound, owner)
 - **Ten minutes of stems takes about 2 GB of browser memory** until it is saved. A computer or phone
   with little memory may not manage it; no phone was tried. (hardware)
-- **On a wide touch screen the transport runs off the right edge**, by 4 px at 1180 wide and 16 px at
-  1280: the touch sizes don't quite fit the desktop row. Older than 1.1; a mouse doesn't show it. (layout)
 - **`native:build` ends with an electron-builder error and still exits 0**: it writes auto-update info,
   which is off here. Both Linux files are finished by then. Read its log, not its exit code. (packaging)
 - **Two copies started in the same second can pick the same PHP port**, and one stays closed. Seen only
@@ -1207,3 +1201,10 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   Echo being off. (feature, owner)
 - **A preset's one-line note is hidden in the matrix view**, where the exact values stand instead. It is
   back under Knobs. (UI)
+
+## Found on Night 31: small bugs (12-30-2026)
+
+- Fixed: the top bar past the right edge at 1180–1439 px (touch, or any take), `build:static` on PHP 8.3,
+  the 12-minute interface check, and PHP servers left behind by the test suite.
+- **At 900 px on a touch screen with a take, the track name is cut short.** The same squeeze as on the
+  phone. (layout)

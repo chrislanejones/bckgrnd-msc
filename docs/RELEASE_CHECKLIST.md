@@ -431,6 +431,14 @@ App `208afc6` (PR #47 and PR #48 together), MCP `97cca49`. Details: [NIGHT30_SPE
 - [ ] 1.1: [hands-on list](releases/1.1-hands-on.md). **NOT RUN**
 - [ ] Owner: ship 1.0; ADR-037 to ADR-041; then a 1.1 release candidate.
 
+## Night 31 — known small bugs (12-30-2026)
+
+App `4aee400`. Details: [NIGHT31_SPEC.md](NIGHT31_SPEC.md).
+
+- [x] `verify:desktop` 33 of 33 and `verify:web` 24 of 24, each as one command; phone 51 and WebView 56 of 56
+  (emulated).
+- [ ] The top bar on a real touch screen. **NOT RUN**
+
 ## 1.0 rollback guard (12-19-2026)
 
 Owner decision (Chris, 12-19-2026): before 1.0 ships, make it safe to roll back from 1.1 to 1.0
