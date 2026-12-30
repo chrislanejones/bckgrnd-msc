@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Support\Project\ExportUpload;
 use App\Support\Project\ProjectFiles;
 use Illuminate\Http\Request;
 use Native\Desktop\Dialog;
 use Native\Desktop\Facades\Shell;
 
-final class NativeProjectController
+class NativeProjectController
 {
     public function handle(Request $request, string $action)
     {
@@ -49,13 +50,30 @@ final class NativeProjectController
                 case 'update-file':
                     $data = $request->validate(['snapshot' => 'required|array']);
                     return response()->json(['path' => $files->updateLinkedFile($data['snapshot'])]);
+                case 'export-room':
+                    $data = $request->validate(['bytes' => 'required|integer|min:1']);
+                    (new ExportUpload(storage_path('app/exports')))->room($data['bytes']);
+                    return response()->json(['ok' => true]);
+                case 'export-discard':
+                    $data = $request->validate(['id' => 'required|uuid']);
+                    (new ExportUpload(storage_path('app/exports')))->discard($data['id']);
+                    return response()->json(['ok' => true]);
+                case 'export-part':
+                    $data = $request->validate(['id' => 'required|uuid', 'offset' => 'required|integer|min:0']);
+                    (new ExportUpload(storage_path('app/exports')))->add($data['id'], (int) $data['offset'], $request->getContent());
+                    return response()->json(['ok' => true]);
                 case 'export':
-                    $wav = $request->getContent();
-                    abort_unless(substr($wav, 0, 4) === 'RIFF' && substr($wav, 8, 4) === 'WAVE', 422);
-                    $path = Dialog::new()->asSheet('main')->title('Export WAV')->filter('WAV audio', ['wav'])->save();
-                    if (!$path) return response()->json(['cancelled' => true]);
-                    ProjectFiles::writeChosenFile($path, $wav);
-                    ProjectFiles::atomicWrite(storage_path('app/last-export.json'), json_encode(['path' => $path], JSON_THROW_ON_ERROR));
+                    $data = $request->validate(['id' => 'required|uuid', 'size' => 'required|integer|min:1', 'name' => 'required|string|max:200']);
+                    $exports = new ExportUpload(storage_path('app/exports'));
+                    try {
+                        $kind = $exports->finish($data['id'], $data['size']);
+                        $path = $this->askWhereToExport($kind, $data['name']);
+                        if (!$path) return response()->json(['cancelled' => true]);
+                        $exports->saveTo($data['id'], $path);
+                    } finally { $exports->discard($data['id']); }
+                    // Only for Reveal Export: the export is saved, so failing here must not say it wasn't.
+                    try { ProjectFiles::atomicWrite(storage_path('app/last-export.json'), json_encode(['path' => $path], JSON_THROW_ON_ERROR)); }
+                    catch (\Throwable $e) { report($e); }
                     return response()->json(['path' => $path]);
                 case 'reveal':
                     $path = storage_path('app/last-export.json');
@@ -71,5 +89,16 @@ final class NativeProjectController
                 default: abort(404);
             }
         } catch (\Throwable $e) { return response()->json(['message' => $e->getMessage()], 422); }
+    }
+
+    /** @param 'wav'|'zip' $kind */
+    protected function askWhereToExport(string $kind, string $name): ?string
+    {
+        $dialog = Dialog::new()->asSheet('main');
+        $path = $kind === 'zip'
+            ? $dialog->title('Export Stems')->defaultPath($name)->filter('ZIP archive', ['zip'])->save()
+            : $dialog->title('Export WAV')->filter('WAV audio', ['wav'])->save();
+
+        return is_string($path) && $path !== '' ? $path : null;
     }
 }

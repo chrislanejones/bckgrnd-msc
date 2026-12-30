@@ -326,6 +326,21 @@ try {
   await page.goBack();
   if (shots) await page.screenshot({ path: resolve(shots, 'export-arrangement.png') });
 
+  // Night 27: the mix's stems, one ZIP through the same upload and sheet.
+  await page.getByRole('radio', { name: 'Current mix' }).tap();
+  await page.getByRole('radio', { name: 'Stems' }).tap();
+  if (shots) await page.screenshot({ path: resolve(shots, 'export-stems.png') });
+  await page.getByRole('button', { name: 'Export stems' }).tap();
+  await sheet.getByRole('button', { name: 'Share' }).and(page.locator(':enabled')).waitFor({ timeout: 180_000 });
+  await sheet.getByRole('button', { name: 'Share' }).tap();
+  await sheet.getByText('Opened the share sheet.').waitFor({ timeout: 5000 });
+  const zip = outbox().find((f) => f.endsWith('.zip'));
+  const zipBytes = zip ? readFileSync(join(storage, 'app', 'outbox', zip)) : Buffer.alloc(0);
+  const files = zipBytes.length > 22 ? zipBytes.readUInt16LE(zipBytes.length - 12) : 0;
+  check('export: a ZIP of stems reaches the outbox and the share sheet', /-stems\.zip$/.test(zip ?? '') && zipBytes.subarray(0, 4).toString('latin1') === 'PK\x03\x04' && files > 4,
+    `${zip} · ${files} files · ${(zipBytes.length / 1048576).toFixed(1)} MB`);
+  await page.goBack();
+
   // Landscape: eight vertical faders across, tabs down the left.
   await page.setViewportSize({ width: 851, height: 393 });
   await tab('Mix').tap();

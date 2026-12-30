@@ -31,6 +31,12 @@ async function mobileAction<T = unknown>(action: string, body: unknown = {}): Pr
   if (!response.ok) throw new Error(result.message ?? `Project storage failed (${response.status}).`);
   return result as T;
 }
+/** Throws when the phone hasn't room for an export this large (MobileFileController::room). */
+export async function mobileRoom(bytes: number): Promise<void> {
+  const response = await fetch('/api/mobile/files/room', { method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ bytes }) });
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message ?? `Couldn't check for room (${response.status}).`);
+}
 /** The phone app's store: the desktop's project files (ProjectFiles), in the app's own storage. */
 export class MobileProjectStore implements ProjectStore {
   list() { return mobileAction<ProjectRecord[]>('list'); }

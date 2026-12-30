@@ -1,5 +1,5 @@
 import { BrowserProjectStore, type ProjectStore } from './project-store';
-import { isDesktop, isMobileShell, MobileProjectStore, NativeProjectStore, nativeAction } from './native-projects';
+import { isDesktop, isMobileShell, mobileRoom, MobileProjectStore, NativeProjectStore, nativeAction } from './native-projects';
 import type { Snapshot } from './snapshot';
 
 /**
@@ -22,6 +22,8 @@ export interface PlatformCapabilities {
   readonly nativeFileDialogs: boolean;
   /** Reveal the project file and open the recovery folder in the OS file manager. */
   readonly revealInFileManager: boolean;
+  /** The largest file `saveFile` can hand over. */
+  readonly maxExportBytes: number;
 }
 
 export interface Platform {
@@ -32,8 +34,13 @@ export interface Platform {
   chooseProjectFile(snapshot: Snapshot): Promise<{ cancelled: boolean; path?: string }>;
   /** Write a saved project to the file it was saved as, if it has one. Null when it can't have one. */
   updateLinkedFile(snapshot: Snapshot): Promise<{ path?: string } | null>;
-  /** Hand a finished file (a WAV) to the user. */
-  saveFile(data: Blob | ArrayBuffer, name: string, type: string): Promise<{ cancelled: boolean }>;
+  /** Throws, in words for the user, when a file this large won't fit. Asked before rendering it. */
+  checkRoom(bytes: number): Promise<void>;
+  /**
+   * Hand a finished file (a WAV, or a ZIP of stems) to the user. Aborting stops it until the
+   * system's own Save dialog is up, and leaves nothing behind.
+   */
+  saveFile(data: Blob | ArrayBuffer, name: string, type: string, signal: AbortSignal): Promise<{ cancelled: boolean }>;
 }
 
 export function download(data: BlobPart, name: string, type: string) {
@@ -42,29 +49,50 @@ export function download(data: BlobPart, name: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-const NO_DIALOGS: PlatformCapabilities = { nativeFileDialogs: false, revealInFileManager: false };
+/** A ZIP without 64-bit headers (zip.ts) stops here; so does a WAV. */
+const MAX_FILE_BYTES = 0xffffffff;
+/** The phone's outbox (MobileFileController::MAX_OUT). */
+const MAX_PHONE_FILE_BYTES = 768 * 1024 * 1024;
 
 /** The browser and the phone: no file of the user's own to keep current, files leave as downloads. */
 function downloadingPlatform(kind: 'web' | 'mobile', store: ProjectStore): Platform {
   return {
-    kind, capabilities: NO_DIALOGS, store,
+    kind, store,
+    capabilities: { nativeFileDialogs: false, revealInFileManager: false, maxExportBytes: kind === 'mobile' ? MAX_PHONE_FILE_BYTES : MAX_FILE_BYTES },
     async chooseProjectFile() { return { cancelled: false }; },
     async updateLinkedFile() { return null; },
+    async checkRoom(bytes) { if (kind === 'mobile') await mobileRoom(bytes); },
     async saveFile(data, name, type) { download(data, name, type); return { cancelled: false }; },
   };
 }
 
+const EXPORT_PART_BYTES = 8 * 1024 * 1024;
+
 /** NativePHP Desktop: native dialogs through /api/native/projects (NativeProjectController). */
 function desktopPlatform(): Platform {
   return {
-    kind: 'desktop', capabilities: { nativeFileDialogs: true, revealInFileManager: true }, store: new NativeProjectStore(),
+    kind: 'desktop', capabilities: { nativeFileDialogs: true, revealInFileManager: true, maxExportBytes: MAX_FILE_BYTES }, store: new NativeProjectStore(),
     async chooseProjectFile(snapshot) {
       const out = await nativeAction('save-file', { snapshot });
       return { cancelled: !!out.cancelled, path: out.path };
     },
     async updateLinkedFile(snapshot) { const { path } = await nativeAction('update-file', { snapshot }); return { path }; },
-    async saveFile(data) {
-      const out = await nativeAction('export', data instanceof Blob ? await data.arrayBuffer() : data);
+    async checkRoom(bytes) { await nativeAction('export-room', { bytes }); },
+    // In pieces: PHP takes one request whole, in memory, and stems run to hundreds of MB.
+    async saveFile(data, name, _type, signal) {
+      const blob = data instanceof Blob ? data : new Blob([data]);
+      const id = crypto.randomUUID();
+      try {
+        for (let at = 0; at < blob.size; at += EXPORT_PART_BYTES) {
+          signal.throwIfAborted();
+          await nativeAction(`export-part?id=${id}&offset=${at}`, await blob.slice(at, at + EXPORT_PART_BYTES).arrayBuffer());
+        }
+        signal.throwIfAborted();
+      } catch (e) {
+        await nativeAction('export-discard', { id }).catch(() => {});
+        throw e;
+      }
+      const out = await nativeAction('export', { id, size: blob.size, name });
       return { cancelled: !!out.cancelled };
     },
   };

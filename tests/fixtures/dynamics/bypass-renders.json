@@ -1,0 +1,33 @@
+{
+  "$comment": "SHA-256 of WAV renders of projects without dynamics. Written by tools/check-dynamics-render.mjs --write in a worktree at the 1.0.0-rc.4 merge (007b503c), with that tree's own renderer and engine. 1.1 must reproduce every hash: a project without dynamics renders exactly as 1.0 did.",
+  "recordedWith": {
+    "appCommit": "007b503c45a6aef502872a520f2b14f620161a06",
+    "engine": "9fa823f332f46033ae9bc8cb6c424391a936a4ed46ef36b09bcc5104cff6bec6"
+  },
+  "renders": {
+    "track:warehouse": "4d0a6ecd06db613d59d9a0863466d15fb864cd5a74d183a8767e2b63a1e783aa",
+    "track:basement": "efbab0a97e9f83a8f146a83d95f28c3aee7c43fbe5e18bff7b6294b21a7b24b8",
+    "track:tunnel": "f117319bb4cfb8345700c92b2ddb5931e03b0bbbb2a4a1e6b11c874569cad566",
+    "track:drive": "1c2cecfecafa6e9623a4a987a59fdf678f28a0ce46469c9ebe07491be9e25942",
+    "track:glass": "e6597ce2d132c79ea6f4f696f50c41295d0ea67d78cea3643ea2ea69b86b43ef",
+    "track:acid": "22ab523887216b8d080f472c6cdaaf02fdacf6cfc02b76954a6b42739d922bbf",
+    "track:cipher": "8c60944000f511c3090f7afb3663c734c09342ba7a2f485f44b037ede37e94b9",
+    "track:boulevard": "86a72136239197eb40dfb39b54ec34a3eed5748198c749a919aa97d73afee1cc",
+    "track:rain": "09ea9a1e42c259666b216409f9d2c7ddb58a6572ee4068292fcf18ea653dc0e6",
+    "track:study": "d308983fea84ce71cb827712be4e4afc9ef2d95a77157d5596ba6a5ffd943688",
+    "track:porch": "184e9d6b7029022681f600f14a28bd4c29a1f15c218cafc7af73ae620dc5ae96",
+    "track:tape": "029f61b056d4942755b6cc1ae289d3ec3c33cdeffd65b90b4c127153eeb207c8",
+    "track:nightbus": "0190e5e9c0dde9c023c0641778679126146b40caa4b0ea2d9dc2d0886877f163",
+    "track:kettle": "e8ff038afc40986c2c56fc6da07d6d851ad35e9c4703facc2f2ac68bc89de9ad",
+    "track:southside": "6b31132059d8d57403aadbee5811062177534a20b068b4ec2abde47bae6c21ae",
+    "track:pirate": "09f5ea776aafb1eaf57646e27913969b7102071707cc2aada56833ec22624fa0",
+    "track:bricks": "31fccadc024ef5f1fac181c317c86283b8e2c961fd1b4a9196c4e3080df6829c",
+    "track:ravetape": "37dbbd5087abe96d92ee47878fbf9d9a8bc121723ab843082d39eb5e81af1dc8",
+    "track:lowtide": "97abc14759d316111ab95e6bbb94ce898873669bbeb78f7932cd9e703a3a5479",
+    "track:slipstream": "23214a4febf70f91c1b043084361dcb33d61a787fa968bf5fb0e9ef3253d28b4",
+    "release:edited": "90de34e2ad1e86a918cf5f1455351c6c1d342d50add8cb328cf49e8ce3957b45",
+    "release:silent": "5d5feae439275091428babe18c83e451fbdb51ed4774674416437731fe7ed4c4",
+    "arrangement:warehouse@44100": "b23aa951da59f51775edef083570180959ed98936131ce5f8d067597be30c641",
+    "arrangement:warehouse@48000": "efdb1a52cefe642c43dc047d9c5796e3320673dec33ce2116ba6104bd30cac58"
+  }
+}

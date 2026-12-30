@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Kick-keyed ducking (version 1.1, ADR-038, docs/NIGHT24_SPEC.md). One project-global setting, one detector per engine (so per deck). Not part of any scene, take or arrangement event. A project carries `sidechain` (project version 7) only when it differs from `default`; a project without it is bypassed and renders exactly as before. `vector` is the order of the engine's `set_sidechain` values (`enabled` as 0 or 1, `target` as its index in its `options`, which `targets` lists in the same order). Readers refuse a `sidechain` that is missing a key, carries an unknown one, names an unknown target, or holds a value that is not finite or is outside its range: nothing is clamped. Separate from the built-in pump of 1.0's tracks, which it multiplies, and from the MCP's ducking under a narration. Read by frontend/lib/sidechain.ts, App\\Support\\Project\\Sidechain, engine-core/tests/sidechain_contract.rs and the MCP.",
+  "contract": "bckgrnd-msc/sidechain",
+  "version": 1,
+  "scope": "project",
+  "engine": "sidechain",
+  "key": {
+    "stem": "kick",
+    "tap": "post-fader",
+    "rule": "The kick stem after its fader, mute and solo, through the key highpass (key only, never in the audio). A cut or unsoloed kick does not duck."
+  },
+  "targets": [
+    { "id": "bass", "label": "Bass", "stems": ["bass"] },
+    { "id": "music", "label": "Music", "stems": ["bass", "stab", "lead", "pad", "arp"] }
+  ],
+  "vector": ["enabled", "target", "amountDb", "attackMs", "releaseMs", "mix", "thresholdDb", "ratio", "kneeDb", "keyHpfHz"],
+  "parameters": [
+    { "id": "enabled", "label": "Sidechain", "kind": "toggle", "default": false },
+    { "id": "target", "label": "Target", "kind": "choice", "options": ["bass", "music"], "default": "music" },
+    { "id": "amountDb", "label": "Amount", "kind": "continuous", "min": 0, "max": 24, "step": 0.5, "default": 6, "unit": "dB", "taper": "linear" },
+    { "id": "attackMs", "label": "Attack", "kind": "continuous", "min": 0.1, "max": 100, "step": 0.1, "default": 2, "unit": "ms", "taper": "log" },
+    { "id": "releaseMs", "label": "Release", "kind": "continuous", "min": 20, "max": 1000, "step": 1, "default": 180, "unit": "ms", "taper": "log" },
+    { "id": "mix", "label": "Mix", "kind": "continuous", "min": 0, "max": 1, "step": 0.01, "default": 1, "unit": "ratio", "taper": "linear" },
+    { "id": "thresholdDb", "label": "Threshold", "kind": "continuous", "min": -60, "max": 0, "step": 0.5, "default": -30, "unit": "dB", "taper": "linear" },
+    { "id": "ratio", "label": "Ratio", "kind": "continuous", "min": 1, "max": 20, "step": 0.1, "default": 4, "unit": "ratio", "taper": "log" },
+    { "id": "kneeDb", "label": "Knee", "kind": "continuous", "min": 0, "max": 12, "step": 0.5, "default": 6, "unit": "dB", "taper": "linear" },
+    { "id": "keyHpfHz", "label": "Key filter", "kind": "continuous", "min": 20, "max": 500, "step": 1, "default": 20, "unit": "Hz", "taper": "log" }
+  ],
+  "default": { "enabled": false, "target": "music", "amountDb": 6, "attackMs": 2, "releaseMs": 180, "mix": 1, "thresholdDb": -30, "ratio": 4, "kneeDb": 6, "keyHpfHz": 20 },
+  "presets": [
+    { "id": "subtle-space", "name": "Subtle Space", "values": { "target": "music", "amountDb": 3, "attackMs": 5, "releaseMs": 100, "mix": 1, "thresholdDb": -30, "ratio": 4, "kneeDb": 6, "keyHpfHz": 20 } },
+    { "id": "kick-space", "name": "Kick Space", "values": { "target": "music", "amountDb": 6, "attackMs": 2, "releaseMs": 180, "mix": 1, "thresholdDb": -30, "ratio": 4, "kneeDb": 6, "keyHpfHz": 20 } },
+    { "id": "deep-pump", "name": "Deep Pump", "values": { "target": "music", "amountDb": 12, "attackMs": 2, "releaseMs": 250, "mix": 1, "thresholdDb": -30, "ratio": 4, "kneeDb": 6, "keyHpfHz": 20 } },
+    { "id": "tight-bass", "name": "Tight Bass", "values": { "target": "bass", "amountDb": 6, "attackMs": 2, "releaseMs": 80, "mix": 1, "thresholdDb": -30, "ratio": 4, "kneeDb": 6, "keyHpfHz": 20 } }
+  ],
+  "presetRule": "Picking a preset turns the sidechain on and sets every value but `enabled` to the preset's, as one edit. The amount is a maximum: the threshold, ratio and knee decide how much of it the kick reaches. At -30 dB and 4:1 every library track's kick (peaks from -10.5 to +0.5 dBFS after the fader) reaches 12 dB. Starting points, set by measurement and not yet by listening.",
+  "telemetry": "The engine reports the deepest gain reduction a target got (dB, 0 or negative, Mix included) and the loudest key (dBFS after the fader and key filter, -160 for silence) since the last read. A bypassed stage reports nothing (NaN), never 0 dB."
+}

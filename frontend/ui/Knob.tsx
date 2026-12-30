@@ -28,7 +28,7 @@ import { RotateCcw } from 'lucide-react';
 import { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { editHistory } from '../lib/history';
-import type { Mapping } from '../lib/mappings';
+import { keyStepped, type Mapping } from '../lib/mappings';
 import { cx } from './controls';
 import { useKnobDrag } from './knobPrefs';
 
@@ -212,6 +212,14 @@ export const Knob = memo(function Knob({
     };
   }, [dragging, endDrag]);
 
+  // A knob that unmounts mid-drag (its inspector tab changes, the layout switches)
+  // can't receive the pointer-up or lost-capture event, so it ends the drag here as a
+  // blur does: the change so far is recorded as one edit, and the history gesture
+  // closes instead of leaving project undo waiting on a control that is gone.
+  const endDragOnUnmount = useRef(endDrag);
+  endDragOnUnmount.current = endDrag;
+  useEffect(() => () => endDragOnUnmount.current(), []);
+
   const angleAt = (event: ReactPointerEvent<HTMLElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const x = event.clientX - (box.left + box.width / 2);
@@ -279,10 +287,7 @@ export const Knob = memo(function Knob({
 
   // ---- Keyboard -----------------------------------------------------------
 
-  const stepBy = (steps: number) => {
-    const n = mapping.toNorm(valueRef.current) + steps * mapping.keyStep;
-    emit(mapping.fromNorm(Math.min(1, Math.max(0, n))));
-  };
+  const stepBy = (steps: number) => emit(keyStepped(mapping, valueRef.current, steps * mapping.keyStep));
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (disabled) return;

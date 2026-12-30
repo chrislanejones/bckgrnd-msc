@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Synchronized stem export (version 1.1, ADR-041, docs/NIGHT27_SPEC.md). The stems of one render, made by engine-core/src/stems.rs in the same pass as the mix and written by frontend/lib/stem-renderer.ts, for the app and the MCP. A choice made for one export: it is not project data. Read by frontend/lib/stem-renderer.ts, engine-core/tests/stems.rs and the MCP.",
+  "contract": "bckgrnd-msc/stems",
+  "version": 1,
+  "scope": "export",
+  "lanes": [
+    { "id": "kick", "name": "Kick" },
+    { "id": "clap", "name": "Clap" },
+    { "id": "hats", "name": "Hats" },
+    { "id": "bass", "name": "Bass" },
+    { "id": "stab", "name": "Stab" },
+    { "id": "lead", "name": "Lead" },
+    { "id": "pad", "name": "Pad" },
+    { "id": "arp", "name": "Arp" },
+    { "id": "transitions", "name": "Transitions" }
+  ],
+  "transitions": "Rises, crashes and the other transition sounds, which have no stem of their own.",
+  "sumRule": "The stems added together are the mix: every stem carries its own echo and room, and the gains the mix's compressors, saturator, master level and limiter used on each sample. Started together, they need no alignment.",
+  "synchronized": "Every file starts on the render's first sample and has the same number of frames, whatever plays in it.",
+  "silentRule": "A stem that is silent for the whole render (cut, or with nothing to play) gets no file, and is named in the result.",
+  "loudnessRule": "Normalizing measures the mix and gives every stem the same one gain, so they still add up to the normalized mix.",
+  "format": { "container": "wav", "bitDepth": 24, "channels": 2, "sampleRates": [44100, 48000] },
+  "clipRule": "The mix's limiter holds the sum, not each stem: a stem can peak past full scale while the mix doesn't. The set is then turned down together by one gain, and the result says by how much.",
+  "maxSeconds": 600
+}

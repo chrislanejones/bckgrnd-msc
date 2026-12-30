@@ -10,18 +10,19 @@
 import { validate, SCENE_SLOTS, type Arrangement, type ArrangementEvent, type SceneSlot } from './arrangement';
 import { sceneVector, SCENE_VECTOR_LENGTH } from './scenes';
 import { FILL_STYLES, fillIndex, type FillLength, type FillStyle } from './fills';
+import { sweepTarget } from './sweeps';
 import type { Fill, TrackArrangement } from './types';
-import type { StemSettings } from './contract';
+import { PARAMETERS, type StemSettings } from './contract';
 import { compileLanes, factoryPattern, isFactoryRef, type LaneId, type ScenePatterns } from './patterns';
 
 /** Numbers per cue (`CUE_WIDTH` in arrange.rs). */
 export const CUE_WIDTH = 8;
 /** Cue kinds (`arrange::cue`). */
-export const CUE = { scene: 1, fill: 2, rise: 3, repeat: 4 } as const;
+export const CUE = { scene: 1, fill: 2, rise: 3, repeat: 4, sweep: 5 } as const;
 /** The request ids and gesture tokens the player uses start here (`arrange::ID_BASE`). */
 export const ARRANGEMENT_ID_BASE = 0xa000_0000;
 /** Engine events (`scheduler::event`): started (`a` = length in steps), ended (`a` = why, `b` = last step). */
-export const ARRANGEMENT_EVENT = { started: 70, ended: 71 } as const;
+export const ARRANGEMENT_EVENT = { started: 70, ended: 71, sweepStarted: 72, sweepEnded: 73 } as const;
 /** `a` of `ended`: 0 played to its end, else the engine's reason. */
 export const ARRANGEMENT_END: Record<number, string> = {
   0: 'played to the end',
@@ -119,7 +120,8 @@ export function playbackStart(a: Arrangement, live: PlaybackContext['live'], not
     if (typeof v === 'number' && Number.isFinite(v)) mix.params[id] = v;
     else missing += 1;
   }
-  for (const id of Object.keys(params)) if (!(id in mix.params)) unknown += 1;
+  // The performance parameters (loop, echo throw) are the app's own, and no part of a mix.
+  for (const id of Object.keys(params)) if (!(id in mix.params) && !PARAMETERS.some((p) => p.id === id)) unknown += 1;
   const stems = (init.mix?.stems ?? {}) as Record<string, Partial<StemSettings> | undefined>;
   for (const [id, settings] of Object.entries(mix.stems)) {
     const from = stems[id];
@@ -241,6 +243,12 @@ export function compileArrangement(a: Arrangement, ctx: PlaybackContext): Compil
       case 'repeat':
         put(CUE.repeat, e.at, e.division, e.length);
         break;
+      case 'sweep': {
+        const target = sweepTarget(e.target);
+        if (!target) return { ok: false, reason: `The sweep at ${where} moves ${e.target}, which this app doesn't know.` };
+        put(CUE.sweep, e.at, target.slot, e.length, e.to, e.from === undefined ? 0 : 1, e.from ?? 0);
+        break;
+      }
     }
   }
   const scenes = new Float32Array(SCENE_SLOTS.length * SCENE_VECTOR_LENGTH);

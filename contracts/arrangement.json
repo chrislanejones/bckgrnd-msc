@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://bckgrnd-msc/contracts/arrangement.json",
-  "$comment": "A working arrangement, version 1 (docs/ARRANGEMENT.md). An editable document made from a performance take (or started empty), never the take itself and never part of a project. Positions are steps from the arrangement's start (bar 1 beat 1 is 0) and never wrap. Linked pairs are one event: a Fill into is a fill with `into`, a Rise + Fill is a rise with `withFill`, a Beat Repeat is one span. Written and read by frontend/lib/arrangement.ts; kept to the JSON Schema subset frontend/lib/take-schema.ts validates. `initial`, `stemSettings` and `fillLength` are copied from contracts/performance.json (tools/check-arrangement.mjs keeps them equal).",
+  "$comment": "A working arrangement, version 1 or 2 (docs/ARRANGEMENT.md). Version 2 (Night 26, ADR-040) adds the `sweep` event; a writer writes 2 only when there is one, so everything else still opens in 1.0, and a reader refuses a version 1 file that carries one. An editable document made from a performance take (or started empty), never the take itself and never part of a project. Positions are steps from the arrangement's start (bar 1 beat 1 is 0) and never wrap. Linked pairs are one event: a Fill into is a fill with `into`, a Rise + Fill is a rise with `withFill`, a Beat Repeat is one span. Written and read by frontend/lib/arrangement.ts; kept to the JSON Schema subset frontend/lib/take-schema.ts validates. `initial`, `stemSettings` and `fillLength` are copied from contracts/performance.json (tools/check-arrangement.mjs keeps them equal).",
   "title": "bckgrnd-msc arrangement",
   "type": "object",
   "required": ["format", "version", "track", "bpm", "stepsPerBar", "lengthBars", "source", "createdAt", "events"],
   "additionalProperties": false,
   "properties": {
     "format": { "const": "bckgrnd-msc/arrangement" },
-    "version": { "const": 1 },
+    "version": { "enum": [1, 2], "$comment": "2 when the arrangement has a sweep, else 1." },
     "track": { "type": "string" },
     "bpm": { "type": "number", "minimum": 40, "maximum": 200 },
     "stepsPerBar": { "const": 16 },
@@ -47,7 +47,8 @@
         { "$ref": "#/$defs/scene" },
         { "$ref": "#/$defs/fill" },
         { "$ref": "#/$defs/rise" },
-        { "$ref": "#/$defs/repeat" }
+        { "$ref": "#/$defs/repeat" },
+        { "$ref": "#/$defs/sweep" }
       ]
     },
     "scene": {
@@ -104,6 +105,27 @@
         "at": { "$ref": "#/$defs/at" },
         "division": { "enum": [4, 8, 16] },
         "length": { "type": "integer", "minimum": 1, "$comment": "Steps held." }
+      }
+    },
+    "sweep": {
+      "$comment": "Version 2. One control moving in a straight line, in the control's own space, from `at` to exactly `to` at at + length. Without `from` it starts where the control is. Ranges are the target's in contracts/parameters.json, which a reader checks too. A cut, a solo and the echo time are switches: scenes set those.",
+      "type": "object",
+      "required": ["id", "kind", "at", "target", "length", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "const": "sweep" },
+        "at": { "$ref": "#/$defs/at" },
+        "target": {
+          "enum": [
+            "fx.filter", "fx.filterQ", "fx.low", "fx.mid", "fx.high", "fx.echoFeedback", "fx.echoReturn", "fx.reverbMix", "fx.reverbDecay", "fx.width", "fx.stereo",
+            "kick.volume", "clap.volume", "hats.volume", "bass.volume", "stab.volume", "lead.volume", "pad.volume", "arp.volume",
+            "kick.send", "clap.send", "hats.send", "bass.send", "stab.send", "lead.send", "pad.send", "arp.send"
+          ]
+        },
+        "length": { "type": "integer", "minimum": 1, "$comment": "Steps it takes; it ends at or before the arrangement's end." },
+        "from": { "type": "number", "minimum": 0, "maximum": 6 },
+        "to": { "type": "number", "minimum": 0, "maximum": 6 }
       }
     },
     "stemSettings": {

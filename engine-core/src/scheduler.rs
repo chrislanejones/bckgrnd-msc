@@ -261,6 +261,11 @@ pub mod event {
     /// arrangement step played).
     pub const ARRANGEMENT_STARTED: u8 = 70;
     pub const ARRANGEMENT_ENDED: u8 = 71;
+    /// An arrangement's sweep (Night 26): started (`a` = the scene vector index, `b` =
+    /// the value it starts from) and reached its target (`a` the same, `b` = the target).
+    /// One taken over by hand, or cut by the arrangement's end, posts no end.
+    pub const SWEEP_STARTED: u8 = 72;
+    pub const SWEEP_ENDED: u8 = 73;
 }
 
 /// The accent a scene, a Fill into's scene or a Rise's landing carries

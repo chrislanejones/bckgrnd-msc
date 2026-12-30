@@ -1,4 +1,4 @@
-# The working arrangement, version 1
+# The working arrangement, versions 1 and 2
 
 An arrangement is an editable document made from a performance take, or started empty.
 It is **not** the take: the take stays exactly as recorded (`docs/PERFORMANCE_EVENTS.md`),
@@ -44,8 +44,11 @@ is `docs/ARRANGEMENT_PLAYBACK.md` (Night 13).
 | `createdAt` | ISO 8601 UTC. A label, never a position. |
 | `events` | Sorted by `at`. |
 
-Readers refuse another format, another version and a schema miss. Version 1 is the only
-version.
+Readers refuse another format, another version and a schema miss.
+
+**Version 2** (Night 26, [ADR-040](adr/040-arrangement-sweeps-and-document-version-2.md)) adds
+the `sweep` event. A document is version 2 only while it holds one: without a sweep it is
+saved as version 1, which 1.0 opens. A version 1 file that carries a sweep is refused.
 
 ### Positions
 
@@ -66,15 +69,35 @@ exist.
 | `fill` | `style` (or null), `length` (`bar`, `beat`), `into?` (a slot), `crash?` (the landing's, only with `into`) | a bar line (bar fill), beat 4 of a bar, `bar + 12` (beat fill) | 16 steps (bar), 4 (beat) | with `into`: the next bar line after `at` |
 | `rise` | `slot`, `bars` (2, 4, 8), `withFill`, `crash` | a bar line | `bars * 16` steps; with Fill, its fill plays the last bar | its landing, `at + bars * 16` |
 | `repeat` | `division` (4, 8, 16), `length` (steps, at least 1) | its division's line (every 4, 2 or 1 steps) | `length` steps | (none) |
+| `sweep` (version 2) | `target`, `length` (steps, at least 1), `to`, `from?` | any sixteenth | `length` steps | (none) |
 
 Slots are `full`, `sparse`, `build` and `drop`.
+
+### Sweeps (version 2)
+
+```json
+{ "id": "e7", "kind": "sweep", "at": 64, "target": "fx.filter", "length": 64, "from": 1, "to": 0.3 }
+```
+
+One control moves in a straight line, in its own space, from `at` to exactly `to` at
+`at + length`. Without `from` it starts where the control is then. Afterwards it stays there
+until something else moves it.
+
+| `target` | What |
+|---|---|
+| `fx.filter`, `fx.filterQ`, `fx.low`, `fx.mid`, `fx.high`, `fx.echoFeedback`, `fx.echoReturn`, `fx.reverbMix`, `fx.reverbDecay`, `fx.width`, `fx.stereo` | The continuous effects a scene holds |
+| `<stem>.volume`, `<stem>.send` | Each of the eight stems' level and echo send |
+
+`from` and `to` must be in the target's range in `contracts/parameters.json`. Mutes, solos and
+the echo time are switches, which scenes set. The master level, the tempo, the compressor and
+the sidechain can't be swept. The list, with labels and ranges, is `frontend/lib/sweeps.ts`.
 
 ## Snapping
 
 Snap is `bar` (16 steps), `beat` (4) or `sixteenth` (1). It is a preference per viewer,
 `bckgrnd-msc:arrangement-snap` in localStorage, `bar` by default. Each kind also has its
 own finest grid: scene 1/16, fill a bar (a beat fill at bar + 12), Rise a bar, repeat its
-division. **An event moves on the coarser of the two.** So a scene with Beat snap moves
+division, sweep 1/16. **An event moves on the coarser of the two.** So a scene with Beat snap moves
 by beats, a bar fill always moves by bars, a beat fill always sits on beat 4, and a 1/16
 repeat with Beat snap moves by beats. Snapping goes to the nearest place, never before
 the first.
@@ -91,6 +114,8 @@ the first.
 | Overlapping Rises | their spans |
 | Overlapping fills | fills, and a Rise + Fill's last bar: one fill plays at a time |
 | Overlapping repeats | their spans |
+| Overlapping sweeps on one control | their spans; different controls may overlap, and one may start where another ends |
+| A sweep during a Rise | their spans: a Rise moves every control itself |
 | Past the end | an event at or after the end, a span running past it, a Fill into or Rise landing at or after it |
 | Off its grid | an event not on its kind's own grid (an opened file) |
 | Duplicate ids | an opened file |
@@ -136,8 +161,8 @@ restore the selection with the document. A refused edit adds no step.
 | `nudge(id, dir, by?)` | One grid place earlier (-1) or later (1), by the snap or `by`. |
 | `remove(id)` | Removes it; the selection moves to its neighbor. |
 | `duplicate(id)` | A copy at the next free place after it on its grid, or refused if none before the end. Each place is tested with `clashTester(doc)`: `validate`'s rules for the one new event, against sorted indexes built once, so a 1,024-bar search stays fast. |
-| `insert(kind, at, props?)` | A `scene` (the slot after the one sounding there, so Full, then Sparse...) or a `fill` (the current Fill style and length), snapped. |
-| `update(id, props)` | Changes its own fields: a scene's `slot`, `crash`; a fill's `style`, `length`, `into` (null removes it, and its crash), `crash`; a Rise's `slot`, `bars`, `withFill`, `crash`; a repeat's `division`, `length`; anything's `at`. A change of grid snaps. |
+| `insert(kind, at, props?)` | A `scene` (the slot after the one sounding there, so Full, then Sparse...) or a `fill` (the current Fill style and length), or a `sweep` (the filter over 4 bars, or what is left, from where it is), snapped. |
+| `update(id, props)` | Changes its own fields: a scene's `slot`, `crash`; a fill's `style`, `length`, `into` (null removes it, and its crash), `crash`; a Rise's `slot`, `bars`, `withFill`, `crash`; a repeat's `division`, `length`; a sweep's `target`, `length`, `to`, `from` (null: from where it is); anything's `at`. A new `target` starts with its own `to`, from where it is, unless the same edit gives them. A change of grid snaps. |
 | `nudgeSelection(dir, by?)` | Every selected event one place earlier or later, together, by the **coarsest** grid among them, so each stays on its own grid. One at the start refuses them all. |
 | `removeSelection()` | Every selected event, in one undo step; the event after them is selected. |
 | `setLength(bars)` | 1 to 1024 bars. Shorter than `minLength()`, the last event's end or landing, is refused. |
@@ -153,7 +178,7 @@ edit (`move`, `nudge`, `remove`, `duplicate`, `update`) leaves just its result s
 
 `exportArrangement(a)` gives `{ filename, json }`:
 `bckgrnd-arrangement-<track>-<YYYY-MM-DD-HHmm>.json`, in local time when saved.
-`openArrangementText(text)` opens an arrangement (version 1), or a **take v2 file**,
+`openArrangementText(text)` opens an arrangement (version 1 or 2), or a **take v2 file**,
 converted with `fromTake`. It refuses, in plain English:
 
 | A file that | Says |
@@ -161,8 +186,10 @@ converted with `fromTake`. It refuses, in plain English:
 | is not JSON | "Not an arrangement or a take: not JSON." |
 | is a project | "This is a project file. Open it with Open project; an arrangement is its own file." |
 | has another format | "Not an arrangement or a take." |
-| is a newer version | "This arrangement is version 2, newer than this app reads (1)." |
-| is an older version | "This arrangement is version 0; this app reads version 1." |
+| is a newer version | "This arrangement is version 3, newer than this app reads (2)." |
+| is an older version | "This arrangement is version 0; this app reads versions 1 to 2." |
+| is version 1 with a sweep | "This arrangement says version 1 but has a sweep, which version 2 added." |
+| has a sweep out of range | "The sweep at bar 1.1 is out of range. Filter goes from 0 to 1." |
 | misses the schema | "This arrangement doesn't match the arrangement format (events[0].slot: …)." |
 | repeats an id | "Two events share the id e1: ids must be unique." |
 | is a take that can't open | "This take can't be arranged: Event 1 has no onset, …" |
@@ -221,4 +248,4 @@ console and the checks.
 duplicate (its indexed check against `validate` on 4,000 random places, and 1,024 bars of
 eight-step repeats in under 2 s), undo and redo, the length, the selection and its group
 edits, and save → open with its refusals. With `--mutants` (as `verify-suite` runs it) it
-also runs every check against 33 broken copies of the module and fails unless each one is caught.
+also runs every check against 40 broken copies of the module and fails unless each one is caught.

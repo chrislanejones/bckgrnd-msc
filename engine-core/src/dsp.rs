@@ -346,6 +346,16 @@ impl Biquad {
         }
     }
 
+    /// Take `from`'s coefficients, keeping this filter's own history.
+    #[inline]
+    fn tune_like(&mut self, from: &Self) {
+        self.b0 = from.b0;
+        self.b1 = from.b1;
+        self.b2 = from.b2;
+        self.a1 = from.a1;
+        self.a2 = from.a2;
+    }
+
     pub fn reset(&mut self) {
         self.x1 = 0.0;
         self.x2 = 0.0;
@@ -601,6 +611,31 @@ impl Delay {
             damp_r: OnePole::new(sr, 2400.0),
             sr,
         }
+    }
+
+    /// An empty line of the same length, its glides where this one's are (stem export).
+    pub fn fresh(&self) -> Self {
+        Self {
+            buf: vec![0.0; self.size],
+            buf_r: vec![0.0; self.size],
+            write: 0,
+            damp: OnePole {
+                coef: self.damp.coef,
+                z: 0.0,
+            },
+            damp_r: OnePole {
+                coef: self.damp_r.coef,
+                z: 0.0,
+            },
+            ..*self
+        }
+    }
+
+    /// Glide where `from` is gliding. Stepped together, the two keep the same time.
+    #[inline]
+    pub fn aim_like(&mut self, from: &Self) {
+        self.target_time = from.target_time;
+        self.target_feedback = from.target_feedback;
     }
 
     pub fn set_time(&mut self, seconds: f32) {
@@ -1166,6 +1201,28 @@ mod tests {
     }
 }
 
+/// The soft-knee gain curve both compressors use: the glue compressor here and the mix
+/// bus compressor (`dynamics.rs`). `over` is the level above the threshold in dB, `knee`
+/// the knee's full width in dB, `slope` is `1 / ratio - 1`. Returns the reduction in dB
+/// (0 or negative): none below the knee, a quadratic across it, `slope * over` above.
+///
+/// A knee of 0 is a hard knee. The quadratic branch would divide 0 by 0 on the
+/// threshold itself, so it is answered first; the glue compressor's 8 dB knee never
+/// takes that path, so its arithmetic is exactly what it was.
+#[inline]
+pub(crate) fn knee_reduction_db(over: f32, knee: f32, slope: f32) -> f32 {
+    if knee <= 0.0 {
+        return if over > 0.0 { slope * over } else { 0.0 };
+    }
+    if 2.0 * over < -knee {
+        0.0 // below the knee: untouched
+    } else if 2.0 * over.abs() <= knee {
+        slope * (over + knee / 2.0).powi(2) / (2.0 * knee)
+    } else {
+        slope * over
+    }
+}
+
 /// Feed-forward peak compressor with a soft knee, matching the dynamics stage the
 /// master bus carries before the saturator.
 ///
@@ -1185,6 +1242,8 @@ pub struct Compressor {
     attack_coef: f32,
     release_coef: f32,
     env_db: f32,
+    /// The gain on the last frame.
+    gain: f32,
 }
 
 impl Compressor {
@@ -1205,6 +1264,7 @@ impl Compressor {
             attack_coef: coef(attack),
             release_coef: coef(release),
             env_db: -120.0,
+            gain: 1.0,
         }
     }
 
@@ -1212,14 +1272,7 @@ impl Compressor {
     fn reduction_db(&self, level_db: f32) -> f32 {
         let over = level_db - self.threshold_db;
         let slope = 1.0 / self.ratio - 1.0;
-
-        if 2.0 * over < -self.knee_db {
-            0.0 // below the knee: untouched
-        } else if 2.0 * over.abs() <= self.knee_db {
-            slope * (over + self.knee_db / 2.0).powi(2) / (2.0 * self.knee_db)
-        } else {
-            slope * over
-        }
+        knee_reduction_db(over, self.knee_db, slope)
     }
 
     /// Compress one stereo frame, stereo-linked.
@@ -1247,7 +1300,14 @@ impl Compressor {
         self.env_db = level_db + coef * (self.env_db - level_db);
 
         let gain = (10.0f32).powf(self.reduction_db(self.env_db) / 20.0);
+        self.gain = gain;
         (left * gain, right * gain)
+    }
+
+    /// The gain the last frame got.
+    #[inline]
+    pub fn last_gain(&self) -> f32 {
+        self.gain
     }
 
     /// The detector level in dB, for tests that pin the ballistics.
@@ -1317,8 +1377,8 @@ impl Limiter {
         (left * self.gain, right * self.gain)
     }
 
-    /// Current gain, 1.0 when idle.
-    #[cfg(test)]
+    /// The gain the last frame got, 1.0 when idle.
+    #[inline]
     pub fn gain(&self) -> f32 {
         self.gain
     }
@@ -1520,6 +1580,20 @@ impl Reverb {
         }
     }
 
+    /// Take `from`'s decay, keeping this room's own sound.
+    #[inline]
+    pub fn decay_like(&mut self, from: &Self) {
+        if self.combs_l[0].feedback == from.combs_l[0].feedback {
+            return;
+        }
+        for (c, f) in self.combs_l.iter_mut().zip(&from.combs_l) {
+            c.feedback = f.feedback;
+        }
+        for (c, f) in self.combs_r.iter_mut().zip(&from.combs_r) {
+            c.feedback = f.feedback;
+        }
+    }
+
     pub fn reset(&mut self) {
         for c in self.combs_l.iter_mut().chain(self.combs_r.iter_mut()) {
             c.reset();
@@ -1579,6 +1653,20 @@ impl StereoBiquad {
     #[inline]
     pub fn peaking(&mut self, sr: f32, freq: f32, q: f32, gain_db: f32) {
         self.configure(|b| b.peaking(sr, freq, q, gain_db));
+    }
+
+    /// The same filter with no history (stem export).
+    pub fn fresh(&self) -> Self {
+        let mut f = self.clone();
+        f.reset();
+        f
+    }
+
+    /// Take `from`'s coefficients, keeping this filter's own history.
+    #[inline]
+    pub fn tune_like(&mut self, from: &Self) {
+        self.l.tune_like(&from.l);
+        self.r.tune_like(&from.r);
     }
 
     /// Filter one stereo frame, each channel through its own state.

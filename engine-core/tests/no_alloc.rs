@@ -596,6 +596,42 @@ fn an_arrangement_playing_to_its_end_allocates_and_frees_nothing() {
     assert!(rig.saw(event::BUILD_APPLIED, 0xA000_0008));
 }
 
+/// Night 26: every control that can sweep, sweeping at once, twice, with a scene landing
+/// under them: nothing on the audio path allocates or frees, and no event is lost.
+#[test]
+fn an_arrangement_sweeping_every_control_allocates_and_frees_nothing() {
+    let mut rig = Rig::with_track(warehouse());
+    let scenes: Vec<f32> = [0.2, 0.4, 0.6, 0.9]
+        .iter()
+        .flat_map(|&k| a_scene(&rig.e, k))
+        .collect();
+    let faders = (0..32).filter(|i| i % 4 < 2);
+    let effects = (32..44).filter(|&i| i != 37);
+    let slots: Vec<usize> = faders.chain(effects).collect();
+    assert_eq!(slots.len(), 27);
+    let mut cues = Vec::new();
+    for at in [0, 32] {
+        for &i in &slots {
+            cues.extend([5.0, at as f32, i as f32, 32.0, 0.5, 0.0, 0.0, 0.0]);
+        }
+        if at == 0 {
+            cues.extend([1.0, 16.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        }
+    }
+    assert_eq!(rig.e.arrangement_load(&cues, &scenes, 80), 0);
+    assert!(rig.e.arrangement_play());
+    let mut pairs = [0.0f32; 88];
+    let mut read = 0;
+    while rig.e.arrangement_playing() {
+        rig.block();
+        read = read.max(rig.e.arrangement_sweeps_into(&mut pairs));
+    }
+    assert!(rig.allocs.is_empty(), "allocated: {:?}", rig.allocs);
+    assert_eq!(read, 27);
+    let ended = rig.seen.iter().filter(|e| e[0] == 73.0).count();
+    assert_eq!(ended, 54);
+}
+
 /// Night 17: the same arrangement with every slot setting lanes (a drum lane, and a note
 /// lane over notes that are sounding), played to its end twice: the lanes land with the
 /// scene cue, the Fill into and the Rise, and the audio path allocates and frees nothing.
@@ -655,4 +691,129 @@ fn an_arrangement_landing_scene_lanes_allocates_and_frees_nothing() {
     ] {
         assert!(rig.saw(event::PATTERNS_APPLIED, id), "{id:#x}");
     }
+}
+
+/// Night 23: the mix bus compressor on the audio path. Its setting arriving (the
+/// worklet calls `set_dynamics` inside its message handler, on the audio thread), the
+/// stage running and fading in and out, the meter read at telemetry rate, a Stop and a
+/// Play: none of it allocates or frees.
+#[test]
+fn the_mix_bus_compressor_allocates_and_frees_nothing() {
+    let mut rig = Rig::with_track(library("warehouse"));
+    let on = [1.0f32, -24.0, 4.0, 0.1, 20.0, 0.0, 12.0, 0.35];
+    let mut off = on;
+    off[0] = 0.0;
+    let (accepted, n) = counted(|| rig.e.set_dynamics(&on));
+    assert!(accepted);
+    assert_eq!(n, 0, "set_dynamics allocated");
+    for i in 0..(48_000 * 4 / 128) {
+        rig.block();
+        if i % 12 == 0 {
+            let (_, n) = counted(|| rig.e.take_dynamics_reduction());
+            assert_eq!(n, 0, "the meter read allocated");
+        }
+        if i == 400 {
+            let (_, n) = counted(|| rig.e.set_dynamics(&off));
+            assert_eq!(n, 0);
+        }
+        if i == 700 {
+            let (_, n) = counted(|| rig.e.set_dynamics(&on));
+            assert_eq!(n, 0);
+        }
+    }
+    let (_, n) = counted(|| {
+        rig.e.stop();
+        rig.e.play();
+    });
+    assert_eq!(n, 0, "Stop and Play with the compressor on allocated");
+    for _ in 0..(48_000 / 128) {
+        rig.block();
+    }
+    assert!(rig.allocs.is_empty(), "allocations: {:?}", rig.allocs);
+}
+
+/// Night 24: the kick sidechain on the audio path, with the compressor on after it. The
+/// setting arriving (on the audio thread, in the worklet's message handler), the target
+/// changing, both meters read, fading out and in, a Stop and a Play.
+#[test]
+fn the_kick_sidechain_allocates_and_frees_nothing() {
+    let mut rig = Rig::with_track(library("warehouse"));
+    let on = [1.0f32, 1.0, 12.0, 2.0, 250.0, 1.0, -30.0, 4.0, 6.0, 20.0];
+    let mut bass = on;
+    bass[1] = 0.0;
+    let mut off = on;
+    off[0] = 0.0;
+    assert!(rig
+        .e
+        .set_dynamics(&[1.0, -20.0, 4.0, 25.0, 100.0, 6.0, 0.0, 1.0]));
+    let set = |rig: &mut Rig, v: &[f32]| {
+        let (accepted, n) = counted(|| rig.e.set_sidechain(v));
+        assert!(accepted);
+        assert_eq!(n, 0, "set_sidechain allocated");
+    };
+    set(&mut rig, &on);
+    for i in 0..(48_000 * 4 / 128) {
+        rig.block();
+        if i % 12 == 0 {
+            let (_, n) = counted(|| (rig.e.take_sidechain_reduction(), rig.e.take_sidechain_key()));
+            assert_eq!(n, 0, "a meter read allocated");
+        }
+        match i {
+            300 => set(&mut rig, &bass),
+            500 => set(&mut rig, &off),
+            700 => set(&mut rig, &on),
+            _ => {}
+        }
+    }
+    let (_, n) = counted(|| {
+        rig.e.stop();
+        rig.e.play();
+    });
+    assert_eq!(n, 0, "Stop and Play with the sidechain on allocated");
+    for _ in 0..(48_000 / 128) {
+        rig.block();
+    }
+    assert!(rig.allocs.is_empty(), "allocations: {:?}", rig.allocs);
+}
+
+#[test]
+fn the_loudness_meter_allocates_and_frees_nothing() {
+    let mut meter = bckgrnd_msc_engine::loudness::LoudnessMeter::new(48_000.0);
+    let (l, r) = ([0.25f32; 128], [-0.5f32; 128]);
+    let mut out = [0.0; 5];
+    let (_, n) = counted(|| {
+        // Past the 3 s window, reading at the telemetry's rate, then a reset.
+        for i in 0..(48_000 * 4 / 128) {
+            meter.process(&l, &r);
+            if i % 12 == 0 {
+                meter.read_into(&mut out);
+            }
+        }
+        meter.reset();
+        meter.process(&l, &r);
+    });
+    assert_eq!(n, 0, "the meter allocated");
+}
+
+#[test]
+fn a_stem_export_allocates_only_when_it_is_switched_on() {
+    let mut e = Engine::new(48_000.0);
+    e.load_track(warehouse());
+    assert!(e.set_stem_export(true));
+    e.play();
+    let (mut l, mut r) = ([0.0f32; 128], [0.0f32; 128]);
+    let mut rows = vec![0.0f32; 128 * 9 * 2];
+    let (_, n) = counted(|| {
+        for i in 0..(48_000 * 4 / 128) {
+            match i {
+                // Beat Repeat records and loops every lane.
+                200 => assert!(e.gesture_begin(1, 3)),
+                500 => assert!(e.gesture_end(1)),
+                _ => {}
+            }
+            e.process(&mut l, &mut r);
+            e.stems_into(&mut rows);
+        }
+    });
+    assert_eq!(n, 0, "rendering stems allocated");
 }

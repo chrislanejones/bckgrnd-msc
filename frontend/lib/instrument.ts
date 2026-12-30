@@ -26,7 +26,27 @@ import {
   type Project,
   type SceneSlotId,
   type Scenes,
+  SCENE_PARAMS,
 } from './contract';
+import {
+  DYNAMICS_DEFAULT,
+  dynamicsOf,
+  isDefaultDynamics,
+  withPreset as withDynamicsPreset,
+  withValue as withDynamicsValue,
+  type Dynamics,
+  type DynamicsValueKey,
+} from './dynamics';
+import {
+  SIDECHAIN_DEFAULT,
+  isDefaultSidechain,
+  sidechainOf,
+  withSidechainPreset,
+  withSidechainValue,
+  type Sidechain,
+  type SidechainTarget,
+  type SidechainValueKey,
+} from './sidechain';
 import {
   EVENT,
   REASON,
@@ -100,6 +120,7 @@ import { STEM_ORDER, STEPS } from './stems';
 import { LANE_IDS, type LaneId, type ScenePatterns } from './patterns';
 import { usePatternWorkspace } from './workspace';
 import { useProjectHistory } from './project-history';
+import { SweptValues } from './swept-values';
 import type { Fill, LibraryResponse, Mix, StemId, TrackArrangement, TrackSummary } from './types';
 import {
   RecordingSession,
@@ -140,6 +161,7 @@ import {
   ARRANGEMENT_LOAD_REFUSAL,
   type CompiledArrangement,
 } from './arrangement-playback';
+import { sweepTarget } from './sweeps';
 
 /** The scene slot Fill → Drop leads into: the fourth, whatever it is named now. */
 const FILL_INTO_SLOT: SceneSlotId = 'drop';
@@ -269,6 +291,14 @@ export function useInstrument() {
   /** Output balance: 0 hard left (right speaker silent), 0.5 both at full, 1 hard right. */
   const [stereo, setStereoState] = useState(0.5);
   const [effects, setEffects] = useState<Effects>(EFFECT_DEFAULTS);
+  /** The mix bus compressor (project-global; off unless the person turns it on). */
+  const [dynamics, setDynamicsState] = useState<Dynamics>(() => ({ ...DYNAMICS_DEFAULT }));
+  const dynamicsRef = useRef(dynamics);
+  dynamicsRef.current = dynamics;
+  /** The kick sidechain (project-global; off unless the person turns it on). */
+  const [sidechain, setSidechainState] = useState<Sidechain>(() => ({ ...SIDECHAIN_DEFAULT }));
+  const sidechainRef = useRef(sidechain);
+  sidechainRef.current = sidechain;
   /** Each stem's echo send. A track change puts them back to the stems' own amounts. */
   const [sends, setSends] = useState<Record<StemId, number>>(defaultSends);
   const [mixing, setMixing] = useState<string | null>(null);
@@ -656,6 +686,8 @@ export function useInstrument() {
     setScenes(structuredClone(p.scenes));
     setBpm(p.params['transport.bpm']); setSwing(p.params['transport.swing']);
     setMaster(p.params['master.level']);
+    setDynamics(dynamicsOf(p));
+    setSidechain(sidechainOf(p));
     sendMix(p); showMix(p);
     patternsRef.current.restore(arranged, p.patterns, p.locks, false, p.harmony ?? null);
   }
@@ -919,6 +951,27 @@ export function useInstrument() {
       'fx.reverbDecay': p['fx.reverbDecay'],
       'fx.width': p['fx.width'],
     });
+  }
+
+  /**
+   * Move single controls to where an arrangement's sweeps have them, `[scene-vector slot,
+   * value]` pairs. Each goes through its own setter's updater, so two messages before a
+   * render add up. Display only, as `showMix`.
+   */
+  function showControls(pairs: readonly (readonly [number, number])[]) {
+    for (const [slot, value] of pairs) {
+      const stem = STEM_ORDER[slot >> 2];
+      if (stem) {
+        if (slot % 4 === 0) setVols((prev) => ({ ...(prev ?? ({} as Mix)), [stem]: value }));
+        else if (slot % 4 === 1) setSends((prev) => ({ ...prev, [stem]: value }));
+        continue;
+      }
+      const id = SCENE_PARAMS[slot - STEM_ORDER.length * 4];
+      if (id === 'fx.filter') setFilterState(value);
+      else if (id === 'fx.stereo') setStereoState(value);
+      else if (id === 'fx.low' || id === 'fx.mid' || id === 'fx.high') setBandsState((prev) => ({ ...prev, [id.slice(3)]: value }));
+      else if (id && id in EFFECT_DEFAULTS) setEffects((prev) => ({ ...prev, [id]: value }));
+    }
   }
 
   // Engine outcomes. Only `applied` changes what is active; everything else updates
@@ -1523,6 +1576,58 @@ export function useInstrument() {
     engine.setMaster(value);
   }
 
+  /** The whole compressor setting at once: one state change, one engine message. */
+  function setDynamics(next: Dynamics) {
+    setDynamicsState(next);
+    engine.setDynamics(next);
+  }
+
+  function setDynamicsValue(key: DynamicsValueKey, value: number) {
+    setDynamics(withDynamicsValue(dynamicsRef.current, key, value));
+  }
+
+  function setDynamicsEnabled(enabled: boolean) {
+    setDynamics({ ...dynamicsRef.current, enabled });
+  }
+
+  /** A preset is one edit: it turns the compressor on and sets every value it names. */
+  function applyDynamicsPreset(id: string) {
+    setDynamics(withDynamicsPreset(id));
+  }
+
+  /** Back to the default setting, bypassed. */
+  function resetDynamics() {
+    setDynamics({ ...DYNAMICS_DEFAULT });
+  }
+
+  /** The whole sidechain setting at once, as the compressor's. */
+  function setSidechain(next: Sidechain) {
+    setSidechainState(next);
+    engine.setSidechain(next);
+  }
+
+  function setSidechainValue(key: SidechainValueKey, value: number) {
+    setSidechain(withSidechainValue(sidechainRef.current, key, value));
+  }
+
+  function setSidechainTarget(target: SidechainTarget) {
+    setSidechain({ ...sidechainRef.current, target });
+  }
+
+  function setSidechainEnabled(enabled: boolean) {
+    setSidechain({ ...sidechainRef.current, enabled });
+  }
+
+  /** A preset is one edit: it turns the sidechain on and sets every value it names. */
+  function applySidechainPreset(id: string) {
+    setSidechain(withSidechainPreset(id));
+  }
+
+  /** Back to the default setting, bypassed. */
+  function resetSidechain() {
+    setSidechain({ ...SIDECHAIN_DEFAULT });
+  }
+
   function setBand(id: keyof Bands, value: number) {
     setBandsState((prev) => {
       const next = { ...prev, [id]: value };
@@ -1863,8 +1968,10 @@ export function useInstrument() {
     p.locks = patterns.locks;
     if (scenes) p.scenes = scenes;
     if (patterns.harmony) p.harmony = structuredClone(patterns.harmony);
+    if (!isDefaultDynamics(dynamics)) p.dynamics = { ...dynamics };
+    if (!isDefaultSidechain(sidechain)) p.sidechain = { ...sidechain };
     return p;
-  }, [track, vols, sends, bpm, swing, master, bands, filter, stereo, effects, echoBeats, muted, solo, patterns.working, patterns.locks, patterns.harmony, scenes]);
+  }, [track, vols, sends, bpm, swing, master, dynamics, sidechain, bands, filter, stereo, effects, echoBeats, muted, solo, patterns.working, patterns.locks, patterns.harmony, scenes]);
 
   // The checks read the project as a save would write it, and round-trip it.
   const projectRef = useRef(project);
@@ -1874,8 +1981,13 @@ export function useInstrument() {
   }, []);
 
   const edited = project && track ? !sameMusic(project, projectFromTrack(track)) : false;
-  const projectHistory = useProjectHistory(project, historyEpoch, !!mixing || !!patterns.preview || !!compare?.listening || isPending(sceneRequest), patterns.undoLabel, (p) => {
+  const [playback, setPlayback] = useState<ArrangementPlayback>(IDLE_PLAYBACK);
+  const [swept] = useState(() => new SweptValues());
+  swept.playing = playback.status === 'playing';
+  const projectHistory = useProjectHistory(project, historyEpoch, !!mixing || !!patterns.preview || !!compare?.listening || isPending(sceneRequest), patterns.undoLabel, swept, (p) => {
     setBpm(p.params['transport.bpm']); setSwing(p.params['transport.swing']); setMaster(p.params['master.level']);
+    setDynamics(dynamicsOf(p));
+    setSidechain(sidechainOf(p));
     setScenes(structuredClone(p.scenes));
     const lanes: ScenePatterns = {};
     for (const lane of LANE_IDS) lanes[lane] = p.patterns[lane] ?? { factory: true };
@@ -2060,7 +2172,6 @@ export function useInstrument() {
   // The working arrangement compiled (arrangement-playback.ts) and played by the engine's
   // cue player on the live deck. The engine keeps the time; the host only sets the start,
   // follows what lands on screen, and says how it ended.
-  const [playback, setPlayback] = useState<ArrangementPlayback>(IDLE_PLAYBACK);
   /**
    * The document, compile and scene slots being played, to name what lands, and the deck
    * and its load generation: a landing from before a track or project load is ignored.
@@ -2073,10 +2184,41 @@ export function useInstrument() {
       }),
     [],
   );
+  // Night 26: the controls an arrangement's sweeps move follow on screen, except one the
+  // user has moved since its sweep began, which is theirs (the engine lets go of it too).
+  // As for a Rise, a value sent before that write arrived must not undo it here.
+  const sweptByHand = useRef(new Set<number>());
+  useEffect(() => engine.onSceneWrite((slot) => void sweptByHand.current.add(slot)), []);
+  const showControlsRef = useRef(showControls);
+  showControlsRef.current = showControls;
+  useEffect(
+    () =>
+      engine.onSweeps((deck, values) => {
+        const current = playingDoc.current;
+        // Sent before a track or project load, delivered after it: not this run's.
+        if (!current || deck !== current.deck || generations.current[deck] !== current.generation) return;
+        const pairs: [number, number][] = [];
+        for (let i = 0; i + 1 < values.length; i += 2) {
+          const [slot, value] = [values[i]!, values[i + 1]!];
+          if (sweptByHand.current.has(slot)) continue;
+          // The engine speaks float32: at an end the document names, show that number itself.
+          const named = current.doc.events.flatMap((e) =>
+            e.kind === 'sweep' && sweepTarget(e.target)?.slot === slot ? [e.to, e.from ?? e.to] : []);
+          pairs.push([slot, named.find((v) => Math.fround(v) === value) ?? value]);
+        }
+        swept.show(pairs);
+        showControlsRef.current(pairs);
+      }),
+    [swept],
+  );
   useEffect(
     () =>
       engine.onSceneEvents((events) => {
         for (const e of events) {
+          if (e.kind === ARRANGEMENT_EVENT.sweepStarted) {
+            sweptByHand.current.delete(e.a);
+            continue;
+          }
           if (e.kind === ARRANGEMENT_EVENT.ended) {
             const why = ARRANGEMENT_END[e.a] ?? `reason ${e.a}`;
             setPlayback((p) => (p.status === 'playing' ? { ...p, status: 'ended', step: e.b, endedBy: e.a, message: e.a === 0 ? 'Arrangement played to the end.' : `Arrangement ended: ${why}.` } : p));
@@ -2143,6 +2285,8 @@ export function useInstrument() {
       const mix = start.mix as SceneMix;
       sendMix(mix);
       showMix(mix);
+      sweptByHand.current.clear();
+      swept.clear();
       playingDoc.current = { doc, compiled, slots: scenes.slots, deck: liveDeck, generation: generations.current[liveDeck] };
       setPlayback({ status: 'playing', step: -1, lengthSteps: compiled.lengthSteps, seconds: compiled.seconds, notes: compiled.notes, endedBy: null, message: null });
       try {
@@ -2198,7 +2342,7 @@ export function useInstrument() {
     nudge: (id: string, dir: -1 | 1, by?: Snap) => arranger.nudge(id, dir, by),
     remove: (id: string) => arranger.remove(id),
     duplicate: (id: string) => arranger.duplicate(id),
-    insert: <K extends 'scene' | 'fill'>(kind: K, at: number, props?: InsertProps[K]) => arranger.insert(kind, at, props),
+    insert: <K extends 'scene' | 'fill' | 'sweep'>(kind: K, at: number, props?: InsertProps[K]) => arranger.insert(kind, at, props),
     update: (id: string, props: UpdateProps) => arranger.update(id, props),
     undo: () => arranger.undo(),
     redo: () => arranger.redo(),
@@ -2259,6 +2403,15 @@ export function useInstrument() {
     setBpm,
     setSwing,
     setMaster,
+    setDynamicsValue,
+    setDynamicsEnabled,
+    applyDynamicsPreset,
+    resetDynamics,
+    setSidechainValue,
+    setSidechainTarget,
+    setSidechainEnabled,
+    applySidechainPreset,
+    resetSidechain,
     setBand,
     setFilter,
     setStereo,
@@ -2323,6 +2476,10 @@ export function useInstrument() {
     bpm,
     swing,
     master,
+    /** The mix bus compressor setting (project-global). */
+    dynamics,
+    /** The kick sidechain setting (project-global). */
+    sidechain,
     bands,
     filter,
     stereo,
@@ -2340,6 +2497,8 @@ export function useInstrument() {
     loopBars,
     // project
     project,
+    /** What a playing arrangement's sweeps moved, which isn't an edit yet (swept-values.ts). */
+    swept,
     edited,
     patterns: { ...patterns, ...projectHistory },
     // scenes
