@@ -124,6 +124,7 @@ export function SidechainRack({
             value={d.target}
             onPick={inst.setSidechainTarget}
             disabled={!d.enabled}
+            describedBy={bypassNote ? noteId : undefined}
             options={SIDECHAIN_TARGETS.map((t) => ({ value: t.id, label: t.label }))}
             title="Bass: the bass alone. Music: bass, stab, lead, pad and arp."
           />

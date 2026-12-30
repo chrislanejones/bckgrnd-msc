@@ -147,6 +147,15 @@ try {
   check('playing and bypassed: the meter has no reading', (await c.meter.getAttribute('aria-valuetext')) === 'no reading'
     && (await c.group.locator('.comp-meter-value').textContent()) === '—');
 
+  // A real key press: a browser sends no change for the option that is already selected.
+  await c.select.focus();
+  await page.keyboard.press('g');
+  await page.waitForTimeout(200);
+  check('bypassed: picking the preset it already matches turns it on', (await c.sw.getAttribute('aria-checked')) === 'true'
+    && isDeepStrictEqual((await c.project()).dynamics, preset('gentle-glue')));
+  await c.blur();
+  await pressUntil(page, 'Control+z', () => window.__BCKGRND_PROJECT__().dynamics === undefined);
+
   // On: one edit, the default setting (which is Gentle Glue), sent to the engine.
   let before;
   await c.sw.click();
@@ -197,7 +206,7 @@ try {
   await page.waitForTimeout(100);
   p = await c.project();
   check('Threshold moves by its step from the keyboard', p.dynamics.thresholdDb === -21, String(p.dynamics.thresholdDb));
-  check('the menu says Custom once a value leaves the preset', (await c.select.inputValue()) === 'custom');
+  check('the menu says Custom once a value leaves the preset', (await c.select.inputValue()) === 'current');
   check('the heading says Custom too', /Custom/.test(await c.legend.textContent()));
   check('the knob turn reached the engine', await c.sentIs(p.dynamics));
   check('two key presses on one knob are recorded as history', (await c.edits()) > before, `${before} → ${await c.edits()}`);

@@ -150,6 +150,9 @@ async function desktop() {
   check('while bypassed the knobs are disabled, and say why', (await c.slider('Amount').isDisabled())
     && /bypassed/i.test(await c.slider('Amount').evaluate((el) => (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean)
       .map((id) => document.getElementById(id)?.textContent ?? '').join(' '))));
+  const ducks = c.group.getByRole('radiogroup', { name: 'Ducks' });
+  check('and so is what it ducks', await ducks.getByRole('radio', { name: 'Bass' }).isDisabled()
+    && /bypassed/i.test(await ducks.evaluate((el) => document.getElementById(el.getAttribute('aria-describedby'))?.textContent ?? '')));
   check('Reset has nothing to reset', await c.reset.isDisabled());
 
   await page.getByRole('button', { name: 'Play the track' }).click();
@@ -157,6 +160,15 @@ async function desktop() {
   await page.waitForTimeout(800);
   const idle = await watch(page, 300);
   check('playing and bypassed: both meters show a dash', idle.grNow === '—' && idle.kickNow === '—', `${idle.kickNow} / ${idle.grNow}`);
+
+  // A real key press: a browser sends no change for the option that is already selected.
+  await c.select.focus();
+  await page.keyboard.press('k');
+  await page.waitForTimeout(200);
+  check('bypassed: picking the preset it already matches turns it on', (await c.sw.getAttribute('aria-checked')) === 'true'
+    && isDeepStrictEqual((await c.project()).sidechain, preset('kick-space')));
+  await c.blur();
+  await pressUntil(page, 'Control+z', () => window.__BCKGRND_PROJECT__().sidechain === undefined);
 
   // On: one edit, the default setting (which is Kick Space).
   await c.sw.click();
@@ -213,7 +225,7 @@ async function desktop() {
   await page.keyboard.press('ArrowLeft');
   p = await c.project();
   check('the target moves to Bass from the keyboard, and the menu says Custom', p.sidechain.target === 'bass' && (await c.target('Bass').getAttribute('aria-checked')) === 'true'
-    && (await c.select.inputValue()) === 'custom' && /Custom/.test(await c.legend.textContent()) && await c.sentIs(p.sidechain));
+    && (await c.select.inputValue()) === 'current' && /Custom/.test(await c.legend.textContent()) && await c.sentIs(p.sidechain));
   await c.blur();
   await pressUntil(page, 'Control+z', () => window.__BCKGRND_PROJECT__().sidechain?.target === 'music');
   check('the target is one undoable edit', isDeepStrictEqual((await c.project()).sidechain, preset('deep-pump')));
