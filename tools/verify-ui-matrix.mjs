@@ -175,9 +175,16 @@ async function matrix(m) {
   await c.select.selectOption(m.off);
   check(`${tag}: a preset off the grid says Custom here and its name in the menu`, (await c.lit()).length === 0 && (await c.corner()) === 'Custom' && (await c.select.inputValue()) === m.off);
   await c.cell(m.rows[0], m.columns[0]).click();
-  check(`${tag}: a pick away from a preset makes the menu Custom`, (await c.select.inputValue()) === 'custom');
+  check(`${tag}: a pick away from a preset makes the menu Custom`, (await c.select.inputValue()) === 'current' && (await c.select.locator('option:checked').textContent()) === 'Custom');
   await c.reset.click();
   check(`${tag}: Reset goes to the default, bypassed, no field`, (await c.setting()) === null && isDeepStrictEqual(await c.lit(), [c.at(m.defaults[m.rowKey], m.defaults[m.columnKey])]));
+  // A real key press: a browser sends no change for the option that is already selected.
+  await c.select.focus();
+  await page.keyboard.press(m.tab === 'Compressor' ? 'g' : 'k');
+  await page.waitForTimeout(200);
+  check(`${tag}: bypassed, its own preset turns it on and the cells with it`, isDeepStrictEqual(await c.setting(), { ...m.defaults, enabled: true })
+    && isDeepStrictEqual(await c.lit(), [c.at(m.defaults[m.rowKey], m.defaults[m.columnKey])]) && !(await c.cell(m.rows[0], m.columns[0]).isDisabled()));
+  await press(page, 'Control+z');
   await press(page, 'Control+z');
   check(`${tag}: undo brings the cell back after Reset`, await c.pairIs(m.rows[0], m.columns[0]) && isDeepStrictEqual(await c.lit(), [c.at(m.rows[0], m.columns[0])]));
 
