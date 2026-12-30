@@ -1189,6 +1189,10 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **Three MCP audio tests can time out at 5 s** on a very busy machine. (tests)
 - **On a wide touch screen the transport runs off the right edge**, by 4 px at 1180 wide and 16 px at
   1280: the touch sizes don't quite fit the desktop row. Older than 1.1; a mouse doesn't show it. (layout)
+- **`native:build` ends with an electron-builder error and still exits 0**: it writes auto-update info,
+  which is off here. Both Linux files are finished by then. Read its log, not its exit code. (packaging)
+- **Two copies started in the same second can pick the same PHP port**, and one stays closed. Seen only
+  with two users in a test. (desktop)
 
 ## Found on Night 29: the mix matrix, 1.1 (12-30-2026)
 
