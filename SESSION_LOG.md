@@ -1638,5 +1638,8 @@ the stacked branches are as they were. Nothing merged, tagged, published or depl
 - Rust 474 / 1 ignored; PHPUnit 393 / 2 skipped (they need an ordinary user; both passed without root's
   override); web steps 23/23, desktop steps 25/25; phone 51/51 and WebView 56/56 (emulation); MCP
   vitest 128/128, parity 74/74, packed stdio test passed.
-- The Night 28 test packages are older than these fixes. No new ones were built.
+- New Linux test packages from `9e1b9e9`, version `1.1.0-dev.28.1`; the Night 28 ones are older than
+  these fixes. Both pass the installed-app check in Xvfb, the tar with no network. SHA-256: tar
+  `5c49db76952a175c09f22434aa74b0386b2cd341d0c72b8611c5ffba3e9b8ff0`, `.deb`
+  `4cabb4c9ab131e4dc93c59f086c3a769e528e6603f26f94b1668aee0eab850b2`.
 - NOT RUN: listening, a real desktop session, phone, tablet, Windows, macOS, iOS.
