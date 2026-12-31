@@ -700,6 +700,7 @@ export function ArrangementDrawer({
   // ---- Files ----
   const onOpenFile = async (file: File | undefined) => {
     if (!file || !editor) return;
+    if (editor.dirty && !window.confirm(`This arrangement has changes that aren't saved as a file. Open ${file.name} anyway and lose them? Choose Cancel, then Save, to keep them.`)) return;
     const text = await file.text();
     const r = await editor.open(text, file.name);
     if (act(r, { select: null, done: `Opened ${file.name}` })) setView('working');

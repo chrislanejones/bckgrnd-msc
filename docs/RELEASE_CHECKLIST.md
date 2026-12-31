@@ -547,3 +547,12 @@ Candidate `148f81a` (version `c0273e0`, build fixes `4c081cf` and `148f81a`). Re
 - [x] Owner: tag `v1.0.0-rc.5` pushed (Chris, 12-21-2026): annotated, tag object `70b133b`, on
   `148f81a`. Checked against GitHub. Nothing published or deployed.
 
+## 1.0.0 prepared (Night 32, 12-31-2026)
+
+App `05e4e88`, build `16d8cef4e928`. Details: [NIGHT32_SPEC.md](NIGHT32_SPEC.md).
+
+- [x] Web and Linux packages built from a clean commit; the same build ID in all of them.
+- [x] Upgrade from rc.5, remove and reinstall, back to rc.5, and 1.1 → 1.0.0 → 1.1: every project kept (virtual display).
+- [x] MCP 1.0.0 gates; its audio is byte-identical to the app's.
+- [ ] Owner: [the hands-on list](releases/1.0-hands-on.md) on 1.0.0. **NOT RUN**
+- [ ] Owner: go, then [the runbook](releases/1.0-runbook.md).

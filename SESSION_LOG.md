@@ -1756,3 +1756,15 @@ Details: [docs/STEM_EXPORT_MEMORY.md](docs/STEM_EXPORT_MEMORY.md). Nothing tagge
   The ZIP is the same to the byte.
 - App and web checks 35 of 35, PHPUnit 393 (2 skipped) and 51, WebView 56 of 56 (emulated).
 - **Not run:** a real phone, an installed desktop app, Safari, Firefox, Windows, macOS, iOS, listening.
+
+---
+
+# Night 32: prepare 1.0.0 (12-31-2026)
+
+Details: [docs/NIGHT32_SPEC.md](docs/NIGHT32_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- 1.0.0 is `main` plus the version number (`05e4e88`, build `16d8cef4e928`), packaged, and checked as an upgrade from
+  rc.5 and as a rollback from 1.1.
+- The MCP's 1.0.0 is prepared on its own branch (`d6a9da7`).
+- New: the 1.0.0 release notes and a runbook with the undo steps. The hands-on list is now for this build.
+- **Next:** Chris's hands-on list, then the runbook.

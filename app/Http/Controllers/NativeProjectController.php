@@ -23,7 +23,7 @@ class NativeProjectController
         $files = new ProjectFiles($root);
         try {
             switch ($action) {
-                case 'list': return response()->json($files->records());
+                case 'list': return response()->json($files->listing());
                 case 'write':
                     $data = $request->validate(['snapshot' => 'required|array', 'expectedRevision' => 'required|integer|min:0']);
                     $files->write($data['snapshot'], $data['expectedRevision']);
