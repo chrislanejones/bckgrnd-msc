@@ -57,13 +57,13 @@ One React UI, one Rust/WASM engine and one PHP music library, in every shell.
 
 ## Status
 
-**1.0.0 is prepared (12-31-2026) and not released.** It is rc.5 plus two fixes to the
-desktop's quit messages, with the same engine. The automated gates pass. It waits on an
+**1.0.0 is prepared (12-31-2026) and not released.** It is rc.5 plus fixes that keep
+unsaved work and long exports from being lost, with the same engine. The automated gates pass. It waits on an
 install on a real Linux desktop, a listening pass ([the hands-on
 list](docs/releases/1.0-hands-on.md)) and the owner's approval. What's in it:
 **[docs/releases/1.0.0.md](docs/releases/1.0.0.md)**. How it gets released and undone:
 [the runbook](docs/releases/1.0-runbook.md). Evidence:
-[NIGHT32_SPEC.md](docs/NIGHT32_SPEC.md).
+[NIGHT34_SPEC.md](docs/NIGHT34_SPEC.md).
 Pushed source is not deployment evidence, and no platform counts as verified until it
 has run there.
 
