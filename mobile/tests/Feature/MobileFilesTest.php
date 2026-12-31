@@ -38,7 +38,7 @@ final class MobileFilesTest extends TestCase
 
     public function test_the_project_store_lists_writes_and_refuses_a_stale_revision(): void
     {
-        $this->postJson('/api/mobile/projects/list')->assertOk()->assertExactJson([]);
+        $this->postJson('/api/mobile/projects/list')->assertOk()->assertExactJson(['records' => [], 'unreadable' => []]);
         $this->postJson('/api/mobile/projects/write', ['snapshot' => ['id' => 'x'], 'expectedRevision' => 0])
             ->assertStatus(422);
         $this->postJson('/api/mobile/projects/nope')->assertNotFound();

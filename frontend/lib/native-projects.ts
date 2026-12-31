@@ -15,8 +15,11 @@ export async function nativeAction<T = { cancelled?: boolean; path?: string; doc
   if (!response.ok) throw new Error(result.message ?? `Native action failed (${response.status}).`);
   return result as T;
 }
+/** ProjectFiles::listing(): the projects, and the names of files that couldn't be read. */
+type Listing = { records: ProjectRecord[]; unreadable: string[] };
 export class NativeProjectStore implements ProjectStore {
-  list() { return nativeAction<ProjectRecord[]>('list'); }
+  unreadable: string[] = [];
+  async list() { const out = await nativeAction<Listing>('list'); this.unreadable = out.unreadable; return out.records; }
   async write(snapshot: Snapshot, expectedRevision: number) { await nativeAction('write', { snapshot, expectedRevision }); }
   async recover(snapshot: Snapshot) { return (await nativeAction<{ kept?: boolean }>('recover', { snapshot })).kept === true; }
   async remove(id: string) { await nativeAction('remove', { id }); }
@@ -33,7 +36,8 @@ async function mobileAction<T = unknown>(action: string, body: unknown = {}): Pr
 }
 /** The phone app's store: the desktop's project files (ProjectFiles), in the app's own storage. */
 export class MobileProjectStore implements ProjectStore {
-  list() { return mobileAction<ProjectRecord[]>('list'); }
+  unreadable: string[] = [];
+  async list() { const out = await mobileAction<Listing>('list'); this.unreadable = out.unreadable; return out.records; }
   async write(snapshot: Snapshot, expectedRevision: number) { await mobileAction('write', { snapshot, expectedRevision }); }
   async recover(snapshot: Snapshot) { return (await mobileAction<{ kept?: boolean }>('recover', { snapshot })).kept === true; }
   async remove(id: string) { await mobileAction('remove', { id }); }
