@@ -1,50 +1,69 @@
-# Night 35: 1.0's fixes in 1.1, and a review of 1.1
+# Night 35: the 1.0 fixes in 1.1, and a review of 1.1
 
-Date: 12-31-2026. **Nothing is tagged, published, deployed or merged, and there is no new test build.**
-Branch `claude/night35-review-1.1`, on top of the stem memory work. App code: `77a7fd9`.
-Same engine, project format and arrangement format, and none of the files the MCP shares changed, so the MCP
-needs no resync.
+Date: 12-31-2026. No new features. Nothing tagged, published, deployed or merged into `main`. 1.0.0 isn't touched.
 
-## 1.0's fixes
+## The 1.0 fixes
 
-Night 34's five fixes are merged into 1.1. One is met differently: 1.0 raised its upload limit so a 30-minute
-export fits, while 1.1 already sends exports to PHP in 8 MB pieces, so its limits stay. The test for the longest
-export now measures 1.1's way.
+1.1 had the same bugs Night 34 fixed in 1.0.0. The 1.0 branch (`76f53e3`) is merged into this one, so 1.1 now also:
 
-## Found and fixed in 1.1
+| Case | What 1.1 does now |
+|---|---|
+| Edits that can get no recovery copy | Says so, and asks before another project is opened over them |
+| A saved copy opened while newer unsaved work exists | Asks first, and the next edits get a recovery copy |
+| One damaged project file | Is named, and the other projects are still listed |
+| An arrangement that isn't saved as a file | Is asked about on quit, on reload, and before another file replaces it |
 
-Two reviewers read the code 1.1 adds. They found nothing else in stem export, the uploads, cancelling and quitting,
-arrangement editing, the sweep engine, the compressor and sidechain, or loudness.
+The fifth fix, room for a 30-minute export in one request, isn't needed here. 1.1 sends exports to the desktop's PHP in 8 MB
+pieces, so its request limit stays at 128 MB. A test holds the two together.
 
-| What happened | Now | In 1.0 too? |
-|---|---|---|
-| While an arrangement played, a control put back by hand exactly where a finished sweep had left it wasn't seen as an edit. Save said Saved without it | It is an edit | No: 1.0 has no sweeps |
-| Undoing any edit made after a sweep also took the sweep back, in the sound too | Undo takes back that edit; one more Undo takes back the sweep | No |
-| Opening an older revision that holds the same music as the unsaved work gave a false "no recovery copy" warning | It continues at that work's revision | **Yes** |
-| A project name cut at 80 characters could end in half an emoji, which PHP refuses to save | The half is dropped | **Yes** |
-| On the phone, a long name in wide characters lost its `.zip` or `.wav` | The name is shortened, the ending kept | **Yes**, the same line |
+`frontend/lib/projects.ts` conflicted. Both sides are kept: a sweep still isn't an edit while an arrangement plays, and
+revisions still go above any unsaved copy.
 
-The first three and the phone one were reproduced on the old code first. The emoji one comes from reading the code;
-its new check passes, but was not run against the old build.
+## The review
 
-1.0.0 was not changed. The three bugs it shares are small, and whether they are worth another 1.0 build is Chris's call.
+Read: stem export and its files on disk, automation (sweeps), loudness, the compressor and sidechain, saving, and the engine code
+behind them. No new bug that loses work was found.
 
-**Left alone:** choosing another track in the middle of a sweep can leave an effect knob showing a value one
-sixteenth-note old. The next touch of the knob corrects it. It is in the parking lot.
+| Looked at | Result |
+|---|---|
+| A click during a sweep could mark the project unsaved | Not reproduced: 27 clicks, each right after a sweep value |
+| Random edits, undo, Save and playback, compared with the stored project | 12 rounds, nothing lost, every undo exact |
+| Unsaved work, then an arrangement with a sweep over the older saved copy | The unsaved copy stays until there is a real change |
+| The web suite's new save checks | **They never ran** on the static site. They do now, and the old 1.1 build fails them |
+| The desktop stem check | Its stand-in for the project list was the old format. Fixed, 42 of 42 |
+
+Small things that were left are in [PARKING_LOT.md](../PARKING_LOT.md), "Left from the Night 35 review".
 
 ## Checks
 
+| Check | On | Result |
+|---|---|---|
+| Web suite | `4c784b2` | 24 of 24 |
+| Desktop suite | `4c784b2` | 32 of 33. The one failure was the stem check's own stand-in; fixed in `1542e97` and run again alone: 42 of 42 |
+| PHPUnit, app / phone | the test build | 395 (2 skipped) / 51 |
+| Rust | `4c784b2` | 478 passed, 1 ignored |
+| Phone WebView, **emulated** | `4c784b2` | 56 of 56 |
+| Save checks, stem checks (47), types | the test build | Pass |
+
+After `4c784b2` only tests and documents changed on this branch. The MCP needs no resync: the shared runtime, engine and
+contracts are the same bytes.
+
+## The test build, `1.1.0-dev.35`
+
+This branch at `1542e97` with PR #49 (`91d446d`). They were merged on the build machine only, so the commit in its build
+manifest (`03883ce`) isn't on GitHub. It replaces `1.1.0-dev.33`. Installed, on a virtual display:
+
 | Check | Result |
 |---|---|
-| App, web and desktop pages | 32 of 33 at `77a7fd9`, then the last after a fix to the check (below) |
-| Arrangement and mix matrix, every size | Pass |
-| PHPUnit | 395, 2 skipped |
-| Phone PHPUnit / WebView, **emulated** | 51 / 56 of 56 |
+| 1.0.0 → dev.33 → dev.35 → 1.0.0 → dev.35 | No save lost. 1.0.0 refuses the 1.1 project, keeps it, and says why |
+| Import, save, export, stems, failed save, quit | Pass |
+| A damaged project file; quitting with an unsaved arrangement | Named, untouched; asks, and Cancel stays |
+| Ten minutes of stems, 48 kHz | Save dialog after 212 s. All of the app's processes: 507 MB idle, 679 MB at the highest. The browser's copy went 0.4 s after the dialog opened |
 
-The one failure was the desktop stem export check: it faked PHP's old answer to "list the projects", which 1.0's fix
-had changed. The check now fakes the new one. The app didn't change.
+**Not run:** listening, a real desktop or touch screen, any phone, Safari, Firefox, Windows, macOS, iOS. The tar wasn't installed
+this time, only the `.deb`.
 
-The file check needs a UTF-8 locale (`LANG=C.UTF-8`): without one Chromium can't pick a file whose folder has an accent.
+## Next
 
-**Not run:** listening, a packaged desktop app, a real phone, Windows, macOS, iOS, Safari, Firefox, and the Rust
-tests (the engine didn't change).
+- PR #49 now conflicts with this branch in `SESSION_LOG.md` only. Keep both entries.
+- Chris: 1.0.0 first ([1.0-hands-on.md](releases/1.0-hands-on.md)), then [1.1-hands-on.md](releases/1.1-hands-on.md) with this build.

@@ -1780,11 +1780,21 @@ Details: [docs/NIGHT34_SPEC.md](docs/NIGHT34_SPEC.md). Nothing tagged, published
 
 ---
 
-# Night 35: 1.0's fixes in 1.1, and a review of 1.1 (12-31-2026)
+# Night 35: five more bugs in 1.1 (12-31-2026)
 
-Details: [docs/NIGHT35_SPEC.md](docs/NIGHT35_SPEC.md). Nothing tagged, published, deployed or merged.
+Details: [docs/NIGHT35_BUGS.md](docs/NIGHT35_BUGS.md). Nothing tagged, published, deployed or merged.
 
 - Night 34's fixes are in 1.1. Five more bugs are fixed, the worst a hand edit during a sweep that Save left out.
 - Three small ones are in 1.0.0 as well, which was not changed.
 - **Not run:** listening, a packaged app, any real device.
-- **Next:** Chris's hands-on list for 1.0.0. The `1.1.0-dev.33` test build has none of these fixes.
+- **Next:** Chris's hands-on list for 1.0.0. The `1.1.0-dev.33` and `dev.35` test builds have none of these five fixes.
+
+# Night 35: the 1.0 fixes in 1.1, and a review of 1.1 (12-31-2026)
+
+Details: [docs/NIGHT35_SPEC.md](docs/NIGHT35_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+
+- 1.1 had the same save bugs Night 34 fixed in 1.0.0. The 1.0 branch is merged in (`4c784b2`).
+- The review of 1.1's new code found no new bug that loses work. The web suite never ran the new save checks; it does now.
+- New test build: `1.1.0-dev.35`, with PR #49. Installed upgrade and rollback: nothing lost.
+- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+- **Next:** Chris's hands-on lists, 1.0.0 first.

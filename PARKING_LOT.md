@@ -285,6 +285,9 @@ not. Things to settle before or while building it:
   projects saved as the same file both keep updating it (the last one is kept as `.bak`). An
   arrangement export's note says "2 start settings this app doesn't know were left out" for the live loop length and
   echo hold: harmless, but the wording misleads.
+- **Left from the Night 35 review.** With PR #49, a stem export's leftover files after a desktop crash are only cleaned up when
+  the app gets the same local port again (it normally does). In `engine-core/src/loudness.rs`, the comment for `read_into` sits
+  on `finish`; moving it would change nothing but the engine's hashes, so it waits for the next engine change.
 - **A file opened on desktop isn't tied to Save.** Save keeps a file current only after
   Save As. A project brought in with Import stays an app copy, and its original file is
   left alone. That matches the "Import" label, but the desktop File menu calls the same
