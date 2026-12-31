@@ -317,11 +317,22 @@ export class RecordingSession {
   private seen: { serial: number; step: number } | null = null;
   private entries: LogEntry[] = [];
   private logged = 0;
+  private savedCount = 0;
   private listeners = new Set<() => void>();
   constructor(private readonly cap = MAX_EVENTS, private readonly logCap = MAX_LOG) {}
 
   get count(): number {
     return this.take?.events.length ?? 0;
+  }
+
+  /** Events recorded since the take was last put in a file. A new take starts at none. */
+  get unsaved(): boolean {
+    return this.count > this.savedCount;
+  }
+
+  /** The take as it is now is in a file. */
+  markSaved(): void {
+    this.savedCount = this.count;
   }
 
   get log(): readonly LogEntry[] {
@@ -363,6 +374,7 @@ export class RecordingSession {
       ...(initial ? { initial: structuredClone(initial) } : {}),
       events: [],
     };
+    this.savedCount = 0;
     this.clock = null;
     this.seen = null;
     this.state = 'recording';
@@ -388,6 +400,7 @@ export class RecordingSession {
   /** Drop the take. The developer log stays, so the clear itself can be seen. */
   clear(): void {
     this.take = null;
+    this.savedCount = 0;
     this.clock = null;
     this.seen = null;
     this.state = 'idle';

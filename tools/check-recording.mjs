@@ -340,6 +340,9 @@ function rig() {
   check('describe: a bar fill is its style, no style is Fill',
     d({ ...beat, length: 'bar' }).label === 'Busy' && d({ ...beat, style: null }).label === 'Beat fill' && d({ ...beat, style: null, length: 'bar' }).label === 'Fill');
 
+  // Quitting asks about a take only while it has events that aren't in a file.
+  check('unsaved: a take with events, until it is saved', s.unsaved === true && (s.markSaved(), s.unsaved === false));
+
   // Export: its own document, and it validates.
   const out = s.exportTake();
   const local = new Date(AT);

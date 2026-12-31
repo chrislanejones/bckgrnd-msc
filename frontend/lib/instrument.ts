@@ -2136,8 +2136,11 @@ export function useInstrument() {
     const t = exported ?? recorder.exportTake();
     if (!t) return false;
     saveTakeFile(t);
+    recorder.markSaved();
     return true;
   };
+  /** Whether the live take has events that aren't in a file: quitting would lose them. */
+  const takeUnsaved = () => recorder.unsaved;
   /**
    * Open a take file for viewing (`opened`). Never touches the live take, the transport
    * or the engine; replay is Night 13. A bad file leaves what was open as it was.
@@ -2150,7 +2153,7 @@ export function useInstrument() {
   };
   /** Close the opened take. The live take is untouched. */
   const closeOpened = () => setOpenedView({ opened: null, openedFile: null });
-  const recordingActions = useStable({ startRecording, stopRecording, clearRecording, recording, exportTake, downloadTake, openTake, closeOpened });
+  const recordingActions = useStable({ startRecording, stopRecording, clearRecording, recording, exportTake, downloadTake, takeUnsaved, openTake, closeOpened });
 
   const openedRef = useRef(openedView.opened);
   openedRef.current = openedView.opened;
@@ -2474,6 +2477,8 @@ export function useInstrument() {
     audioStalled,
     track,
     cued,
+    /** Counts source loads: a track picked (even the one already loaded), a mix handover, a project opened. */
+    sourceEpoch: historyEpoch,
     tracks,
     playing,
     songStep,
