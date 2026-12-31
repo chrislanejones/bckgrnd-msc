@@ -1798,3 +1798,13 @@ Details: [docs/NIGHT35_SPEC.md](docs/NIGHT35_SPEC.md). Nothing tagged, published
 - New test build: `1.1.0-dev.35`, with PR #49. Installed upgrade and rollback: nothing lost.
 - **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
 - **Next:** Chris's hands-on lists, 1.0.0 first.
+
+# Night 37: 1.1 brought up to date (12-31-2026)
+
+Details: [docs/NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+
+- New test build `1.1.0-dev.37` from PR #51's head, with the five fixes dev.35 lacks. Installed, upgraded and rolled back:
+  nothing lost.
+- The MCP's 1.1 has 1.0.0's Night 36 fixes, on `claude/night37-mcp-1.1`.
+- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+- **Next:** Chris's hands-on lists, 1.0.0 first.
