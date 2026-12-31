@@ -1216,3 +1216,11 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   the 12-minute interface check, and PHP servers left behind by the test suite.
 - **At 900 px on a touch screen with a take, the track name is cut short.** The same squeeze as on the
   phone. (layout)
+
+## Found on Night 35: the review of 1.1 (12-31-2026)
+
+- **Choosing another track in the middle of a sweep can leave an effect knob one sixteenth-note behind the
+  sound.** The next touch corrects it. (UI, small)
+- **Three small bugs fixed in 1.1 are still in 1.0.0**: a false "no recovery copy" warning after opening a revision
+  with the same music as the unsaved work; a name cut through an emoji at 80 characters, which the desktop refuses
+  to save; and on the phone, a long name in wide characters losing its `.wav`. (1.0, owner)

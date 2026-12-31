@@ -1777,3 +1777,14 @@ Details: [docs/NIGHT34_SPEC.md](docs/NIGHT34_SPEC.md). Nothing tagged, published
   `9c69dd4`, build `b644ba037b66`; the Night 32 packages must not be released.
 - The MCP's 1.0.0 is paired with the new build.
 - **Next:** Chris's hands-on list with the Night 34 release folder, then the runbook.
+
+---
+
+# Night 35: 1.0's fixes in 1.1, and a review of 1.1 (12-31-2026)
+
+Details: [docs/NIGHT35_SPEC.md](docs/NIGHT35_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- Night 34's fixes are in 1.1. Five more bugs are fixed, the worst a hand edit during a sweep that Save left out.
+- Three small ones are in 1.0.0 as well, which was not changed.
+- **Not run:** listening, a packaged app, any real device.
+- **Next:** Chris's hands-on list for 1.0.0. The `1.1.0-dev.33` test build has none of these fixes.
