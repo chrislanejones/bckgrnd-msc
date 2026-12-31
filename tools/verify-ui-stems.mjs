@@ -213,7 +213,7 @@ async function desktopSaving() {
     calls.push(action);
     if (action === 'export-part' && slow) await new Promise((r) => setTimeout(r, slow));
     const a = answer[action];
-    await route.fulfill(a ? { status: 422, json: { message: a } } : { json: action === 'list' ? [] : { ok: true } }).catch(() => {});
+    await route.fulfill(a ? { status: 422, json: { message: a } } : { json: action === 'list' ? { records: [], unreadable: [] } : { ok: true } }).catch(() => {});
   });
   await page.goto(`${baseUrl}/`, { waitUntil: 'networkidle' });
   await page.waitForSelector('article.stem');
