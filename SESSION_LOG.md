@@ -1745,3 +1745,14 @@ Details: [docs/NIGHT31_SPEC.md](docs/NIGHT31_SPEC.md). Nothing tagged, published
   (emulated).
 - **Not run:** listening, a real touch screen or desktop, Pixel 5, Windows, macOS, iOS.
 - **Next:** still the two hands-on lists from Night 30.
+
+---
+
+# Stem export memory (12-31-2026)
+
+Details: [docs/STEM_EXPORT_MEMORY.md](docs/STEM_EXPORT_MEMORY.md). Nothing tagged, published, deployed or merged.
+
+- Ten minutes of stems peaked at 1,995 MB of browser memory and now peaks at 447 MB. The set waits on disk.
+  The ZIP is the same to the byte.
+- App and web checks 35 of 35, PHPUnit 393 (2 skipped) and 51, WebView 56 of 56 (emulated).
+- **Not run:** a real phone, an installed desktop app, Safari, Firefox, Windows, macOS, iOS, listening.

@@ -1172,8 +1172,10 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   Off. Makeup gain would change every project that uses them. (sound, owner)
 - **Deep Pump holds the bass down between kicks** on fast tracks: about −3 dB on Ravetape, Acid Line,
   Tunnel and Warehouse. Listen before changing the release. (sound, owner)
-- **Ten minutes of stems takes about 2 GB of browser memory** until it is saved. A computer or phone
-  with little memory may not manage it; no phone was tried. (hardware)
+- Fixed 12-31-2026: ten minutes of stems took about 2 GB of browser memory. It waits on disk now
+  ([STEM_EXPORT_MEMORY.md](docs/STEM_EXPORT_MEMORY.md)). A phone still has to be tried. (hardware)
+- **A long arrangement's single WAV still waits in memory**, about 12 MB a minute. The same storage
+  would do; it was left alone. (export)
 - **`native:build` ends with an electron-builder error and still exits 0**: it writes auto-update info,
   which is off here. Both Linux files are finished by then. Read its log, not its exit code. (packaging)
 - **Two copies started in the same second can pick the same PHP port**, and one stays closed. Seen only

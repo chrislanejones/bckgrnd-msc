@@ -15,6 +15,7 @@ import { fileNamePart } from './file-name';
 import { stemBytesUpTo } from './stem-renderer';
 import { isPending } from './scenes';
 import { nativeAction } from './native-projects';
+import { hasScratch, sweepScratch } from './scratch';
 import { detectPlatform, download, type Platform } from './platform';
 
 export { download };
@@ -102,6 +103,7 @@ export function useProjects(inst: Instrument) {
       setNotice(after && same ? `${after} · the project list couldn't be loaded (${reasonOf(e)}).` : listUnavailable(e));
     }
   }
+  useEffect(() => { void sweepScratch(); }, []);
   useEffect(() => { void list().catch((e: Error) => setNotice(listUnavailable(e))); }, []);
   // The revision says what there is to keep. `p` itself also moves with a sweep, many times a
   // second, and would put the write off for as long as it plays.
@@ -227,19 +229,21 @@ export function useProjects(inst: Instrument) {
    * over and saying what happened. `render` runs in this same synchronous turn, so what it
    * captures before its first `await` is one moment of the project.
    */
-  async function exporting(render: (signal: AbortSignal) => Promise<{ data: Blob | ArrayBuffer; name: string; type: string; said: string } | { said: string }>) {
+  async function exporting(render: (signal: AbortSignal) => Promise<{ data: Blob | ArrayBuffer; name: string; type: string; said: string; release?: () => Promise<void> } | { said: string }>) {
     if (blocked || exportJob.current || loading.current) return;
     const controller = new AbortController(); exportJob.current = controller; setExportProgress(0);
     let finish!: () => void; exportFinished.current = new Promise<void>((resolve) => { finish = resolve; });
+    let release: (() => Promise<void>) | undefined;
     try {
       const file = await render(controller.signal);
+      if ('data' in file) release = file.release;
       controller.signal.throwIfAborted();
       if ('data' in file) {
-        const out = await platform.saveFile(file.data, file.name, file.type, controller.signal);
+        const out = await platform.saveFile(file.data, file.name, file.type, controller.signal, () => void release?.());
         if (out.cancelled) { setNotice('Export dialog cancelled; project unchanged'); return; }
       }
       setNotice(file.said);
-    } catch (e) { setNotice(controller.signal.aborted ? 'Export cancelled; project unchanged' : `Export failed: ${(e as Error).message}`); }
+    } catch (e) { await release?.(); setNotice(controller.signal.aborted ? 'Export cancelled; project unchanged' : `Export failed: ${(e as Error).message}`); }
     finally { exportJob.current = null; setExportProgress(null); finish(); exportFinished.current = null; }
   }
 
@@ -300,14 +304,16 @@ export function useProjects(inst: Instrument) {
         : { source: 'mix', ...await captureMix() };
       const s = input.source === 'mix' ? input.snapshot : input.input.snapshot;
       const name = `${fileNamePart(s.project.name)}${settings ? '-arrangement' : ''}-r${s.revision}-stems`;
-      await platform.checkRoom(stemBytesUpTo(input.source === 'mix' ? Math.round(input.settings.seconds * input.settings.sampleRate)
-        : estimateArrangement(input.input.arrangement, input.settings).frames));
-      const { blob, result } = await exportStemsZip(input, name, signal, setExportProgress);
+      const bytes = stemBytesUpTo(input.source === 'mix' ? Math.round(input.settings.seconds * input.settings.sampleRate)
+        : estimateArrangement(input.input.arrangement, input.settings).frames);
+      // The app's shells copy the set out of the browser's storage: room for both at once.
+      await platform.checkRoom(hasScratch() ? 2 * bytes : bytes);
+      const { blob, result, release } = await exportStemsZip(input, name, bytes, signal, setExportProgress);
       if (!blob) return { said: 'Nothing to export: every stem is silent.' };
       const n = result.files.length;
       const silent = result.silent.map((id) => STEM_LANES.find((l) => l.id === id)!.name);
       return {
-        data: blob, name: `${name}.zip`, type: 'application/zip',
+        data: blob, name: `${name}.zip`, type: 'application/zip', release,
         said: `Exported ${n} ${n === 1 ? 'stem' : 'stems'} · ${formatDuration(result.seconds)} · ${result.sampleRate / 1000} kHz${silent.length ? ` · Silent, so left out: ${silent.join(', ')}` : ''}`
           + `${result.trimDb ? ` · All turned down ${(-result.trimDb).toFixed(1)} dB so none clips` : ''}${loudnessNote(result.loudness)}${result.notes.length ? ` · ${result.notes[0]}` : ''}`,
       };
