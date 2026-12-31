@@ -116,6 +116,108 @@ async function rollback() {
 }
 
 /**
+ * Work the store won't keep is never lost quietly (Night 34): a second window's changes, and
+ * edits to an older copy opened over newer unsaved work. An unsaved arrangement is asked
+ * about before Open replaces it, before a reload and before quitting.
+ */
+async function unkept() {
+  const ctx = await browser.newContext();
+  const open = async (init) => {
+    const tab = await ctx.newPage(); tab.setDefaultTimeout(10000); tab.asked = []; tab.accept = true;
+    tab.on('dialog', (d) => { tab.asked.push(d.type() === 'beforeunload' ? 'beforeunload' : d.message()); void (tab.accept ? d.accept() : d.dismiss()); });
+    if (init) await tab.addInitScript(init);
+    await tab.goto(base); await tab.waitForFunction(() => !!window.__BCKGRND_PROJECT__?.());
+    return tab;
+  };
+  const projects = (tab) => tab.getByRole('button', { name: /^Projects ·/ }).click();
+  const rename = (tab, name) => tab.getByLabel('Project name', { exact: true }).fill(name);
+  const press = (tab, name) => tab.getByRole('button', { name, exact: true }).click();
+  const said = (tab, text) => tab.waitForFunction((t) => document.querySelector('[data-testid="project-status"]')?.textContent?.includes(t), text);
+  const row = (tab, name, button) => tab.locator('dialog li', { hasText: name }).getByRole('button', { name: button }).click();
+  const record = (tab, name) => tab.evaluate((n) => new Promise((resolve) => {
+    const r = indexedDB.open('bckgrnd-projects', 1);
+    r.onsuccess = () => { const q = r.result.transaction('projects').objectStore('projects').getAll(); q.onsuccess = () => { r.result.close(); resolve(q.result.find((x) => x.current?.project.name === n)); }; };
+  }), name);
+  const kept = async (tab, name, work) => {
+    for (let i = 0; i < 40; i++) { const r = await record(tab, name); if (r?.recovery?.project.name === work) return r; await tab.waitForTimeout(100); }
+    assert.fail(`no recovery copy of ${work}`);
+  };
+
+  const mine = await open(); await projects(mine);
+  await rename(mine, 'Elsewhere'); await press(mine, 'Save project'); await said(mine, 'Saved Elsewhere');
+  await press(mine, 'Save As'); await rename(mine, 'Shared'); await press(mine, 'Save project'); await said(mine, 'Saved Shared');
+  const theirs = await open(); await projects(theirs); await row(theirs, 'Shared', 'Open'); await said(theirs, 'Opened Shared');
+  await rename(theirs, 'Theirs'); await press(theirs, 'Save project'); await said(theirs, 'Saved Theirs'); await theirs.close();
+  await mine.bringToFront(); await rename(mine, 'Mine'); await said(mine, 'These changes have no recovery copy');
+  mine.accept = false; await row(mine, 'Elsewhere', 'Open');
+  await mine.waitForTimeout(500);
+  assert.match(mine.asked.at(-1), /^Mine: These changes have no recovery copy.*Open Elsewhere anyway and lose them/s);
+  assert.equal(await mine.getByLabel('Project name', { exact: true }).inputValue(), 'Mine', 'Cancel keeps the work open');
+  await press(mine, 'Save As'); await said(mine, 'Saved Mine'); mine.accept = true;
+
+  // Unsaved work well above the saved copy, then the saved copy opened and edited instead.
+  await rename(mine, 'Song'); await press(mine, 'Save project'); await said(mine, 'Saved Song');
+  for (let i = 1; i <= 5; i++) await rename(mine, `Old work ${i}`);
+  const before = await kept(mine, 'Song', 'Old work 5');
+  assert.ok(before.recovery.revision >= before.current.revision + 5);
+  await mine.reload(); await mine.waitForFunction(() => !!window.__BCKGRND_PROJECT__?.()); await projects(mine);
+  await row(mine, 'Song', 'Open'); await said(mine, 'Opened Song');
+  assert.match(mine.asked.at(-1), /unsaved work at r\d+\. Open the older saved r\d+ anyway/);
+  assert.equal(await mine.locator('.save-status').textContent(), 'Saved', 'opening is not an edit');
+  await rename(mine, 'New work'); assert.ok((await kept(mine, 'Song', 'New work')).recovery.revision > before.recovery.revision);
+  await press(mine, 'Save project'); await said(mine, 'Saved New work');
+  assert.equal((await record(mine, 'New work')).recovery, undefined, 'the save covers it');
+  // Previous over unsaved work asks as well, and is kept from the start.
+  await rename(mine, 'Later'); await rename(mine, 'Later still'); await kept(mine, 'New work', 'Later still');
+  await press(mine, 'Close projects'); await projects(mine);
+  await row(mine, 'New work', /^Previous r/); await said(mine, 'Opened Song');
+  assert.match(mine.asked.at(-1), /New work has unsaved work/);
+  await kept(mine, 'New work', 'Song');
+  await ctx.close();
+
+  // The arrangement lives beside the project: its own file, its own warning.
+  const arrange = await browser.newContext(); const tab = await arrange.newPage(); let asked = [], accept = false;
+  tab.on('dialog', (d) => { asked.push(d.type() === 'beforeunload' ? 'beforeunload' : d.message()); void (accept ? d.accept() : d.dismiss()); });
+  await tab.addInitScript(() => { window.BckgrndDesktop = { onClose(fn) { window.__bckgrndClose = fn; return () => {}; }, confirmClose() { window.__bckgrndClosed = true; }, onMenu() { return () => {}; } }; });
+  await tab.goto(base); await tab.waitForFunction(() => !!window.__BCKGRND_PROJECT__?.() && !!window.__bckgrndClose);
+  const events = tab.getByRole('button', { name: 'Take events', exact: true });
+  if ((await events.getAttribute('aria-expanded')) !== 'true') await events.click();
+  await tab.getByRole('button', { name: 'Timeline', exact: true }).click();
+  const drawer = tab.locator('.arrangement');
+  await drawer.getByRole('button', { name: 'Start an empty arrangement' }).click();
+  await drawer.getByRole('button', { name: 'Scene', exact: true }).click();
+  const count = () => tab.evaluate(() => window.__BCKGRND_ARRANGEMENT__().working.events.length);
+  await tab.waitForFunction(() => window.__BCKGRND_ARRANGEMENT__().dirty);
+  await tab.evaluate(() => window.__bckgrndClose()); await tab.waitForTimeout(400);
+  assert.match(asked.at(-1) ?? '', /^Your arrangement has changes that aren't saved as a file/);
+  assert.equal(await tab.evaluate(() => !!window.__bckgrndClosed), false, 'Cancel keeps the app open');
+  const empty = await tab.evaluate(() => JSON.stringify({ ...window.__BCKGRND_ARRANGEMENT__().working, events: [] }));
+  const openFile = () => tab.getByLabel('Open an arrangement file').setInputFiles({ name: 'empty.json', mimeType: 'application/json', buffer: Buffer.from(empty) });
+  await openFile(); await tab.waitForTimeout(400);
+  assert.match(asked.at(-1), /Open empty\.json anyway and lose them/); assert.equal(await count(), 1, 'Cancel keeps the arrangement');
+  accept = true; asked = []; await openFile(); await tab.waitForFunction(() => window.__BCKGRND_ARRANGEMENT__().working.events.length === 0);
+  // Nothing to lose now: quitting and opening again ask nothing.
+  asked = []; await openFile(); await tab.evaluate(() => window.__bckgrndClose()); await tab.waitForFunction(() => window.__bckgrndClosed);
+  assert.deepEqual(asked, []);
+  await drawer.getByRole('button', { name: 'Scene', exact: true }).click(); await tab.waitForFunction(() => window.__BCKGRND_ARRANGEMENT__().dirty);
+  await tab.evaluate(() => { window.__bckgrndClosed = false; });
+  await arrange.close();
+
+  // A reload asks too. (The page above already agreed to close, which turns that off.)
+  const web = await browser.newContext(); const page2 = await web.newPage(); const types = [];
+  page2.on('dialog', (d) => { types.push(d.type()); void d.accept(); });
+  await page2.goto(base); await page2.waitForFunction(() => !!window.__BCKGRND_PROJECT__?.());
+  const ev = page2.getByRole('button', { name: 'Take events', exact: true });
+  if ((await ev.getAttribute('aria-expanded')) !== 'true') await ev.click();
+  await page2.getByRole('button', { name: 'Timeline', exact: true }).click();
+  await page2.locator('.arrangement').getByRole('button', { name: 'Start an empty arrangement' }).click();
+  await page2.locator('.arrangement').getByRole('button', { name: 'Scene', exact: true }).click();
+  await page2.waitForFunction(() => window.__BCKGRND_ARRANGEMENT__().dirty);
+  await page2.reload(); assert.deepEqual(types, ['beforeunload']);
+  await web.close();
+}
+
+/**
  * Crash on launch (project version 4, ADR-022): the toggle in a pad's options, the
  * pad's mark, one undo step, save → reopen, and the launch carrying the accent to the
  * engine, read back from event 53 in the status line ("with a crash"), by a pad, by a
@@ -376,6 +478,7 @@ try {
     assert.equal(await tab.getByRole('button', { name: 'Reveal Export' }).count(), 0, 'static build offers no desktop file actions');
     assert.deepEqual(nativeCalls, [], 'static build never calls the native bridge');
     await web.close();
+    await unkept();
     console.log(`PASS (static) project save/reopen/no-autoplay, v3/v1 → v7, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, newer-app revisions kept on rollback and asked about on return, export cancellation, PCM WAV (${bytes.length} bytes), browser storage despite a desktop token. Artifacts: ${temp}`);
   } else {
   // Desktop: Save As ties the project to its file, and Save keeps that file current. The
@@ -390,7 +493,7 @@ try {
   await desk.route('**/api/native/projects/*', (route) => {
     const action = route.request().url().split('/').pop(); calls.push(action);
     if (action === 'update-file' && fileFails) return route.fulfill({ status: 422, json: { message: 'the disk is gone' } });
-    return route.fulfill({ json: action === 'list' ? [] : action === 'save-file' || action === 'update-file' ? { path: chosen } : { ok: true } });
+    return route.fulfill({ json: action === 'list' ? { records: [], unreadable: ['broken.json'] } : action === 'save-file' || action === 'update-file' ? { path: chosen } : { ok: true } });
   });
   const said = (text) => desk.waitForFunction((t) => document.querySelector('[data-testid="project-status"]')?.textContent?.includes(t), text);
   const writes = () => calls.filter((c) => c === 'save-file' || c === 'write' || c === 'update-file');
@@ -398,6 +501,8 @@ try {
   const saveProject = () => desk.getByRole('button', { name: 'Save project', exact: true }).click();
   await desk.goto(base); await desk.waitForFunction(() => !!window.__BCKGRND_PROJECT__?.());
   await desk.getByRole('button', { name: /^Projects ·/ }).click();
+  // One damaged file is named, and hides nothing else.
+  assert.match(await desk.getByTestId('unreadable-projects').textContent(), /One project file couldn't be read, so it isn't listed: broken\.json\. Nothing was deleted/);
   await rename('Desk song'); await desk.getByRole('button', { name: 'Save As', exact: true }).click(); await said(chosen);
   assert.deepEqual(writes(), ['save-file', 'write']);
   calls = []; await rename('Desk song 2'); await saveProject(); await said(`Desk song 2 · r`); await said(chosen);
@@ -408,6 +513,7 @@ try {
   calls = []; fileFails = false; await saveProject(); await said(`Desk song 3 · r`); await said(chosen);
   assert.deepEqual(writes(), ['update-file']);
   await desktop.close();
+  await unkept();
   // Quitting with unsaved work: the dialog promises a recovery copy only if one was written.
   // A rollback can refuse both the Save and the recovery copy (ProjectFilesTest covers why).
   // `kept: false` is a recovery write that found another window's save of this revision.
@@ -431,7 +537,7 @@ try {
       if (action === 'recover' && recovery === 'refused') return route.fulfill({ status: 422, json: { message: 'A newer version of the app left unsaved work for this project.' } });
       if (action === 'recover' && recovery === 'late edit') { recovering(); return held.then(() => route.fulfill({ json: { ok: true, kept: true } })); }
       if (action === 'recover') return route.fulfill({ json: { ok: true, kept: recovery === 'kept' } });
-      return route.fulfill({ json: action === 'list' ? [] : { ok: true } });
+      return route.fulfill({ json: action === 'list' ? { records: [], unreadable: [] } : { ok: true } });
     });
     await tab.goto(base); await tab.waitForFunction(() => !!window.__BCKGRND_PROJECT__?.() && !!window.__bckgrndClose);
     await tab.getByRole('button', { name: /^Projects ·/ }).click();

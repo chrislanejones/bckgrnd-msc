@@ -447,9 +447,13 @@ export async function arrangementChecks({ open, check }) {
       await page.locator('.arrangement-marker[data-kind="scene"]').first().focus();
       await page.keyboard.press('Delete');
       check('editor: an edit marks it dirty', (await page.locator('.arrangement-dirty').count()) === 1);
+      // Opening over unsaved changes asks first; this walk-through says yes, here and below.
+      const asked = [];
+      page.on('dialog', (d) => { asked.push(d.message()); void d.accept(); });
       await page.locator('.arrangement input[type="file"]').setInputFiles({ name: download.suggestedFilename(), mimeType: 'application/json', buffer: (await import('node:fs')).readFileSync(file) });
       await page.waitForFunction((w) => [...document.querySelectorAll('.arrangement-marker')].map((m) => `${m.dataset.kind}@${m.parentElement.style.left}:${m.textContent}`).sort().join('|') === w, was, { timeout: 5000 }).catch(() => {});
       check('editor: Open reads the saved file back: the same events in the same places', (await snapshot()) === was);
+      check('editor: Open over unsaved changes asks first', asked.length === 1 && /has changes that aren't saved as a file/.test(asked[0]), asked.join(' | '));
 
       at = 'a conflict selects all its events';
       {

@@ -1756,3 +1756,32 @@ Details: [docs/STEM_EXPORT_MEMORY.md](docs/STEM_EXPORT_MEMORY.md). Nothing tagge
   The ZIP is the same to the byte.
 - App and web checks 35 of 35, PHPUnit 393 (2 skipped) and 51, WebView 56 of 56 (emulated).
 - **Not run:** a real phone, an installed desktop app, Safari, Firefox, Windows, macOS, iOS, listening.
+
+# Night 32: prepare 1.0.0 (12-31-2026)
+
+Details: [docs/NIGHT32_SPEC.md](docs/NIGHT32_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- 1.0.0 is `main` plus the version number (`05e4e88`, build `16d8cef4e928`), packaged, and checked as an upgrade from
+  rc.5 and as a rollback from 1.1.
+- The MCP's 1.0.0 is prepared on its own branch (`d6a9da7`).
+- New: the 1.0.0 release notes and a runbook with the undo steps. The hands-on list is now for this build.
+- **Next:** Chris's hands-on list, then the runbook.
+
+# Night 34: a close review of 1.0.0 (12-31-2026)
+
+Details: [docs/NIGHT34_SPEC.md](docs/NIGHT34_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- Five bugs that could lose work or a long export, each reproduced on the Night 32 build, are fixed. 1.0.0 is now
+  `9c69dd4`, build `b644ba037b66`; the Night 32 packages must not be released.
+- The MCP's 1.0.0 is paired with the new build.
+- **Next:** Chris's hands-on list with the Night 34 release folder, then the runbook.
+
+# Night 35: the 1.0 fixes in 1.1, and a review of 1.1 (12-31-2026)
+
+Details: [docs/NIGHT35_SPEC.md](docs/NIGHT35_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+
+- 1.1 had the same save bugs Night 34 fixed in 1.0.0. The 1.0 branch is merged in (`4c784b2`).
+- The review of 1.1's new code found no new bug that loses work. The web suite never ran the new save checks; it does now.
+- New test build: `1.1.0-dev.35`, with PR #49. Installed upgrade and rollback: nothing lost.
+- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+- **Next:** Chris's hands-on lists, 1.0.0 first.
