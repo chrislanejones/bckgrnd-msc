@@ -1745,3 +1745,22 @@ Details: [docs/NIGHT31_SPEC.md](docs/NIGHT31_SPEC.md). Nothing tagged, published
   (emulated).
 - **Not run:** listening, a real touch screen or desktop, Pixel 5, Windows, macOS, iOS.
 - **Next:** still the two hands-on lists from Night 30.
+
+# Night 32: prepare 1.0.0 (12-31-2026)
+
+Details: [docs/NIGHT32_SPEC.md](docs/NIGHT32_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- 1.0.0 is `main` plus the version number (`05e4e88`, build `16d8cef4e928`), packaged, and checked as an upgrade from
+  rc.5 and as a rollback from 1.1.
+- The MCP's 1.0.0 is prepared on its own branch (`d6a9da7`).
+- New: the 1.0.0 release notes and a runbook with the undo steps. The hands-on list is now for this build.
+- **Next:** Chris's hands-on list, then the runbook.
+
+# Night 34: a close review of 1.0.0 (12-31-2026)
+
+Details: [docs/NIGHT34_SPEC.md](docs/NIGHT34_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- Five bugs that could lose work or a long export, each reproduced on the Night 32 build, are fixed. 1.0.0 is now
+  `9c69dd4`, build `b644ba037b66`; the Night 32 packages must not be released.
+- The MCP's 1.0.0 is paired with the new build.
+- **Next:** Chris's hands-on list with the Night 34 release folder, then the runbook.

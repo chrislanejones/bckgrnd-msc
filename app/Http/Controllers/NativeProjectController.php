@@ -12,18 +12,21 @@ use Native\Desktop\Facades\Shell;
 
 class NativeProjectController
 {
+    /** One request: a project, or one piece of an export (ExportUpload::MAX_PART), never a whole one. */
+    public const MAX_BODY = 128 * 1024 * 1024;
+
     public function handle(Request $request, string $action)
     {
         abort_unless(config('nativephp-internal.running'), 404);
         $secret = (string) config('nativephp-internal.secret');
         abort_unless($secret !== '' && hash_equals(hash_hmac('sha256', 'bckgrnd-projects', $secret), (string) $request->header('X-Bckgrnd-Token')), 403);
         if ($request->header('Origin')) abort_unless($request->header('Origin') === $request->getSchemeAndHttpHost(), 403);
-        abort_if(strlen($request->getContent()) > 128 * 1024 * 1024, 413);
+        abort_if(strlen($request->getContent()) > self::MAX_BODY, 413);
         $root = storage_path('app/projects');
         $files = new ProjectFiles($root);
         try {
             switch ($action) {
-                case 'list': return response()->json($files->records());
+                case 'list': return response()->json($files->listing());
                 case 'write':
                     $data = $request->validate(['snapshot' => 'required|array', 'expectedRevision' => 'required|integer|min:0']);
                     $files->write($data['snapshot'], $data['expectedRevision']);

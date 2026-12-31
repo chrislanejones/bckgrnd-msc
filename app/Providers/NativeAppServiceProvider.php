@@ -37,6 +37,7 @@ class NativeAppServiceProvider implements ProvidesPhpIni
 
     public function phpIni(): array
     {
+        // An export arrives in pieces, so this needn't hold one (NativeProjectController::MAX_BODY).
         return ['memory_limit' => '512M', 'upload_max_filesize' => '128M', 'post_max_size' => '128M'];
     }
 }

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { FolderOpen } from 'lucide-react';
 import type { useProjects } from '../lib/projects';
-import { fromNewerApp, type ProjectRecord } from '../lib/project-store';
+import type { ProjectRecord } from '../lib/project-store';
 import { PROJECT_VERSION } from '../lib/contract';
-import { asCurrentVersion, canonical } from '../lib/snapshot';
 import { StatusIndicator } from './controls';
 import { ExportGroup } from './ExportSource';
 
@@ -72,24 +71,14 @@ export function ProjectPanel({ projects: p }: { projects: ReturnType<typeof useP
       {error && <p role="alert">{error}</p>}
       <p className="text-xs text-muted">Saved on this device. Download a project file to move it to the desktop or MCP. A/B captures stay in this session; Keep current or capture a scene to preserve a comparison.</p>
       <p className="text-xs text-muted">Build <code title={__BUILD_ID__}>{__BUILD_ID__.slice(0, 12)}</code> · project v{PROJECT_VERSION} · snapshot v1</p>
+      {p.unreadable.length > 0 && <p role="alert" data-testid="unreadable-projects">{p.unreadable.length === 1 ? 'One project file couldn\'t be read, so it isn\'t listed' : `${p.unreadable.length} project files couldn't be read, so they aren't listed`}: {p.unreadable.join(', ')}. Nothing was deleted; your other projects are fine.</p>}
       {p.records.length === 0 && <p className="empty-note" data-testid="projects-empty">No saved projects yet. Save project keeps this one on this device.</p>}
       <ul>{[...p.records].sort((x, y) => lastTouched(y) - lastTouched(x)).map((r) => {
         const s = r.current ?? r.recovery!;
         const when = new Date(lastTouched(r));
         return <li key={s.id}>
           <span>{s.project.name} · r{s.revision} · <time dateTime={when.toISOString()}>{shortDate(when)}</time></span>
-          {r.current && <button disabled={!!p.blocked} onClick={() => {
-            // Editing the saved copy eventually replaces the unsaved one, unless a newer app
-            // wrote it: the store keeps that one, so there's nothing to warn about here.
-            // Unsaved work is normally above the saved revision. After a rollback and back,
-            // the older app may have saved past it without it, so a lower one is warned too.
-            const cur = r.current!; const rec = r.recovery;
-            const unsaved = rec && !fromNewerApp(rec) && (rec.revision > cur.revision || canonical(asCurrentVersion(rec.project)) !== canonical(asCurrentVersion(cur.project)));
-            const ask = !unsaved ? '' : rec.revision > cur.revision
-              ? `${s.project.name} has unsaved work at r${rec.revision}. Open the older saved r${cur.revision} anyway? Editing it will replace that work. Choose Cancel, then Recover, to keep it.`
-              : `${s.project.name} has unsaved work at r${rec.revision} that the saved r${cur.revision} doesn't include. It was left before the app was rolled back. Open the saved r${cur.revision} anyway? Editing it will replace that work. Choose Cancel, then Recover, to keep it.`;
-            if (!ask || window.confirm(ask)) void p.open(cur);
-          }}>Open</button>}
+          {r.current && <button disabled={!!p.blocked} onClick={() => void p.open(r.current)}>Open</button>}
           {r.recovery && <button disabled={!!p.blocked} title={`Unsaved work from ${shortDate(new Date(r.recovery.savedAt))}`} onClick={() => void p.open(r.recovery)}>Recover r{r.recovery.revision}</button>}
           {r.previous && <button disabled={!!p.blocked} onClick={() => void p.open(r.previous)}>Previous r{r.previous.revision}</button>}
           <button onClick={() => { if (window.confirm(`Delete saved copies of ${s.project.name}?`)) void p.remove(s.id); }}>Delete</button>

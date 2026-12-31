@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchTrack } from './api';
 import type { Instrument } from './instrument';
-import type { ProjectRecord } from './project-store';
+import { fromNewerApp, type ProjectRecord } from './project-store';
 import { asCurrentVersion, canonical, readSnapshot, snapshotOf, type Snapshot } from './snapshot';
 import { DEFAULT_RENDER } from './project-renderer';
 import { exportArrangementWav, exportProject, exportStemsZip } from './export';
@@ -36,7 +36,10 @@ export function useProjects(inst: Instrument) {
   const [platform] = useState<Platform>(detectPlatform);
   const store = useRef(platform.store);
   // `pristine` is a track nobody has touched: nothing to save, recover or warn about.
-  const state = useRef({ id: crypto.randomUUID() as string, trackId: '', source: null as unknown, name: '', revision: 1, saved: 0, pristine: true, content: '', project: null as Project | null });
+  const state = useRef({ id: crypto.randomUUID() as string, trackId: '', source: null as unknown, name: '', revision: 1, saved: 0, pristine: true, content: '', project: null as Project | null,
+    // The highest revision of unsaved work this composition was opened over. The first edit goes above it.
+    floor: 0 });
+  const nextRevision = () => Math.max(state.current.revision, state.current.floor) + 1;
   const isDirty = () => !state.current.pristine && state.current.saved !== state.current.revision;
   const loading = useRef(false), saving = useRef(false);
   const [noticeText, setNoticeText] = useState('');
@@ -51,6 +54,7 @@ export function useProjects(inst: Instrument) {
   const fileBehind = useRef(false);
   const seenProject = useRef<unknown>(null);
   const [records, setRecords] = useState<ProjectRecord[]>([]);
+  const [unreadable, setUnreadable] = useState<readonly string[]>([]);
   const [, refresh] = useState(0);
   const [exportProgress, setExportProgress] = useState<number | null>(null);
   // How loud exports come out: a target's id, or null for as mixed. A choice for this
@@ -74,8 +78,8 @@ export function useProjects(inst: Instrument) {
     const sweeping = sameSource && current.content !== content && inst.swept.absorbs(current.project, p);
     if (!sweeping) seenProject.current = p;
     if (!sameSource) {
-      Object.assign(current, { id: crypto.randomUUID(), trackId: p.trackId, source: inst.track, name: p.name, revision: 1, saved: 0, pristine: true, content, project: p });
-    } else if (current.content !== content && !sweeping) { current.content = content; current.project = p; current.revision++; current.pristine = false; }
+      Object.assign(current, { id: crypto.randomUUID(), trackId: p.trackId, source: inst.track, name: p.name, revision: 1, saved: 0, pristine: true, content, project: p, floor: 0 });
+    } else if (current.content !== content && !sweeping) { current.content = content; current.project = p; current.revision = nextRevision(); current.pristine = false; }
   }
   const dirty = isDirty();
   const blocked = inst.mixing ? 'Available after mix' : isPending(inst.sceneRequest) ? 'Waiting for scene confirmation' : inst.compare?.listening ? 'Keep current or exit comparison first' : null;
@@ -96,7 +100,7 @@ export function useProjects(inst: Instrument) {
    */
   async function list(after = '') {
     const at = { id: state.current.id, revision: state.current.revision };
-    try { setRecords(await store.current.list()); }
+    try { setRecords(await store.current.list()); setUnreadable(store.current.unreadable ?? []); }
     catch (e) {
       const same = state.current.id === at.id && state.current.revision === at.revision;
       setNotice(after && same ? `${after} · the project list couldn't be loaded (${reasonOf(e)}).` : listUnavailable(e));
@@ -112,7 +116,10 @@ export function useProjects(inst: Instrument) {
     // A fader drag is a revision per tick; hash and write once it settles.
     flushRecovery.current = () => {
       flushRecovery.current = null;
-      void snapshot().then((s) => store.current.recover(s)).catch((e: Error) => setNotice(`Couldn't write the recovery copy (${e.message}). Save, or Download project file, to keep this work.`));
+      void snapshot().then(async (s) => {
+        // Only while it is still this revision: a later save or edit has its own outcome.
+        if (!(await store.current.recover(s)) && isDirty() && state.current.id === s.id && state.current.revision === s.revision) setNotice(`${NOT_KEPT} Save As keeps them as a new project.`);
+      }).catch((e: Error) => setNotice(`Couldn't write the recovery copy (${e.message}). Save, or Download project file, to keep this work.`));
     };
     const timer = window.setTimeout(() => flushRecovery.current?.(), RECOVERY_DELAY_MS);
     return () => { window.clearTimeout(timer); flushRecovery.current = null; };
@@ -128,7 +135,7 @@ export function useProjects(inst: Instrument) {
   }, []);
   useEffect(() => {
     const before = (e: BeforeUnloadEvent) => {
-      if (!closing.current && (isDirty() || exportJob.current)) { e.preventDefault(); e.returnValue = ''; }
+      if (!closing.current && (isDirty() || exportJob.current || latest.current.arrangement.dirty)) { e.preventDefault(); e.returnValue = ''; }
     };
     window.addEventListener('beforeunload', before);
     return () => window.removeEventListener('beforeunload', before);
@@ -172,7 +179,7 @@ export function useProjects(inst: Instrument) {
       setNotice(`Saving ${s.project.name} · r${s.revision}…`);
       await store.current.write(s, expected);
       // A late completion can only mark the captured identity/revision saved.
-      if (as && state.current.id === originId) Object.assign(state.current, { id: s.id, revision: s.revision + state.current.revision - originRevision, saved: s.revision, pristine: false });
+      if (as && state.current.id === originId) Object.assign(state.current, { id: s.id, revision: s.revision + state.current.revision - originRevision, saved: s.revision, pristine: false, floor: 0 });
       else if (state.current.id === s.id) Object.assign(state.current, { saved: s.revision, pristine: false });
       saveError.current = null;
       // Saved with the library data it was checked against, so there's nothing left to warn about.
@@ -201,8 +208,17 @@ export function useProjects(inst: Instrument) {
       const s = await readSnapshot(raw, latest.current.tracks, async (id) => (await fetchTrack(id)).track, () => { sourceChanged = true; });
       // Read storage before touching anything: a failure here must leave the open
       // project and its identity paired, or the next Save overwrites the wrong one.
-      const stored = (await store.current.list()).find((r) => r.current?.id === s.id)?.current;
-      if (isDirty()) await store.current.recover(await snapshot());
+      if (isDirty()) {
+        const name = state.current.name;
+        const kept = await store.current.recover(await snapshot());
+        if (!kept && !window.confirm(`${name}: ${NOT_KEPT}\n\nOpen ${s.project.name} anyway and lose them? Choose Cancel, then Save As, to keep them.`)) return;
+      }
+      const record = (await store.current.list()).find((r) => (r.current ?? r.recovery)?.id === s.id);
+      const stored = record?.current;
+      // Editing what opens now replaces the project's unsaved work, so ask first. Not when a
+      // newer app wrote it: the store keeps that one.
+      const unsaved = record?.recovery && !fromNewerApp(record.recovery) ? record.recovery : undefined;
+      if (unsaved && replacesUnsaved(s, unsaved, stored) && !window.confirm(askReplace(s, unsaved, stored))) return;
       loading.current = true;
       await latest.current.openProject(s.project);
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
@@ -211,10 +227,13 @@ export function useProjects(inst: Instrument) {
       // A changed source is new work too: Save records it against today's library.
       // A stored v3 revision read as v4 is still that revision: opening it is not an
       // edit, so nothing writes over the user's v3 copy until they save.
-      const revision = sourceChanged ? Math.max(s.revision, stored?.revision ?? 0) + 1
-        : !stored ? s.revision : canonical(asCurrentVersion(stored.project)) === canonical(s.project) ? stored.revision : Math.max(s.revision, stored.revision + 1);
+      // Other music than the project's unsaved work starts above that work too, or the store
+      // would refuse its recovery copies.
+      const above = unsaved && canonical(asCurrentVersion(unsaved.project)) !== canonical(s.project) ? unsaved.revision + 1 : 0;
+      const revision = sourceChanged ? Math.max(s.revision, stored?.revision ?? 0, unsaved?.revision ?? 0) + 1
+        : !stored ? Math.max(s.revision, above) : canonical(asCurrentVersion(stored.project)) === canonical(s.project) ? stored.revision : Math.max(s.revision, stored.revision + 1, above);
       seenProject.current = latest.current.project;
-      Object.assign(state.current, { id: s.id, trackId: s.project.trackId, source: latest.current.track, name: s.project.name, revision, saved: stored?.revision ?? 0, pristine, content: canonical(latest.current.project), project: latest.current.project });
+      Object.assign(state.current, { id: s.id, trackId: s.project.trackId, source: latest.current.track, name: s.project.name, revision, saved: stored?.revision ?? 0, pristine, content: canonical(latest.current.project), project: latest.current.project, floor: unsaved?.revision ?? 0 });
       setNotice(`Opened ${s.project.name} · r${s.revision} · stopped`);
       fileBehind.current = false;
       setSourceWarning(sourceChanged ? { id: s.id, text: `The ${s.project.trackId} track has changed in the library since ${s.project.name} was saved, so it may sound different. Your mix and edits are all here. Have a listen, then Save to keep it with the new track.` } : null);
@@ -344,6 +363,7 @@ export function useProjects(inst: Instrument) {
         if (!window.confirm(`Your latest changes aren't saved: ${reason}\n\nQuit anyway? ${kept}`)) return;
       } else if (isDirty()) { setNotice('New changes arrived during save. Close again to save them.'); return; }
       if (fileBehind.current && !window.confirm("Your work is saved in the app, but the project file couldn't be updated.\n\nQuit anyway? Choose Cancel to keep the app open and use Save As.")) return;
+      if (latest.current.arrangement.dirty && !window.confirm("Your arrangement has changes that aren't saved as a file, and saving the project doesn't include them.\n\nQuit anyway and lose them? Choose Cancel, then Save in the Arrangement drawer, to keep them.")) return;
       closing.current = true; bridge.confirmClose();
     })(); });
     const offMenu = bridge.onMenu((action) => {
@@ -359,7 +379,7 @@ export function useProjects(inst: Instrument) {
   const saveFailed = dirty && saveError.current?.revision === current.revision;
 
   return {
-    name: current.name, revision: current.revision, saved: current.saved, dirty, blocked, records, exportProgress,
+    name: current.name, revision: current.revision, saved: current.saved, dirty, blocked, records, unreadable, exportProgress,
     sourceWarning: sourceWarning?.id === current.id ? sourceWarning.text : '',
     notice: noticeAt.current === current.revision ? noticeText : '',
     status: current.pristine ? 'Track as written' : `${dirty ? 'Unsaved' : 'Saved'} · r${current.revision}`,
@@ -370,7 +390,7 @@ export function useProjects(inst: Instrument) {
       : { state: 'ok', label: 'Saved' }) as { state: 'error' | 'idle' | 'warn' | 'ok'; label: string },
     rename(name: string) {
       const next = name.trim().slice(0, 80);
-      if (next && next !== current.name) { current.name = next; current.revision++; current.pristine = false; refresh((v) => v + 1); }
+      if (next && next !== current.name) { current.name = next; current.revision = nextRevision(); current.pristine = false; refresh((v) => v + 1); }
     },
     native: platform.capabilities.nativeFileDialogs, nativeOpen,
     async reveal() { try { await nativeAction('reveal'); } catch (e) { setNotice((e as Error).message); } },
@@ -402,6 +422,25 @@ export function useProjects(inst: Instrument) {
       await open(projectFromTrack(latest.current.track), true);
     },
   };
+}
+
+const NOT_KEPT = "These changes have no recovery copy, because another window saved or kept different work for this project.";
+
+/**
+ * Opening `s` puts the project's unsaved work at risk: it isn't that work, and the work isn't
+ * already in the saved copy. Unsaved work is normally above the saved revision; after a
+ * rollback and back, the older app may have saved past it without it.
+ */
+function replacesUnsaved(s: Snapshot, unsaved: Snapshot, stored?: Snapshot): boolean {
+  const work = canonical(asCurrentVersion(unsaved.project));
+  if (work === canonical(s.project)) return false;
+  return !stored || unsaved.revision > stored.revision || work !== canonical(asCurrentVersion(stored.project));
+}
+function askReplace(s: Snapshot, unsaved: Snapshot, stored?: Snapshot): string {
+  const name = (stored ?? unsaved).project.name;
+  return !stored || unsaved.revision > stored.revision
+    ? `${name} has unsaved work at r${unsaved.revision}. Open the older saved r${s.revision} anyway? Editing it will replace that work. Choose Cancel, then Recover, to keep it.`
+    : `${name} has unsaved work at r${unsaved.revision} that the saved r${s.revision} doesn't include. It was left before the app was rolled back. Open the saved r${s.revision} anyway? Editing it will replace that work. Choose Cancel, then Recover, to keep it.`;
 }
 
 /** A failure in words: an aborted or empty error still says something. */
