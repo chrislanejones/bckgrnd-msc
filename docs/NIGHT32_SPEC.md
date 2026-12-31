@@ -1,5 +1,7 @@
 # Night 32: prepare 1.0.0
 
+**Replaced by [Night 34](NIGHT34_SPEC.md):** don't release the build described here.
+
 Date: 12-31-2026. **Nothing is tagged, published, deployed or merged.** Chris chose to prepare 1.0 tonight, and to
 build it from `main` rather than from rc.5 itself, so the two desktop quit-message fixes made after rc.5 are in it.
 

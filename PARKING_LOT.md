@@ -279,6 +279,12 @@ not. Things to settle before or while building it:
   400 ms and is written when the page hides or goes away, but the write hashes first,
   so a browser that closes at once can cut it short. A browser crash inside the 400 ms
   loses that one edit. Saved work isn't affected.
+- **Left from the Night 34 review.** An edit made under 400 ms before switching tracks isn't in the recovery copy. A
+  recorded take isn't asked about on quit, as an unsaved arrangement now is. With one project in two windows, the
+  recovery copy belongs to whichever has the higher revision, and the other window is only told while it is behind. Two
+  projects saved as the same file both keep updating it (the last one is kept as `.bak`). An
+  arrangement export's note says "2 start settings this app doesn't know were left out" for the live loop length and
+  echo hold: harmless, but the wording misleads.
 - **A file opened on desktop isn't tied to Save.** Save keeps a file current only after
   Save As. A project brought in with Import stays an app copy, and its original file is
   left alone. That matches the "Import" label, but the desktop File menu calls the same
