@@ -25,7 +25,7 @@ refers to those files. They are read from disk as the file is saved. `frontend/l
 |---|---|
 | Which shells? | All of them, through the same code |
 | A browser without that storage, or without the quota? | The set waits in memory, as before |
-| When does the copy go? | Desktop: once PHP has its own, before the Save dialog. Browser and phone: half an hour after the download starts, because a download never says it is done |
+| When does the copy go? | Desktop: once PHP has its own, about 0.3 seconds after the Save dialog opens. Browser and phone: half an hour after the download starts, because a download never says it is done |
 | Cancelled or failed? | At once |
 | The page closed or crashed? | The next time the app opens or exports, once half an hour old. Never another open window's |
 | Disk space? | The apps ask for room for two copies before rendering. Desktop never needs three |

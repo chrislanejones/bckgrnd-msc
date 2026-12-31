@@ -168,7 +168,11 @@ final class MobileFileController
         $name = preg_replace('/[^\w.\- ()]+/u', '-', $name) ?? '';
         $name = trim($name, " .-");
 
-        return $name === '' || $name === 'upload.part' ? 'bckgrnd-export' : Str::limit($name, 120, '');
+        if ($name === '' || $name === 'upload.part') return 'bckgrnd-export';
+        // A long name loses its middle, never its extension: the phone opens a file by it.
+        $end = preg_match('/(\.bckgrnd)?\.\w{1,8}$/', $name, $found) ? $found[0] : '';
+
+        return Str::limit(substr($name, 0, strlen($name) - strlen($end)), 120 - strlen($end), '').$end;
     }
 
     private static function mimeOf(string $file): string

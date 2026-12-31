@@ -231,7 +231,8 @@ export function useProjects(inst: Instrument) {
       // edit, so nothing writes over the user's v3 copy until they save.
       // Other music than the project's unsaved work starts above that work too, or the store
       // would refuse its recovery copies.
-      const above = unsaved && canonical(asCurrentVersion(unsaved.project)) !== canonical(s.project) ? unsaved.revision + 1 : 0;
+      // The same music is that work, at its revision.
+      const above = !unsaved ? 0 : canonical(asCurrentVersion(unsaved.project)) === canonical(s.project) ? unsaved.revision : unsaved.revision + 1;
       const revision = sourceChanged ? Math.max(s.revision, stored?.revision ?? 0, unsaved?.revision ?? 0) + 1
         : !stored ? Math.max(s.revision, above) : canonical(asCurrentVersion(stored.project)) === canonical(s.project) ? stored.revision : Math.max(s.revision, stored.revision + 1, above);
       seenProject.current = latest.current.project;
@@ -395,7 +396,7 @@ export function useProjects(inst: Instrument) {
       : dirty ? { state: 'warn', label: 'Unsaved' }
       : { state: 'ok', label: 'Saved' }) as { state: 'error' | 'idle' | 'warn' | 'ok'; label: string },
     rename(name: string) {
-      const next = name.trim().slice(0, 80);
+      const next = name.trim().slice(0, 80).replace(/[\ud800-\udbff]$/, ''); // never half an emoji: PHP refuses it
       if (next && next !== current.name) { current.name = next; current.revision = nextRevision(); current.pristine = false; refresh((v) => v + 1); }
     },
     native: platform.capabilities.nativeFileDialogs, nativeOpen,
