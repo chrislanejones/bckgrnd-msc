@@ -1774,3 +1774,13 @@ Details: [docs/NIGHT35_SPEC.md](docs/NIGHT35_SPEC.md). Nothing tagged, published
 - New test build: `1.1.0-dev.35`, with PR #49. Installed upgrade and rollback: nothing lost.
 - **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
 - **Next:** Chris's hands-on lists, 1.0.0 first.
+
+# Night 36: the last save gaps in 1.1 (12-31-2026)
+
+Details: [docs/NIGHT36_SPEC.md](docs/NIGHT36_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+
+- Work is kept when its track is replaced: just before a switch, during a mix, and when the same track is picked again. Quitting asks
+  about a recorded take that isn't in a file (`2be594e`).
+- New test build: `1.1.0-dev.36`, with PR #49.
+- **1.0.0 has the first three problems too.** Not changed; it needs Chris's decision.
+- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
