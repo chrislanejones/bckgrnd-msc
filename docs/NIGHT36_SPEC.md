@@ -14,8 +14,8 @@ The reviews left two known ways to lose work. Looking into them found two more. 
 If the copy can't be written, the app says so. The code is in `frontend/lib/projects.ts`; `instrument.ts` now counts track loads,
 because loading a track twice gives the same object and looked like an edit.
 
-**1.0.0 loses work in the first three cases too**, reproduced on `9c69dd4`. It isn't changed here: a fix means new packages, and
-that is Chris's call.
+**1.0.0 lost work in the first three cases too**, reproduced on `9c69dd4`. Fixed there on
+[Night 37](NIGHT37_SPEC.md).
 
 ## Checks
 
