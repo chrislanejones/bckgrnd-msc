@@ -1407,3 +1407,8 @@ Details: [docs/NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md). Nothing tagged, published
   `0d8c218892b3`; the Night 32 and Night 34 packages must not be released.
 - The MCP's 1.0.0 is paired with the new build.
 - **Next:** Chris's hands-on list with the Night 37 release folder, then the runbook.
+
+## The MCP's 1.0.0 repacked (01-01-2027)
+
+- Seven fixes to the MCP server's own code, from its Night 36 review (chrislanejones/bckgrnd-msc-mcp#22), are in its 1.0.0
+  (`91d6e5f`). Only the MCP package changed: `e6cf2d8d…` is now `410a3cbf…`. The app's files are the same.
