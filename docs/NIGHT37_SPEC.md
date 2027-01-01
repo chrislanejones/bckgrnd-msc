@@ -1,49 +1,50 @@
-# Night 37: 1.1 brought up to date
+# Night 37: the save fixes in 1.0.0
 
-Date: 12-31-2026, finished 01-01-2027. No new features. Nothing tagged, published, deployed or merged into `main`. 1.0.0 isn't
-touched.
+Chris's choice: put Night 36's save fixes into 1.0.0 and rebuild it. 01-01-2027, branch `claude/release-1.0`.
 
-1.1's fixes were on two branches, and each test build lacked some of them: `dev.36` has none of the five in
-[NIGHT35_BUGS.md](NIGHT35_BUGS.md), and `dev.37` has none of the four in [NIGHT36_SPEC.md](NIGHT36_SPEC.md). `dev.37` was made an hour
-before this record and is withdrawn. Both sets are now in one branch, `claude/night37-test-build` (PR #52).
+## The build
 
-## The test build, `1.1.0-dev.38`
+- App 1.0.0: `b445d9e`, build `0d8c218892b3`. Same engine (`9fa823f3`), project format and arrangement format.
+- The packages from Night 32 (`05e4e88`) and Night 34 (`9c69dd4`) must not be released.
+- The MCP's 1.0.0 is paired with this build. Its engine, contracts, library and runtime are byte-identical to before.
 
-Built from `bf244c0`, which is on GitHub. The list to test it with: [1.1-hands-on.md](releases/1.1-hands-on.md).
+## Fixed
 
-| Check, on the installed `.deb` and a virtual display | Result |
+| What happened | Now |
 |---|---|
-| Build `7244c1fe7844`, engine `f198af93`, commit clean | Pass |
-| Import, save, export, stems, failed save, quit | Pass |
-| An edit just before switching tracks, then Recover (Night 36) | Pass |
-| A control put back by hand after a sweep, saved, and opened after a restart (Night 35) | Pass |
-| 1.0.0 → dev.38 → 1.0.0 → dev.38 | No save lost. 1.0.0 refuses the 1.1 project, keeps it, and says why |
-| The tar | The app files are identical to the `.deb`'s. Not started |
+| An edit made under 400 ms before switching tracks, or during a mix, was lost | It's kept as a recovery copy |
+| Loading the same track again replaced its recovery copy | The copy stays |
+| Quitting or reloading dropped a recorded take without asking | The app asks, until the take is in a file |
+| A 30-minute desktop export sometimes failed after the whole render | The file is copied straight to disk |
 
-| Check, on `bf244c0` | Result |
+The first three are `9d1e594`, the same change as 1.1's `2be594e`.
+
+The last one was found tonight. Night 34 raised PHP's limits so a long export would fit, and its one check passed. Reading
+the file whole needs up to twice its size when PHP has to move it, so it depended on luck: 2 of 6 reads of a 346 MB body
+failed with the packaged PHP. 1.1 sends exports in pieces and isn't affected.
+
+## Checks on `b445d9e`
+
+| Check | Result |
 |---|---|
-| App, web and desktop checks | 38 of 38 |
-| PHPUnit, app / phone | 395 (2 skipped) / 51 |
-| Phone WebView, **emulated** | 56 of 56 |
+| `verify:web` | 14 of 14 |
+| `verify:desktop` | 16 of 16, in two runs: the five browser parts first hit a server left over from an earlier run, and were rerun on fresh ones |
+| PHPUnit, root / phone | 358 (1 skipped) / 49 |
+| Rust | 392 passed, 1 ignored |
+| WebView, emulated phone | 55 of 55 |
+| MCP | 105 tests, 58 of 58 renders byte-identical, packed install |
+| rc.5 → 1.0.0 → reinstall → rc.5, installed `.deb` | Projects unchanged |
+| 1.1 → 1.0.0 → 1.1, installed `.deb` | The 1.1 save is refused, kept, and opens again in 1.1 |
+| `verify-native`, installed `.deb` and tar | Pass |
+| The save cases above, installed `.deb` | Pass, and all the work is there after a relaunch |
+| A 30-minute arrangement, installed `.deb` | 346 MB, header correct, twice. PHP peaks at 372 MB (635–792 MB before) |
 
-1.0.0 was built again from `9c69dd4` for the upgrade check, and its build ID came out as in its release notes
-(`b644ba037b66`).
+The installed checks ran on a virtual display.
 
-## The MCP
-
-`claude/night37-mcp-1.1` in `bckgrnd-msc-mcp` (PR #23 there, `376f3ed`) has 1.0.0 and its Night 36 fixes merged into 1.1, and is
-resynced from `c49fd7b`. Tests 145 of 145, parity with the app 74 of 74. The stem export got two of the fixes as well, which
-1.0 has no use for. At `bf244c0` the engine, contracts, library and the shared
-code that runs are the same bytes. One type declaration differs (`recording.d.ts`, which the MCP doesn't use), so a resync can wait.
-
-## Building where a GitHub token is set
-
-With `GH_TOKEN` or `GITHUB_TOKEN` in the environment, `native:build` makes both packages and then stops with "Cannot read
-properties of null (reading 'channel')": the packager looks for a GitHub release to prepare. Unset them first.
-
-**Not run:** listening, a real desktop or touch screen, any phone, Safari, Firefox, Windows, macOS, iOS, Rust (the engine is unchanged).
+**Not run:** listening, a real desktop, Pixel 5, Windows, macOS, iOS, the Docker image.
 
 ## Left
 
-**1.0.0 still has three of Night 36's lost-work bugs** and Night 35's three small ones. Chris's decision: fixing them means new
-packages, before the 1.0.0 hands-on list.
+- Recording a new take replaces the last one without asking.
+- A take that was arranged and saved is still asked about until it's exported.
+- An unchanged arrangement made from a take isn't asked about.

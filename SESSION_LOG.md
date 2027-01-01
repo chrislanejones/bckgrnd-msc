@@ -1806,15 +1806,27 @@ Details: [docs/NIGHT36_SPEC.md](docs/NIGHT36_SPEC.md). Nothing tagged, published
 - Work is kept when its track is replaced: just before a switch, during a mix, and when the same track is picked again. Quitting asks
   about a recorded take that isn't in a file (`2be594e`).
 - New test build: `1.1.0-dev.36`, with PR #49.
-- **1.0.0 has the first three problems too.** Not changed; it needs Chris's decision.
+- **1.0.0 has the first three problems too.** Fixed there on Night 37.
 - **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
 
 # Night 37: 1.1 brought up to date (01-01-2027)
 
-Details: [docs/NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+Details: [docs/NIGHT37_TEST_BUILD.md](docs/NIGHT37_TEST_BUILD.md). Nothing tagged, published, deployed or merged into `main`.
 
 - Every 1.1 fix is on one branch (PR #52), and in one test build, `1.1.0-dev.38`. `dev.36` and `dev.37` each lacked some.
   Installed, upgraded and rolled back: nothing lost.
 - The MCP's 1.1 has 1.0.0's Night 36 fixes (its PR #23).
 - **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
-- **Next:** decide whether 1.0.0 gets the lost-work fixes, then the hands-on lists, 1.0.0 first.
+- **Next:** Chris's hands-on lists, 1.0.0 first.
+
+# Night 37: the save fixes in 1.0.0 (01-01-2027)
+
+Details: [docs/NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- 1.0.0 now keeps work when its track is replaced, and asks about a recorded take on quit.
+- A 30-minute desktop export could still run out of memory after the whole render (Night 34's fix wasn't enough). The
+  file is now copied straight to disk.
+- 1.0.0 is now `b445d9e`, build
+  `0d8c218892b3`; the Night 32 and Night 34 packages must not be released.
+- The MCP's 1.0.0 is paired with the new build.
+- **Next:** Chris's hands-on list with the Night 37 release folder, then the runbook.
