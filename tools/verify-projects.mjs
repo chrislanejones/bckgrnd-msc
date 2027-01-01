@@ -231,6 +231,57 @@ async function unkept() {
   await web.close();
 }
 
+/** Replacing the open track keeps its unsaved work, whenever it was made; a take not in a file is asked about. */
+async function leaving() {
+  const page2 = async (init) => {
+    const ctx = await browser.newContext(); const tab = await ctx.newPage(); tab.setDefaultTimeout(60000); tab.asked = [];
+    tab.accept = false; tab.on('dialog', (d) => { tab.asked.push(d.type() === 'beforeunload' ? 'beforeunload' : d.message()); void (tab.accept ? d.accept() : d.dismiss()); });
+    if (init) await tab.addInitScript(init);
+    await tab.goto(base); await tab.waitForFunction(() => !!window.__BCKGRND_PROJECT__?.()); return tab;
+  };
+  const button = (tab, name) => tab.getByRole('button', { name }).first();
+  const row = (tab, name) => button(tab, new RegExp(`^${name}, .* bpm$`));
+  const bass = (tab) => tab.evaluate(() => window.__BCKGRND_PROJECT__().stems.bass.volume);
+  const turnDown = async (tab) => { await tab.getByRole('slider', { name: 'Bass volume', exact: true }).first().press('ArrowDown'); return bass(tab); };
+  const moved = (tab) => tab.waitForFunction(() => window.__BCKGRND_PROJECT__().trackId !== 'warehouse');
+  const copies = (tab) => tab.evaluate(() => new Promise((resolve) => {
+    const r = indexedDB.open('bckgrnd-projects', 1);
+    r.onsuccess = () => { const q = r.result.transaction('projects').objectStore('projects').getAll(); q.onsuccess = () => { r.result.close(); resolve(q.result.flatMap((x) => (x.recovery ? [`${x.recovery.project.trackId} ${x.recovery.project.stems.bass.volume}`] : []))); }; };
+  }));
+  const keeps = async (tab, what, volume) => {
+    let got; for (let i = 0; i < 30; i++) { got = await copies(tab); if (got.includes(`warehouse ${volume}`)) break; await tab.waitForTimeout(100); }
+    await tab.waitForTimeout(700); assert.deepEqual(await copies(tab), [`warehouse ${volume}`], what);
+    assert.equal(await tab.locator('.save-status').textContent(), 'As written', `${what}: the new track is untouched`); await tab.context().close();
+  };
+  await Promise.all([
+    (async () => { // Another track, before the recovery copy is due.
+      const tab = await page2(); const next = await row(tab, 'Acid Line').elementHandle(); const v = await turnDown(tab);
+      await next.evaluate((b) => b.click()); await moved(tab); await keeps(tab, 'an edit just before switching tracks', v);
+    })(),
+    (async () => { // The same track again resets it: the work is not overwritten by the reset.
+      const tab = await page2(); await turnDown(tab); const v = await turnDown(tab); await tab.waitForTimeout(800);
+      await row(tab, 'Warehouse').click(); await tab.waitForFunction((x) => window.__BCKGRND_PROJECT__().stems.bass.volume !== x, v); await keeps(tab, 'loading the same track again', v);
+    })(),
+    (async () => { // Nothing autosaves during a mix, and the handover replaces the track.
+      const tab = await page2(); await button(tab, /^Play the track$/).click(); await tab.waitForFunction(() => document.querySelector('.app')?.getAttribute('data-playing') === 'yes');
+      await button(tab, /^Auto mix/).click(); await button(tab, /^Mixing/).waitFor(); const v = await turnDown(tab);
+      await moved(tab); await keeps(tab, 'an edit during a mix', v);
+    })(),
+    (async () => { // A take: asked about until it is in a file.
+      const tab = await page2(() => { window.BckgrndDesktop = { onClose(fn) { window.__bckgrndClose = fn; return () => {}; }, confirmClose() { window.__bckgrndClosed = true; }, onMenu() { return () => {}; } }; });
+      await tab.waitForFunction(() => !!window.__bckgrndClose);
+      const count = (n) => tab.waitForFunction((x) => (window.__BCKGRND_RECORDING__.recording()?.events.length ?? 0) >= x, n);
+      const quit = async () => { tab.asked = []; await tab.evaluate(() => { window.__bckgrndClosed = false; window.__bckgrndClose(); }); await tab.waitForTimeout(1000); return [tab.asked.join('|'), await tab.evaluate(() => window.__bckgrndClosed)]; };
+      await button(tab, /^Play the track$/).click(); await tab.evaluate(() => window.__BCKGRND_RECORDING__.start());
+      await tab.locator('.fill-button').click(); await count(1); await tab.evaluate(() => window.__BCKGRND_RECORDING__.stop());
+      const [asked, closed] = await quit(); assert.match(asked, /^Your recorded take isn't saved as a file/); assert.equal(closed, false, 'Cancel keeps the take');
+      const file = tab.waitForEvent('download'); await tab.evaluate(() => window.__BCKGRND_RECORDING__.download()); await file;
+      assert.deepEqual(await quit(), ['', true], 'an exported take is not asked about');
+      await tab.context().close();
+    })(),
+  ]);
+}
+
 /**
  * Crash on launch (project version 4, ADR-022): the toggle in a pad's options, the
  * pad's mark, one undo step, save → reopen, and the launch carrying the accent to the
@@ -492,7 +543,7 @@ try {
     assert.equal(await tab.getByRole('button', { name: 'Reveal Export' }).count(), 0, 'static build offers no desktop file actions');
     assert.deepEqual(nativeCalls, [], 'static build never calls the native bridge');
     await web.close();
-    await unkept();
+    await unkept(); await leaving();
     console.log(`PASS (static) project save/reopen/no-autoplay, v3/v1 → v7, crash on launch (toggle, mark, undo, save/reopen, pad and Rise accent, quiet under solo), Full → Drop → Cancel → save, failed save, migration, preview exclusion, recovery, newer-app revisions kept on rollback and asked about on return, export cancellation, PCM WAV (${bytes.length} bytes), browser storage despite a desktop token. Artifacts: ${temp}`);
   } else {
   // Desktop: Save As ties the project to its file, and Save keeps that file current. The
@@ -527,7 +578,7 @@ try {
   calls = []; fileFails = false; await saveProject(); await said(`Desk song 3 · r`); await said(chosen);
   assert.deepEqual(writes(), ['update-file']);
   await desktop.close();
-  await unkept();
+  await unkept(); await leaving();
   // Quitting with unsaved work: the dialog promises a recovery copy only if one was written.
   // A rollback can refuse both the Save and the recovery copy (ProjectFilesTest covers why).
   // `kept: false` is a recovery write that found another window's save of this revision.
