@@ -239,6 +239,7 @@ async function runChecks(a, check) {
     const steps = 7;
     let undone = 0;
     while (ed.undo()) undone += 1;
+    check('load: unsaved work is dirty until it is saved', (() => { const e2 = new ed.constructor(); e2.load(first, [], { unsaved: true }); const was = e2.dirty; e2.markSaved(); return was && !e2.dirty; })());
     check('undo: back through every edit to the start', undone === steps && JSON.stringify(ed.working) === JSON.stringify(first) && !ed.dirty, `${undone} undos`);
     ed.redo();
     ed.redo();

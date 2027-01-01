@@ -239,6 +239,20 @@ async function leaving() {
     await tab.waitForTimeout(700); assert.deepEqual(await copies(tab), [`warehouse ${volume}`], what);
     assert.equal(await tab.locator('.save-status').textContent(), 'As written', `${what}: the new track is untouched`); await tab.context().close();
   };
+  const taken = async () => { // A tab with a stopped take of one fill, and the desktop's close question.
+    const tab = await page2(() => { window.BckgrndDesktop = { onClose(fn) { window.__bckgrndClose = fn; return () => {}; }, confirmClose() { window.__bckgrndClosed = true; }, onMenu() { return () => {}; } }; });
+    await tab.waitForFunction(() => !!window.__bckgrndClose);
+    const count = (n) => tab.waitForFunction((x) => (window.__BCKGRND_RECORDING__.recording()?.events.length ?? 0) >= x, n);
+    const quit = async () => { tab.asked = []; await tab.evaluate(() => { window.__bckgrndClosed = false; window.__bckgrndClose(); }); await tab.waitForTimeout(1000); return [tab.asked.join('|'), await tab.evaluate(() => window.__bckgrndClosed)]; };
+    await button(tab, /^Play the track$/).click(); await tab.evaluate(() => window.__BCKGRND_RECORDING__.start());
+    await tab.locator('.fill-button').click(); await count(1); await tab.evaluate(() => window.__BCKGRND_RECORDING__.stop());
+    return { tab, quit, count };
+  };
+  const arrange = async (tab) => {
+    await tab.getByRole('button', { name: 'Take events', exact: true }).click(); await tab.getByRole('button', { name: 'Timeline', exact: true }).click();
+    await tab.locator('.arrangement').getByRole('button', { name: 'Arrange this take', exact: true }).click(); await tab.waitForSelector('.arrangement[data-source="working"] .arrangement-marker');
+    assert.deepEqual(await tab.evaluate(() => window.__BCKGRND_ARRANGEMENT__().notes), [], 'the whole take was kept');
+  };
   await Promise.all([
     (async () => { // Another track, before the recovery copy is due.
       const tab = await page2(); const next = await row(tab, 'Acid Line').elementHandle(); const v = await turnDown(tab);
@@ -254,16 +268,27 @@ async function leaving() {
       await moved(tab); await keeps(tab, 'an edit during a mix', v);
     })(),
     (async () => { // A take: asked about until it is in a file.
-      const tab = await page2(() => { window.BckgrndDesktop = { onClose(fn) { window.__bckgrndClose = fn; return () => {}; }, confirmClose() { window.__bckgrndClosed = true; }, onMenu() { return () => {}; } }; });
-      await tab.waitForFunction(() => !!window.__bckgrndClose);
-      const count = (n) => tab.waitForFunction((x) => (window.__BCKGRND_RECORDING__.recording()?.events.length ?? 0) >= x, n);
-      const quit = async () => { tab.asked = []; await tab.evaluate(() => { window.__bckgrndClosed = false; window.__bckgrndClose(); }); await tab.waitForTimeout(1000); return [tab.asked.join('|'), await tab.evaluate(() => window.__bckgrndClosed)]; };
-      await button(tab, /^Play the track$/).click(); await tab.evaluate(() => window.__BCKGRND_RECORDING__.start());
-      await tab.locator('.fill-button').click(); await count(1); await tab.evaluate(() => window.__BCKGRND_RECORDING__.stop());
+      const { tab, quit, count } = await taken();
       const [asked, closed] = await quit(); assert.match(asked, /^Your recorded take isn't saved as a file/); assert.equal(closed, false, 'Cancel keeps the take');
+      tab.asked = []; await tab.locator('.record-toggle').click(); assert.match(tab.asked.join('|'), /^Your last take \(1 event\) isn't saved as a file/, 'a new take asks before it replaces the last');
+      assert.deepEqual(await tab.evaluate(() => [window.__BCKGRND_RECORDING__.state(), window.__BCKGRND_RECORDING__.recording().events.length]), ['stopped', 1], 'Cancel keeps the last take');
       const file = tab.waitForEvent('download'); await tab.evaluate(() => window.__BCKGRND_RECORDING__.download()); await file;
       assert.deepEqual(await quit(), ['', true], 'an exported take is not asked about');
-      await tab.context().close();
+      tab.asked = []; await tab.locator('.record-toggle').click(); assert.equal(await tab.evaluate(() => window.__BCKGRND_RECORDING__.state()), 'recording'); assert.deepEqual(tab.asked, [], 'nor before a new take');
+      await tab.locator('.fill-button').click(); await count(1); await tab.locator('.record-toggle').click();
+      tab.accept = true; await tab.locator('.record-toggle').click(); assert.equal(tab.asked.length, 1, 'the new take is asked about too');
+      assert.equal(await tab.evaluate(() => window.__BCKGRND_RECORDING__.state()), 'recording', 'OK records over it'); await tab.context().close();
+    })(),
+    (async () => { // A take made into an arrangement: one question, about the arrangement, until that is a file.
+      const { tab, quit } = await taken(); await arrange(tab);
+      const [asked, closed] = await quit(); assert.match(asked, /^Your arrangement has changes that aren't saved/); assert.ok(!asked.includes('|'), `asked once: ${asked}`); assert.equal(closed, false);
+      const file = tab.waitForEvent('download'); await tab.locator('.arrangement').getByRole('button', { name: 'Save', exact: true }).click(); await file;
+      assert.deepEqual(await quit(), ['', true], 'an arranged and saved take is not asked about');
+      tab.asked = []; await tab.locator('.record-toggle').click(); assert.equal(await tab.evaluate(() => window.__BCKGRND_RECORDING__.state()), 'recording'); assert.deepEqual(tab.asked, [], 'nor before a new take'); await tab.context().close();
+    })(),
+    (async () => { // The take cleared: the unchanged arrangement is the only copy of it.
+      const { tab, quit } = await taken(); await arrange(tab); await tab.evaluate(() => window.__BCKGRND_RECORDING__.clear());
+      const [asked, closed] = await quit(); assert.match(asked, /^Your arrangement has changes that aren't saved/); assert.equal(closed, false); await tab.context().close();
     })(),
   ]);
 }

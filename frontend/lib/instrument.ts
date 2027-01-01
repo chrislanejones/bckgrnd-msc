@@ -2139,8 +2139,14 @@ export function useInstrument() {
     recorder.markSaved();
     return true;
   };
-  /** Whether the live take has events that aren't in a file: quitting would lose them. */
-  const takeUnsaved = () => recorder.unsaved;
+  /**
+   * The live take the working arrangement was made from, whole. While that arrangement is
+   * open it holds the take's music and is asked about itself; once it is saved, so is the take.
+   */
+  const arrangedTake = useRef<{ take: number; count: number } | null>(null);
+  const takeArranged = () => arrangedTake.current?.take === recorder.takeId && arrangedTake.current.count === recorder.count;
+  /** Whether the live take has events that are nowhere else: quitting or a new take would lose them. */
+  const takeUnsaved = () => recorder.unsaved && !takeArranged();
   /**
    * Open a take file for viewing (`opened`). Never touches the live take, the transport
    * or the engine; replay is Night 13. A bad file leaves what was open as it was.
@@ -2336,12 +2342,16 @@ export function useInstrument() {
         return { ok: false, reason: 'This take has events with no onset, so they can\'t be placed.' };
       }
       const { arrangement, notes } = arrangeTake(take);
-      arranger.load(arrangement, notes);
+      const unsaved = !openedView.opened && recorder.unsaved;
+      // Notes name what couldn't be kept as it was performed: then only the take has it.
+      arrangedTake.current = unsaved && notes.length === 0 ? { take: recorder.takeId, count: recorder.count } : null;
+      arranger.load(arrangement, notes, { unsaved });
       return { ok: true };
     },
     /** An empty arrangement for the current track: 16 bars, starting from the mix as it is. */
     startEmpty: (): ArrangementResult => {
       if (!track) return { ok: false, reason: 'Load a track first.' };
+      arrangedTake.current = null;
       arranger.load(emptyArrangement(track.id, bpm, { initial: initialState() }));
       return { ok: true };
     },
@@ -2371,16 +2381,21 @@ export function useInstrument() {
       if (!doc) return false;
       saveTakeFile(arrangementFile(doc));
       arranger.markSaved();
+      if (takeArranged()) recorder.markSaved();
       return true;
     },
     /** Open an arrangement file, or a take v2 file (converted). A refusal leaves what was open. */
     open: (text: string, filename?: string): ArrangementResult => {
       const opened = openArrangementText(text);
       if (!opened.ok) return { ok: false, reason: filename ? `Couldn't open ${filename}: ${opened.reason}` : opened.reason };
+      arrangedTake.current = null;
       arranger.load(opened.arrangement, opened.notes);
       return { ok: true };
     },
-    close: () => arranger.close(),
+    close: () => {
+      arrangedTake.current = null;
+      arranger.close();
+    },
   });
 
   // The developer log: `__BCKGRND_RECORDING__.table()` in the console, and the checks.
