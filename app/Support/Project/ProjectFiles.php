@@ -188,6 +188,19 @@ final class ProjectFiles
         self::atomicWrite($path, $bytes, is_file($path) ? null : 0666 & ~umask());
     }
 
+    /**
+     * The same, from a stream of `$size` bytes too large to hold in memory.
+     *
+     * @param  resource  $in
+     */
+    public static function copyToChosenFile($in, int $size, string $path): void
+    {
+        if (is_link($path) && ($target = realpath($path)) !== false) $path = $target;
+        self::replaceFile($path, is_file($path) ? null : 0666 & ~umask(), function ($file) use ($in, $size) {
+            if (stream_copy_to_stream($in, $file) !== $size) throw new RuntimeException('Write failed. Previous file preserved.');
+        });
+    }
+
     /** Save As ties a project to its file, so a later Save can keep that file current. */
     public function linkFile(string $id, string $path): void
     {
@@ -236,6 +249,19 @@ final class ProjectFiles
      */
     public static function atomicWrite(string $path, string $bytes, ?int $mode = null): void
     {
+        self::replaceFile($path, $mode, function ($file) use ($bytes) {
+            $done = 0;
+            while ($done < strlen($bytes)) {
+                $n = fwrite($file, substr($bytes, $done));
+                if (!$n) throw new RuntimeException('Write failed. Previous file preserved.');
+                $done += $n;
+            }
+        });
+    }
+
+    /** Write a temporary file beside `$path`, then put it in its place whole. */
+    private static function replaceFile(string $path, ?int $mode, callable $write): void
+    {
         $temp = tempnam(dirname($path), '.bckgrnd-');
         if (!$temp) throw new RuntimeException('Cannot create a temporary output file.');
         try {
@@ -244,12 +270,7 @@ final class ProjectFiles
             $file = fopen($temp, 'wb');
             if (!$file) throw new RuntimeException('Cannot open output file.');
             try {
-                $done = 0;
-                while ($done < strlen($bytes)) {
-                    $n = fwrite($file, substr($bytes, $done));
-                    if (!$n) throw new RuntimeException('Write failed. Previous file preserved.');
-                    $done += $n;
-                }
+                $write($file);
                 if (!fflush($file) || !fsync($file)) throw new RuntimeException('Cannot confirm output write.');
             } finally { fclose($file); }
             if (!rename($temp, $path)) throw new RuntimeException('Cannot commit output. Previous file preserved.');

@@ -37,7 +37,7 @@ class NativeAppServiceProvider implements ProvidesPhpIni
 
     public function phpIni(): array
     {
-        // An export arrives as one request: room for the longest one (NativeProjectController::MAX_BODY).
+        // An export arrives as one request, copied straight to its file: room for the longest one (NativeProjectController::MAX_BODY).
         return ['memory_limit' => '512M', 'upload_max_filesize' => '384M', 'post_max_size' => '384M'];
     }
 }
