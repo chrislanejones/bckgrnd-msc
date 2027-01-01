@@ -1395,3 +1395,15 @@ Details: [docs/NIGHT34_SPEC.md](docs/NIGHT34_SPEC.md). Nothing tagged, published
   `9c69dd4`, build `b644ba037b66`; the Night 32 packages must not be released.
 - The MCP's 1.0.0 is paired with the new build.
 - **Next:** Chris's hands-on list with the Night 34 release folder, then the runbook.
+
+# Night 37: the save fixes in 1.0.0 (01-01-2027)
+
+Details: [docs/NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- 1.0.0 now keeps work when its track is replaced, and asks about a recorded take on quit.
+- A 30-minute desktop export could still run out of memory after the whole render (Night 34's fix wasn't enough). The
+  file is now copied straight to disk.
+- 1.0.0 is now `b445d9e`, build
+  `0d8c218892b3`; the Night 32 and Night 34 packages must not be released.
+- The MCP's 1.0.0 is paired with the new build.
+- **Next:** Chris's hands-on list with the Night 37 release folder, then the runbook.

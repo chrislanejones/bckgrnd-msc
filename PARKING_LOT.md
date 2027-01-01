@@ -279,8 +279,11 @@ not. Things to settle before or while building it:
   400 ms and is written when the page hides or goes away, but the write hashes first,
   so a browser that closes at once can cut it short. A browser crash inside the 400 ms
   loses that one edit. Saved work isn't affected.
-- **Left from the Night 34 review.** An edit made under 400 ms before switching tracks isn't in the recovery copy. A
-  recorded take isn't asked about on quit, as an unsaved arrangement now is. With one project in two windows, the
+- **`verify-suite.mjs` leaves its PHP server running.** `artisan serve` starts a child that outlives it and keeps port
+  8080, so the next desktop run tests through that old server, with its errors printed into the page (Night 37). Stop it
+  first: `pkill -f 127.0.0.1:8080`.
+- **Left from the Night 34 review** (the track switch and the recorded take were fixed on Night 37). Recording
+  a new take still replaces the last one without asking. With one project in two windows, the
   recovery copy belongs to whichever has the higher revision, and the other window is only told while it is behind. Two
   projects saved as the same file both keep updating it (the last one is kept as `.bak`). An
   arrangement export's note says "2 start settings this app doesn't know were left out" for the live loop length and

@@ -1,5 +1,8 @@
 # Night 34: a close review of 1.0.0
 
+**Replaced on Night 37:** the packages below must not be released. Its long-export fix wasn't enough
+either. See [NIGHT37_SPEC.md](NIGHT37_SPEC.md).
+
 Date: 12-31-2026. **Nothing is tagged, published, deployed or merged.** Chris chose to have what 1.0.0 ships reviewed
 before spending time testing it. The review found real bugs, so 1.0.0 is rebuilt. **The Night 32 packages (`05e4e88`)
 are replaced and must not be released.**

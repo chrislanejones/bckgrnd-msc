@@ -63,7 +63,7 @@ install on a real Linux desktop, a listening pass ([the hands-on
 list](docs/releases/1.0-hands-on.md)) and the owner's approval. What's in it:
 **[docs/releases/1.0.0.md](docs/releases/1.0.0.md)**. How it gets released and undone:
 [the runbook](docs/releases/1.0-runbook.md). Evidence:
-[NIGHT34_SPEC.md](docs/NIGHT34_SPEC.md).
+[NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md).
 Pushed source is not deployment evidence, and no platform counts as verified until it
 has run there.
 
