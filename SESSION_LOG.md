@@ -1796,3 +1796,13 @@ Details: [docs/NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md). Nothing tagged, published
   `0d8c218892b3`; the Night 32 and Night 34 packages must not be released.
 - The MCP's 1.0.0 is paired with the new build.
 - **Next:** Chris's hands-on list with the Night 37 release folder, then the runbook.
+
+# Night 38: recorded takes, and the small leftovers in 1.1 (01-01-2027)
+
+Details: [docs/NIGHT38_SPEC.md](docs/NIGHT38_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+
+- Recording over a take that is in no file asks first. A take made into an arrangement is asked about once, and not at all when that is
+  saved (`aebd267`).
+- New test build: `1.1.0-dev.38`, with PR #49. 1.0.0 isn't touched.
+- 1.1's MCP needs a resync before 1.1 is released.
+- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.

@@ -279,18 +279,13 @@ not. Things to settle before or while building it:
   400 ms and is written when the page hides or goes away, but the write hashes first,
   so a browser that closes at once can cut it short. A browser crash inside the 400 ms
   loses that one edit. Saved work isn't affected.
-- **`verify-suite.mjs` leaves its PHP server running.** `artisan serve` starts a child that outlives it and keeps port
-  8080, so the next desktop run tests through that old server, with its errors printed into the page (Night 37). Stop it
-  first: `pkill -f 127.0.0.1:8080`.
-- **Left from the Night 34 review** (the track switch and the recorded take were fixed on Night 36 in 1.1 and Night 37 in 1.0.0). Recording
-  a new take still replaces the last one without asking. With one project in two windows, the
+- **Left from the Night 34 review.** With one project in two windows, the
   recovery copy belongs to whichever has the higher revision, and the other window is only told while it is behind. Two
-  projects saved as the same file both keep updating it (the last one is kept as `.bak`). An
-  arrangement export's note says "2 start settings this app doesn't know were left out" for the live loop length and
-  echo hold: harmless, but the wording misleads.
-- **Left from the Night 36 work.** Recording a new take replaces the last one without asking (the button's name says there is
-  one). A take that was arranged is still asked about on quit until it is exported itself, and an arrangement made from a take
-  but not changed isn't asked about, so clearing the take and quitting loses both.
+  projects saved as the same file both keep updating it (the last one is kept as `.bak`).
+- **Left from the Night 38 work.** While an arrangement is open, a new take can't be made into another one: "Arrange this take" only
+  shows with none open, and there is no Close. Export the take, then Open it in the Arrangement drawer.
+- **1.0.0 only, harmless.** An arrangement export's note says "2 start settings this app doesn't know were left out", and
+  `verify-suite.mjs` leaves its PHP server on port 8080 (`pkill -f 127.0.0.1:8080` before the next run). Both are fixed in 1.1.
 - **Left from the Night 35 review.** With PR #49, a stem export's leftover files after a desktop crash are only cleaned up when
   the app gets the same local port again (it normally does). In `engine-core/src/loudness.rs`, the comment for `read_into` sits
   on `finish`; moving it would change nothing but the engine's hashes, so it waits for the next engine change.
