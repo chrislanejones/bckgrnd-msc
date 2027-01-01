@@ -46,9 +46,7 @@ There is one shared application, and every platform wraps it in a thin shell.
 
 - The phone app's own phone layout (`workspaces = mobileShell && phone` in
   `frontend/app.tsx`, the `[data-shell="mobile"]` rules) duplicates the browser's phone
-  layout. Converge them on Night 17.
-- The four `isDesktop()` branches in `frontend/lib/projects.ts` belong behind the
-  `ProjectStore` adapter (Night 17).
+  layout. Still open: it was planned for Night 17 and didn't land. Converge them.
 
 ## Verification limits
 
@@ -58,18 +56,20 @@ device, native file operations (picker, Save, share), and the platform's lifecyc
 Chromium emulating a phone is a regression check, **not** device evidence. Say plainly
 what was and wasn't verified on hardware.
 
-## Remaining roadmap
+## Where the work stands (12-31-2026)
 
-| Night | Focus |
-|---|---|
-| 15 | AI/MCP arrangement composition ([docs/NIGHT15_SPEC.md](docs/NIGHT15_SPEC.md)) |
-| 16 | Chord editing and melodic controls |
-| 17 | NativePHP integration and shared platform adapters |
-| 18 | Cross-platform compatibility and packaging |
-| 19 | Release preparation and final polish |
+The original roadmap (Nights 15 to 19) is done. Work now runs in two release lines:
+
+| Line | Nights | Where | State |
+|---|---|---|---|
+| 1.0 | 1 to 21, then 32 and 34 | `main`, then PR #50 | 1.0.0 prepared, not released. Waits on Chris's hands-on list (`docs/releases/1.0-hands-on.md`) |
+| 1.1 | 23 to 31, 35 to 37 | PR #46 and the PRs stacked on it, up to #52 | Mix bus compressor, kick sidechain, loudness and export normalization, arrangement sweeps, stem export. Project version 7. ADR-037 to ADR-041 are drafts |
+
+Check `gh pr list` before planning a night: the stack moves fast. 1.1 stays off `main`
+until 1.0.0 ships (PR #38: "Not for 1.0").
 
 There are no dedicated Android or iOS development nights. Platform compatibility and
-packaging tests belong to the shared NativePHP workflow (Nights 17–18).
+packaging tests belong to the shared NativePHP workflow.
 
 ## Practicalities
 

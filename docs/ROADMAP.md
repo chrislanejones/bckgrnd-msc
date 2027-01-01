@@ -1,15 +1,16 @@
 # Roadmap: six nights
 
-> **Remaining roadmap (12-06-2026).** This file is the original six-night plan, kept as
-> written. What's left:
+> **Where it stands (12-31-2026).** This file is the original six-night plan, kept as
+> written. Every night on it is done, and so are the five added after it (Nights 15 to
+> 19). What happened since:
 >
-> | Night | Focus |
-> |---|---|
-> | 15 | AI/MCP arrangement composition ([NIGHT15_SPEC.md](NIGHT15_SPEC.md)) |
-> | 16 | Chord editing and melodic controls |
-> | 17 | NativePHP integration and shared platform adapters |
-> | 18 | Cross-platform compatibility and packaging |
-> | 19 | Release preparation and final polish |
+> | Version | What's in it | State |
+> |---|---|---|
+> | 1.0.0 | Everything through Night 21, plus the review fixes from Nights 32 and 34 | Prepared in PR #50, not released |
+> | 1.1 | Mix bus compressor, kick sidechain, loudness meter and export normalization, arrangement sweeps, stem export (Nights 23 to 37) | On the PR #46 stack, in testing |
+>
+> Each night's record is in [SESSION_LOG.md](../SESSION_LOG.md), and its spec is in
+> `docs/NIGHTnn_SPEC.md`.
 >
 > There are no dedicated Android or iOS development nights. One shared app runs in thin
 > NativePHP shells (Desktop: Linux, Windows, macOS; Mobile: Android, iOS) and on
@@ -214,7 +215,7 @@ Picked up from Night 3:
 **Linux first; other platforms untested.** The candidate migrates to Desktop 2.4
 and a shared project renderer with two additional MCP tools. Installed Linux
 workflow and three-runtime fixtures pass. This is not full release signoff;
-[the current protocol](NIGHT6_PROTOCOL.md) and [checklist](RELEASE_CHECKLIST.md)
+[the Night 6 protocol](NIGHT6_PROTOCOL.md) and [checklist](RELEASE_CHECKLIST.md)
 track client, listening and publication evidence. Larger creative features above
 are deferred with scope, not silently marked implemented. Original plan:
 
