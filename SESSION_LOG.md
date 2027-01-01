@@ -1840,3 +1840,13 @@ Details: [docs/NIGHT38_SPEC.md](docs/NIGHT38_SPEC.md). Nothing tagged, published
 - New test build: `1.1.0-dev.38`, with PR #49. 1.0.0 isn't touched.
 - 1.1's MCP needs a resync before 1.1 is released.
 - **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+
+# Night 39: 1.1 on one branch again (01-01-2027)
+
+Details: [docs/NIGHT39_SPEC.md](docs/NIGHT39_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+
+- #47 now has every 1.1 fix: #49, #51 and #52 are merged into its branch (`fc506ec`). 1.1 work goes there only.
+- New test build: `1.1.0-dev.39`. It replaces both builds called `dev.38`, which each lacked some fixes.
+- The MCP's 1.1 is resynced on its own branch.
+- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+- **Next:** Chris's hands-on lists, 1.0.0 first.
