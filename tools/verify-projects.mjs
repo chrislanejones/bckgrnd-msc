@@ -173,6 +173,20 @@ async function unkept() {
   await row(mine, 'New work', /^Previous r/); await said(mine, 'Opened Song');
   assert.match(mine.asked.at(-1), /New work has unsaved work/);
   await kept(mine, 'New work', 'Song');
+
+  // Unsaved work that came back to what Previous holds: opening Previous is that work, kept.
+  await rename(mine, 'First'); await press(mine, 'Save project'); await said(mine, 'Saved First');
+  await rename(mine, 'Second'); await press(mine, 'Save project'); await said(mine, 'Saved Second');
+  await rename(mine, 'Third'); await rename(mine, 'Fourth'); await rename(mine, 'First');
+  const back = (await kept(mine, 'Second', 'First')).recovery.revision;
+  await mine.reload(); await mine.waitForFunction(() => !!window.__BCKGRND_PROJECT__?.()); await projects(mine);
+  await row(mine, 'Second', /^Previous r/); await said(mine, 'Opened First');
+  await mine.waitForTimeout(900); // past the recovery delay
+  assert.doesNotMatch(await mine.getByTestId('project-status').textContent(), /no recovery copy/);
+  assert.match(await mine.getByRole('button', { name: /^Projects ·/, includeHidden: true }).first().getAttribute('aria-label'), new RegExp(`r${back}\\b`));
+  // A name cut at 80 never ends in half an emoji, which PHP can't read.
+  await rename(mine, `${'n'.repeat(79)}🎛`);
+  await kept(mine, 'Second', 'n'.repeat(79));
   await ctx.close();
 
   // The arrangement lives beside the project: its own file, its own warning.

@@ -839,6 +839,36 @@ export async function arrangementChecks({ open, check }) {
       const r6 = await read();
       check('sweep: one undo takes the sweeps back whole', r6[1] > r5[1] && r6[0] !== r5[0], `${r5} -> ${r6}`);
       check('sweep: played again, the bass goes all the way down', r5[1] === Number(await bass.getAttribute('min')), `${r5}`);
+
+      // Night 35: a sweep that has finished, with the arrangement still playing.
+      at = 'after a sweep';
+      const kick = page.getByRole('slider', { name: 'Kick volume', exact: true });
+      const key = async (slider, k) => { await slider.focus(); await page.keyboard.press(k); await page.waitForTimeout(250); return revision(); };
+      await load(8, [{ id: 'f', kind: 'sweep', at: 0, target: 'fx.filter', length: 16, to: 1, from: 0.3 }]);
+      await arr.getByRole('button', { name: 'Play the arrangement', exact: true }).click();
+      await stepAt(20);
+      const swept = await filter.inputValue();
+      const was = await revision();
+      const turned = await key(filter, 'Home');
+      const reset = await key(filter, 'Delete');
+      check('sweep: a control put back by hand where a sweep left it is an edit, so Save has it', (await filter.inputValue()) === swept && turned === was + 1 && reset === turned + 1, `${swept}, r${was} -> r${turned} -> r${reset}`);
+      await arr.getByRole('button', { name: 'Stop the arrangement', exact: true }).click();
+      await load(8, [{ id: 'f', kind: 'sweep', at: 0, target: 'fx.filter', length: 16, to: 0.3, from: 1 }]);
+      const kickWas = await kick.inputValue();
+      await arr.getByRole('button', { name: 'Play the arrangement', exact: true }).click();
+      await stepAt(20);
+      const left = await filter.inputValue();
+      await key(kick, 'Home');
+      const kickSet = await kick.inputValue();
+      await page.locator('body').click({ position: { x: 2, y: 2 } });
+      await page.keyboard.press('Control+z');
+      await page.waitForTimeout(400);
+      const [f1, m1] = [await filter.inputValue(), await kick.inputValue()];
+      check('sweep: undoing another edit leaves the control where the sweep did', kickSet !== kickWas && m1 === kickWas && f1 === left, `filter ${left} -> ${f1}, kick ${kickWas} -> ${kickSet} -> ${m1}`);
+      await page.keyboard.press('Control+z');
+      await page.waitForTimeout(400);
+      check('sweep: and one more undo takes back the sweep', (await filter.inputValue()) === await filter.getAttribute('max') && (await kick.inputValue()) === kickWas, `filter ${left} -> ${await filter.inputValue()}`);
+      await arr.getByRole('button', { name: 'Stop the arrangement', exact: true }).click();
     } catch (e) {
       check('sweep: the walk-through ran to the end', false, `at ${at}: ${String(e.message).split('\n').slice(0, process.env.VERIFY_VERBOSE ? 14 : 2).join(' | ')}`);
     }

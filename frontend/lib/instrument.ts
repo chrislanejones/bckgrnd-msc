@@ -2211,7 +2211,7 @@ export function useInstrument() {
   // user has moved since its sweep began, which is theirs (the engine lets go of it too).
   // As for a Rise, a value sent before that write arrived must not undo it here.
   const sweptByHand = useRef(new Set<number>());
-  useEffect(() => engine.onSceneWrite((slot) => void sweptByHand.current.add(slot)), []);
+  useEffect(() => engine.onSceneWrite((slot) => { sweptByHand.current.add(slot); swept.forget(slot); }), [swept]);
   const showControlsRef = useRef(showControls);
   showControlsRef.current = showControls;
   useEffect(

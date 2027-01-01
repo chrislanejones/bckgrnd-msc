@@ -59,6 +59,9 @@ final class ProjectFilesTest extends TestCase
         $this->assertLessThan($max, \App\Support\Project\ExportUpload::MAX_PART);
         $this->assertGreaterThanOrEqual($max, (int) $ini['post_max_size'] * 1024 * 1024);
         $this->assertGreaterThan($max, (int) $ini['memory_limit'] * 1024 * 1024);
+        // The longest arrangement, and a minute over for its tail, fits a whole upload.
+        $this->assertSame(1, preg_match('/ARRANGEMENT_MAX_SECONDS = (\d+) \* 60;/', file_get_contents(__DIR__.'/../../frontend/lib/arrangement-renderer.ts'), $minutes));
+        $this->assertLessThan(\App\Support\Project\ExportUpload::MAX_SIZE, ((int) $minutes[1] * 60 + 60) * 48000 * 4);
     }
     public function test_stale_save_cannot_replace_committed_revision(): void
     {

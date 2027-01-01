@@ -511,8 +511,9 @@ sound like the mix.
   the message says by how much.
 - **The desktop app checks for disk space first**, on its own disk and where you save. A long set
   needs the space twice while it saves: up to about 3.2 GB for ten minutes at 48 kHz.
-- **A browser holds the whole set in memory** until it is saved. Ten minutes at 48 kHz took about
-  2 GB in Chromium. Close other tabs first, or export at 44.1 kHz.
+- **In a browser, the set waits on your disk**, in storage only this page can see, until the
+  download has it. That copy goes half an hour later, or the next time you open the app or export
+  after that. In a private window, or with little storage left, it waits in memory instead: up to about 2 GB.
 - Files are 24-bit stereo. The limit is ten minutes of music. Stems are large, about 17 MB a
   minute each, and a phone can save up to 768 MB at once, about five minutes.
 

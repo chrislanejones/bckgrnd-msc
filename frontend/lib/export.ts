@@ -5,6 +5,7 @@ import type { ArrangementRenderInput, ArrangementRenderResult, ArrangementRender
 import { stemFileName, type StemRenderInput, type StemRenderResult } from './stem-renderer';
 import { STEM_LANES } from './stem-writer';
 import { crc32, crc32Join, zipLayout } from './zip';
+import { NO_ROOM, openScratch } from './scratch';
 import { verifyEngine } from './build-identity';
 
 async function engineBytes(signal: AbortSignal) {
@@ -44,7 +45,7 @@ export async function exportProject(snapshot: Snapshot, source: TrackArrangement
  */
 async function checkReadable(blob: Blob, signal: AbortSignal) {
   try { await blob.slice(-1).arrayBuffer(); }
-  catch { throw new Error('There was no room to keep the finished file. Free some space or export less at once.'); }
+  catch { throw new Error(NO_ROOM); }
   signal.throwIfAborted();
 }
 
@@ -67,22 +68,31 @@ export async function exportArrangementWav(input: ArrangementRenderInput, settin
 
 /**
  * Night 27: render the stems of the mix or the arrangement and pack them in one ZIP, in a
- * folder called `folder`. No file when every stem is silent. Each chunk becomes a Blob as
- * it arrives, so the audio leaves this page's heap. It is still in memory: Chromium kept
- * nearly all of a 1.5 GB set in its browser process (NIGHT28_SPEC.md).
+ * folder called `folder`. No file when every stem is silent.
+ *
+ * The worker writes the audio to disk (`scratch.ts`) and the ZIP refers to it there, so
+ * memory stays level however long the set. Call `release` when nothing reads the ZIP any
+ * more. Where a browser can't, each chunk becomes a Blob, which it keeps in memory.
  */
-export async function exportStemsZip(input: StemRenderInput, folder: string, signal: AbortSignal, progress: (n: number) => void) {
+export async function exportStemsZip(input: StemRenderInput, folder: string, bytes: number, signal: AbortSignal, progress: (n: number) => void) {
   const wasm = await engineBytes(signal);
-  let parts: Blob[][] = STEM_LANES.map(() => []);
-  const { result, crcs } = await inWorker<{ result: StemRenderResult; crcs: number[] }>({ stems: input }, wasm, signal, (data, done) => {
-    if (data.pcm) parts[data.lane as number]!.push(new Blob([data.pcm as BlobPart]));
-    else if (data.restart) parts = STEM_LANES.map(() => []);
-    else if (data.stemsResult) done({ result: data.stemsResult as StemRenderResult, crcs: data.crcs as number[] });
-  }, progress);
-  if (!result.files.length) return { blob: null, result };
-  const zip = zipLayout(result.files.map((f) => ({ name: `${folder}/${stemFileName(f.lane)}`, size: f.bytes, crc: crc32Join(crc32(f.header), crcs[f.lane]!, f.bytes - f.header.length) })));
-  const blob = new Blob([...result.files.flatMap((f, i) => [zip.headers[i] as BlobPart, f.header as BlobPart, ...parts[f.lane]!]), zip.end as BlobPart], { type: 'application/zip' });
-  if (blob.size !== zip.bytes) throw new Error(`The ZIP is ${blob.size} bytes, not the ${zip.bytes} expected. Export discarded.`);
-  await checkReadable(blob, signal);
-  return { blob, result };
+  const scratch = await openScratch(bytes);
+  try {
+    signal.throwIfAborted();
+    let parts: Blob[][] = STEM_LANES.map(() => []);
+    const { result, crcs, onDisk } = await inWorker<{ result: StemRenderResult; crcs: number[]; onDisk: boolean }>({ stems: input, folder: scratch?.folder }, wasm, signal, (data, done) => {
+      if (data.pcm) parts[data.lane as number]!.push(new Blob([data.pcm as BlobPart]));
+      else if (data.restart) parts = STEM_LANES.map(() => []);
+      else if (data.stemsResult) done({ result: data.stemsResult as StemRenderResult, crcs: data.crcs as number[], onDisk: !!data.onDisk });
+    }, progress);
+    if (onDisk) parts = await Promise.all(STEM_LANES.map(async (l) => [await scratch!.file(l.id)]));
+    const release = async () => { await scratch?.release(); };
+    if (!onDisk || !result.files.length) await release();
+    if (!result.files.length) return { blob: null, result, release };
+    const zip = zipLayout(result.files.map((f) => ({ name: `${folder}/${stemFileName(f.lane)}`, size: f.bytes, crc: crc32Join(crc32(f.header), crcs[f.lane]!, f.bytes - f.header.length) })));
+    const blob = new Blob([...result.files.flatMap((f, i) => [zip.headers[i] as BlobPart, f.header as BlobPart, ...parts[f.lane]!]), zip.end as BlobPart], { type: 'application/zip' });
+    if (blob.size !== zip.bytes) throw new Error(`The ZIP is ${blob.size} bytes, not the ${zip.bytes} expected. Export discarded.`);
+    await checkReadable(blob, signal);
+    return { blob, result, release };
+  } catch (e) { await scratch?.release(); throw e; }
 }

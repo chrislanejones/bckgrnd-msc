@@ -26,6 +26,9 @@ takes nine renders.
 - **Ten minutes at most**, and on the phone no set that could pass the 768 MB its outbox takes.
 - **Desktop exports reach PHP in pieces**, not one request. A long arrangement's WAV already
   passed the 128 MB limit at about eleven minutes.
+- **The set waits on disk, not in memory** (added 12-31-2026). The export worker writes to the
+  origin private file system and the ZIP refers to those files. Where a browser can't, it waits
+  in memory as before. See [STEM_EXPORT_MEMORY.md](../STEM_EXPORT_MEMORY.md).
 - Not project data: no format, project or arrangement version changes.
 
 ## Consequences

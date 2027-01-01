@@ -1182,8 +1182,10 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   Off. Makeup gain would change every project that uses them. (sound, owner)
 - **Deep Pump holds the bass down between kicks** on fast tracks: about −3 dB on Ravetape, Acid Line,
   Tunnel and Warehouse. Listen before changing the release. (sound, owner)
-- **Ten minutes of stems takes about 2 GB of browser memory** until it is saved. A computer or phone
-  with little memory may not manage it; no phone was tried. (hardware)
+- Fixed 12-31-2026: ten minutes of stems took about 2 GB of browser memory. It waits on disk now
+  ([STEM_EXPORT_MEMORY.md](docs/STEM_EXPORT_MEMORY.md)). A phone still has to be tried. (hardware)
+- **A long arrangement's single WAV still waits in memory**, about 12 MB a minute. The same storage
+  would do; it was left alone. (export)
 - **`native:build` ends with an electron-builder error and still exits 0**: it writes auto-update info,
   which is off here. Both Linux files are finished by then. Read its log, not its exit code. (packaging)
 - **Two copies started in the same second can pick the same PHP port**, and one stays closed. Seen only
@@ -1218,3 +1220,11 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   the 12-minute interface check, and PHP servers left behind by the test suite.
 - **At 900 px on a touch screen with a take, the track name is cut short.** The same squeeze as on the
   phone. (layout)
+
+## Found on Night 35: the review of 1.1 (12-31-2026)
+
+- **Choosing another track in the middle of a sweep can leave an effect knob one sixteenth-note behind the
+  sound.** The next touch corrects it. (UI, small)
+- **Three small bugs fixed in 1.1 are still in 1.0.0**: a false "no recovery copy" warning after opening a revision
+  with the same music as the unsaved work; a name cut through an emoji at 80 characters, which the desktop refuses
+  to save; and on the phone, a long name in wide characters losing its `.wav`. (1.0, owner)

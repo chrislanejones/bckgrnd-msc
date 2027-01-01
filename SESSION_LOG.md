@@ -1746,6 +1746,19 @@ Details: [docs/NIGHT31_SPEC.md](docs/NIGHT31_SPEC.md). Nothing tagged, published
 - **Not run:** listening, a real touch screen or desktop, Pixel 5, Windows, macOS, iOS.
 - **Next:** still the two hands-on lists from Night 30.
 
+---
+
+# Stem export memory (12-31-2026)
+
+Details: [docs/STEM_EXPORT_MEMORY.md](docs/STEM_EXPORT_MEMORY.md). Nothing tagged, published, deployed or merged.
+
+- Ten minutes of stems peaked at 1,995 MB of browser memory and now peaks at 447 MB. The set waits on disk.
+  The ZIP is the same to the byte.
+- App and web checks 35 of 35, PHPUnit 393 (2 skipped) and 51, WebView 56 of 56 (emulated).
+- **Not run:** a real phone, an installed desktop app, Safari, Firefox, Windows, macOS, iOS, listening.
+
+---
+
 # Night 32: prepare 1.0.0 (12-31-2026)
 
 Details: [docs/NIGHT32_SPEC.md](docs/NIGHT32_SPEC.md). Nothing tagged, published, deployed or merged.
@@ -1764,6 +1777,17 @@ Details: [docs/NIGHT34_SPEC.md](docs/NIGHT34_SPEC.md). Nothing tagged, published
   `9c69dd4`, build `b644ba037b66`; the Night 32 packages must not be released.
 - The MCP's 1.0.0 is paired with the new build.
 - **Next:** Chris's hands-on list with the Night 34 release folder, then the runbook.
+
+---
+
+# Night 35: five more bugs in 1.1 (12-31-2026)
+
+Details: [docs/NIGHT35_BUGS.md](docs/NIGHT35_BUGS.md). Nothing tagged, published, deployed or merged.
+
+- Night 34's fixes are in 1.1. Five more bugs are fixed, the worst a hand edit during a sweep that Save left out.
+- Three small ones are in 1.0.0 as well, which was not changed.
+- **Not run:** listening, a packaged app, any real device.
+- **Next:** Chris's hands-on list for 1.0.0. The `1.1.0-dev.33` and `dev.35` test builds have none of these five fixes.
 
 # Night 35: the 1.0 fixes in 1.1, and a review of 1.1 (12-31-2026)
 
@@ -1784,6 +1808,16 @@ Details: [docs/NIGHT36_SPEC.md](docs/NIGHT36_SPEC.md). Nothing tagged, published
 - New test build: `1.1.0-dev.36`, with PR #49.
 - **1.0.0 has the first three problems too.** Fixed there on Night 37.
 - **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+
+# Night 37: 1.1 brought up to date (01-01-2027)
+
+Details: [docs/NIGHT37_TEST_BUILD.md](docs/NIGHT37_TEST_BUILD.md). Nothing tagged, published, deployed or merged into `main`.
+
+- Every 1.1 fix is on one branch (PR #52), and in one test build, `1.1.0-dev.38`. `dev.36` and `dev.37` each lacked some.
+  Installed, upgraded and rolled back: nothing lost.
+- The MCP's 1.1 has 1.0.0's Night 36 fixes (its PR #23).
+- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+- **Next:** Chris's hands-on lists, 1.0.0 first.
 
 # Night 37: the save fixes in 1.0.0 (01-01-2027)
 

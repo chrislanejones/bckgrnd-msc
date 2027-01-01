@@ -22,9 +22,17 @@ export class SweptValues {
     for (const [slot, value] of pairs) this.values.set(slot, value);
   }
 
+  /** The user moved this control: where a sweep left it says nothing about it any more. */
+  forget(slot: number) { this.values.delete(slot); }
+
   /** Whether `to` is `from` with nothing moved but swept controls, each where its sweep put it. */
   absorbs(from: Project | null, to: Project): boolean {
-    if (!this.playing || !from || !this.values.size) return false;
+    return this.playing && !!from && this.values.size > 0 && canonical(this.fold(from, to)) === canonical(to);
+  }
+
+  /** `from`, with each control that stands in `to` where its sweep put it moved there too. */
+  fold(from: Project, to: Project): Project {
+    if (!this.playing) return from;
     const moved: Project = { ...from, params: { ...from.params }, stems: { ...from.stems } };
     for (const [slot, value] of this.values) {
       const stem = STEM_ORDER[slot >> 2];
@@ -36,6 +44,6 @@ export class SweptValues {
         if (id && to.params[id] === value) moved.params[id] = value;
       }
     }
-    return canonical(moved) === canonical(to);
+    return moved;
   }
 }
