@@ -46,4 +46,5 @@ properties of null (reading 'channel')": the packager looks for a GitHub release
 ## Left
 
 1.0.0 has Night 36's save fixes since [its own Night 37](NIGHT37_SPEC.md). Night 35's three small bugs are still in it: a false
-recovery warning, an emoji cut in half in a project name, and a long file name losing its ending on a phone.
+recovery warning, an emoji cut in half in a project name, and a long file name losing its ending on a phone. Chris decided (01-01-2027) that they wait for 1.1,
+which has the fixes, so 1.0.0 isn't rebuilt for them.
