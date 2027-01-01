@@ -1,36 +1,49 @@
 # Night 37: 1.1 brought up to date
 
-Date: 12-31-2026. No new features. Nothing tagged, published, deployed or merged into `main`. 1.0.0 isn't touched.
+Date: 12-31-2026, finished 01-01-2027. No new features. Nothing tagged, published, deployed or merged into `main`. 1.0.0 isn't
+touched.
 
-## The test build, `1.1.0-dev.37`
+1.1's fixes were on two branches, and each test build lacked some of them: `dev.36` has none of the five in
+[NIGHT35_BUGS.md](NIGHT35_BUGS.md), and `dev.37` has none of the four in [NIGHT36_SPEC.md](NIGHT36_SPEC.md). `dev.37` was made an hour
+before this record and is withdrawn. Both sets are now in one branch, `claude/night37-test-build` (PR #52).
 
-Built from `c49fd7b`, the head of PR #51, so its commit is on GitHub. It is `1.1.0-dev.35` plus the five fixes in
-[NIGHT35_BUGS.md](NIGHT35_BUGS.md), and replaces it: dev.35 can leave a hand edit out of a save. The list to test it
-with: [1.1-hands-on.md](releases/1.1-hands-on.md).
+## The test build, `1.1.0-dev.38`
 
-| Check | Result |
+Built from `bf244c0`, which is on GitHub. The list to test it with: [1.1-hands-on.md](releases/1.1-hands-on.md).
+
+| Check, on the installed `.deb` and a virtual display | Result |
 |---|---|
-| Installed `.deb`: build `0161926fbfcf`, engine `f198af93`, commit clean | Pass |
-| Installed `.deb` on a virtual display: import, save, export, stems, failed save, quit | Pass |
-| 1.0.0 → dev.37 → 1.0.0 → dev.37, installed | No save lost. 1.0.0 refuses the 1.1 project, keeps it, and says why |
-| The tar | The app files are identical to the installed `.deb`'s. Not started |
+| Build `7244c1fe7844`, engine `f198af93`, commit clean | Pass |
+| Import, save, export, stems, failed save, quit | Pass |
+| An edit just before switching tracks, then Recover (Night 36) | Pass |
+| A control put back by hand after a sweep, saved, and opened after a restart (Night 35) | Pass |
+| 1.0.0 → dev.38 → 1.0.0 → dev.38 | No save lost. 1.0.0 refuses the 1.1 project, keeps it, and says why |
+| The tar | The app files are identical to the `.deb`'s. Not started |
+
+| Check, on `bf244c0` | Result |
+|---|---|
+| App, web and desktop checks | 38 of 38 |
+| PHPUnit, app / phone | 395 (2 skipped) / 51 |
+| Phone WebView, **emulated** | 56 of 56 |
 
 1.0.0 was built again from `9c69dd4` for the upgrade check, and its build ID came out as in its release notes
 (`b644ba037b66`).
 
-The full app and web suites last ran on `77a7fd9`. The frontend, engine, contracts and phone code are the same bytes
-since; the save, desktop stem, arrangement, type and PHPUnit checks were run again on `c49fd7b`.
-
 ## The MCP
 
-`claude/night37-mcp-1.1` in `bckgrnd-msc-mcp` (`376f3ed`) has 1.0.0 and its Night 36 fixes merged into 1.1, and is
-resynced from `c49fd7b`: only the commit and build ID changed. Tests 145 of 145, parity with the app 74 of 74.
-The stem export got two of the fixes as well, which 1.0 has no use for.
+`claude/night37-mcp-1.1` in `bckgrnd-msc-mcp` (PR #23 there, `376f3ed`) has 1.0.0 and its Night 36 fixes merged into 1.1, and is
+resynced from `c49fd7b`. Tests 145 of 145, parity with the app 74 of 74. The stem export got two of the fixes as well, which
+1.0 has no use for. At `bf244c0` the engine, contracts, library and the shared
+code that runs are the same bytes. One type declaration differs (`recording.d.ts`, which the MCP doesn't use), so a resync can wait.
 
 ## Building where a GitHub token is set
 
 With `GH_TOKEN` or `GITHUB_TOKEN` in the environment, `native:build` makes both packages and then stops with "Cannot read
 properties of null (reading 'channel')": the packager looks for a GitHub release to prepare. Unset them first.
 
-**Not run:** listening, a real desktop or touch screen, any phone, Safari, Firefox, Windows, macOS, iOS. The five fixes
-were checked in the web build of the same code, not one by one in the installed app.
+**Not run:** listening, a real desktop or touch screen, any phone, Safari, Firefox, Windows, macOS, iOS, Rust (the engine is unchanged).
+
+## Left
+
+**1.0.0 still has three of Night 36's lost-work bugs** and Night 35's three small ones. Chris's decision: fixing them means new
+packages, before the 1.0.0 hands-on list.

@@ -1799,16 +1799,6 @@ Details: [docs/NIGHT35_SPEC.md](docs/NIGHT35_SPEC.md). Nothing tagged, published
 - **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
 - **Next:** Chris's hands-on lists, 1.0.0 first.
 
-# Night 37: 1.1 brought up to date (12-31-2026)
-
-Details: [docs/NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
-
-- New test build `1.1.0-dev.37` from PR #51's head, with the five fixes dev.35 lacks. Installed, upgraded and rolled back:
-  nothing lost.
-- The MCP's 1.1 has 1.0.0's Night 36 fixes, on `claude/night37-mcp-1.1`.
-- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
-- **Next:** Chris's hands-on lists, 1.0.0 first.
-
 # Night 36: the last save gaps in 1.1 (12-31-2026)
 
 Details: [docs/NIGHT36_SPEC.md](docs/NIGHT36_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
@@ -1818,3 +1808,13 @@ Details: [docs/NIGHT36_SPEC.md](docs/NIGHT36_SPEC.md). Nothing tagged, published
 - New test build: `1.1.0-dev.36`, with PR #49.
 - **1.0.0 has the first three problems too.** Not changed; it needs Chris's decision.
 - **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+
+# Night 37: 1.1 brought up to date (01-01-2027)
+
+Details: [docs/NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+
+- Every 1.1 fix is on one branch (PR #52), and in one test build, `1.1.0-dev.38`. `dev.36` and `dev.37` each lacked some.
+  Installed, upgraded and rolled back: nothing lost.
+- The MCP's 1.1 has 1.0.0's Night 36 fixes (its PR #23).
+- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+- **Next:** decide whether 1.0.0 gets the lost-work fixes, then the hands-on lists, 1.0.0 first.
