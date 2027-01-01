@@ -221,7 +221,7 @@ start an edit. **Hear bar** jumps there and loops it.
 |---|---|
 | Drums (kick, clap, closed and open hat) | Press an empty step to add a hit, a hit to remove it; drag along a row to paint. The velocity row under the grid: drag a bar, or select several (Shift-click, **Select bar**) and **Set together** or **Adjust together**, or type a value. Making a hit quiet never removes it. |
 | Bass, Lead | Click to add a note, drag to move, drag its right edge to change its length; arrow keys nudge, Alt+arrows resize. A note can't land on another one. Chords stay chords. |
-| Stab, Pad, Arp | Shown with their chords, not editable yet. |
+| Stab, Pad, Arp | Shown with their chords. Change them with **Chords** (below); their notes can't be edited one at a time. |
 
 **Copy**, **Paste**, **Duplicate to** and **Clear** say what they act on, for one
 lane or all four drums. **Undo** and **Redo** (Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z) step
@@ -230,9 +230,10 @@ back through every edit, one gesture at a time, even while the track plays.
 **Humanize** moves velocities a little: seeded, with an amount, and it keeps the
 accents if you ask. **Vary** asks the PHP side for a new take on the four-bar part
 on screen: Subtle, Moderate or Adventurous, by seed. The same seed gives the same
-take. Bass and lead vary only in rhythm, because no track records its harmony yet.
-Either way you hear a **preview** first: **Keep** makes it one undoable edit,
-**Revert** puts the original back, and the mix you set while listening stays.
+take. On bass and lead, Vary has two modes: **Rhythm only** keeps every pitch, and
+**Melodic** changes them too (see below). Either way you hear a **preview** first:
+**Keep** makes it one undoable edit, **Revert** puts the original back, and the mix
+you set while listening stays.
 **Lock lane** (and Lock on a hit or note) keeps it out of Humanize and Vary. The
 static build can only vary the tracks as written, and says so for a phrase you've
 changed.
@@ -240,6 +241,37 @@ changed.
 A scene captured after editing remembers those lanes and brings them back when it
 launches. Save the project to retain them. The waveforms and stem activity follow
 the accepted revision actually sounding; queued edits stay identified in the editor.
+
+### Chords
+
+The **Chords** panel sits next to Humanize and Vary. Pick a key and Major or Natural
+minor, 4 or 8 bars, then a chord for each bar from the seven that fit the key. Each
+card shows the chord and its Roman numeral (`i`, `VI`, `vii°`), and the bar that's
+playing is marked. Presets: Classic, Cinematic, Smooth and Minimal.
+
+Every note lane (bass, stab, lead, pad, arp) moves to the new chords; drums never do.
+Notes you edited by hand follow the chords instead of being thrown away. While playing,
+a change lands at the next bar, like any edit. **Copy progression** copies it as text
+(`A minor · Am | Dm | F | Em (i iv VI v)`), and **Restore original** puts the track's
+own chords and notes back exactly. A changed progression is saved with the project.
+
+### Melodic variation
+
+On bass or lead, **Vary → Melodic** writes new notes from the ones there:
+
+| Control | What it does |
+|---|---|
+| Density | 50 % keeps each bar's note count. Higher adds notes on the strong beats first; lower drops the weakest |
+| Variation | How many notes change pitch, to a nearby chord tone or scale step |
+| Octave | −2 to +2, kept inside the lane's range |
+| **Lock notes to musical scale** | Keeps every note in the key (on by default) |
+| **Follow the chords** | Puts new and moved notes on the bar's chord (on by default) |
+| Range | This bar, this part, or the whole lane |
+| Seed, **New seed** | The same seed and settings give the same notes |
+
+**Generate variation** plays a preview; **Keep** or **Revert** as above. **Reset lane**
+puts back the track's own part in the current chords. A bar's first note never moves,
+locked notes stay put, and a locked lane can't be varied.
 
 ## Projects and desktop
 

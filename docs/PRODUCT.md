@@ -10,9 +10,12 @@ product
 
 ## Users
 
-People playing and reshaping an instrumental in a browser or desktop webview.
-They should be able to press Play and change the mix immediately, including on
-a phone, without learning the detailed controls first.
+People playing and reshaping an instrumental in a browser, the desktop app or the
+phone app: streamers and video makers, people who like light DJ-style mixing,
+podcasters and narrators (through the MCP companion), and anyone who just wants
+background music (the README's "Who is this for?"). They should be able to press
+Play and change the mix immediately, including on a phone, without learning the
+detailed controls first.
 
 ## Product Purpose
 
