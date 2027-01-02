@@ -267,6 +267,7 @@ async function leaving() {
     await tab.locator('.arrangement').getByRole('button', { name: 'Arrange this take', exact: true }).click(); await tab.waitForSelector('.arrangement[data-source="working"] .arrangement-marker');
     assert.deepEqual(await tab.evaluate(() => window.__BCKGRND_ARRANGEMENT__().notes), [], 'the whole take was kept');
   };
+  const playingArrangement = async (tab) => (await tab.locator('.arrangement-playhead').count()) > 0;
   await Promise.all([
     (async () => { // Another track, before the recovery copy is due.
       const tab = await page2(); const next = await row(tab, 'Acid Line').elementHandle(); const v = await turnDown(tab);
@@ -303,6 +304,33 @@ async function leaving() {
     (async () => { // The take cleared: the unchanged arrangement is the only copy of it.
       const { tab, quit } = await taken(); await arrange(tab); await tab.evaluate(() => window.__BCKGRND_RECORDING__.clear());
       const [asked, closed] = await quit(); assert.match(asked, /^Your arrangement has changes that aren't saved/); assert.equal(closed, false); await tab.context().close();
+    })(),
+    (async () => { // A new take while an arrangement is open can take its place, with the usual question.
+      const { tab, quit, count } = await taken(); await arrange(tab); const arr = tab.locator('.arrangement');
+      const working = () => tab.evaluate(() => { const a = window.__BCKGRND_ARRANGEMENT__(); return a.working && [a.working.events.length, a.dirty]; });
+      tab.asked = []; await tab.locator('.record-toggle').click(); assert.deepEqual(tab.asked, [], 'the arrangement has the first take');
+      for (const n of [1, 2]) { await tab.waitForFunction(() => document.querySelector('.fill-button')?.getAttribute('aria-pressed') !== 'true'); await tab.locator('.fill-button').click(); await count(n); await tab.waitForTimeout(2500); }
+      await tab.locator('.record-toggle').click();
+      await arr.locator('[data-view="take"]').click(); const again = arr.getByRole('button', { name: 'Arrange this take', exact: true });
+      await again.click(); assert.match(tab.asked.join('|'), /^This arrangement has changes that aren't saved as a file\. Arrange this take anyway/); assert.deepEqual(await working(), [1, true], 'Cancel keeps the arrangement');
+      tab.accept = true; await again.click(); await tab.waitForSelector('.arrangement[data-source="working"] .arrangement-marker'); assert.deepEqual(await working(), [2, true], 'OK arranges the new take');
+      assert.equal(await tab.evaluate(() => document.activeElement?.textContent), 'Arrangement', 'focus stays in the drawer');
+      tab.accept = false; const [asked] = await quit(); assert.match(asked, /^Your arrangement has/); assert.ok(!asked.includes('|'), `one question for the new take: ${asked}`);
+      const file = tab.waitForEvent('download'); await arr.getByRole('button', { name: 'Save', exact: true }).click(); await file;
+      tab.asked = []; await arr.locator('[data-view="take"]').click(); await again.click(); assert.deepEqual(tab.asked, [], 'a saved arrangement is replaced without a question'); await tab.context().close();
+    })(),
+    (async () => { // Close: asks, ends the music it drives, and hands the question back to the take.
+      const { tab, quit } = await taken(); await arrange(tab); const arr = tab.locator('.arrangement'); const shut = arr.getByRole('button', { name: 'Close this arrangement', exact: true });
+      const playing = (is) => tab.waitForFunction((x) => document.querySelector('.app')?.getAttribute('data-playing') === x, is ? 'yes' : 'no');
+      await shut.click(); assert.equal(await playingArrangement(tab), false);
+      assert.match(tab.asked.join('|'), /^This arrangement has changes that aren't saved as a file\. Close it anyway/); assert.ok(await tab.evaluate(() => window.__BCKGRND_ARRANGEMENT__().working), 'Cancel keeps it open'); await playing(true);
+      await arr.getByRole('button', { name: 'Play the arrangement', exact: true }).click(); await tab.waitForSelector('.arrangement-playhead');
+      tab.accept = true; await shut.click(); await tab.waitForFunction(() => window.__BCKGRND_ARRANGEMENT__().working === null); await playing(false);
+      assert.equal(await playingArrangement(tab), false, 'no playhead is left'); assert.equal(await tab.evaluate(() => document.activeElement?.textContent), 'Arrangement', 'focus stays in the drawer');
+      tab.accept = false; const [asked, closed] = await quit(); assert.match(asked, /^Your recorded take isn't saved as a file/, 'the take is the only copy again'); assert.equal(closed, false);
+      await arr.getByRole('button', { name: 'Arrange this take', exact: true }).click(); await tab.waitForSelector('.arrangement[data-source="working"] .arrangement-marker');
+      const file = tab.waitForEvent('download'); await arr.getByRole('button', { name: 'Save', exact: true }).click(); await file;
+      tab.asked = []; await shut.click(); assert.deepEqual(tab.asked, [], 'a saved one closes without a question'); assert.equal(await tab.evaluate(() => window.__BCKGRND_ARRANGEMENT__().working), null); await tab.context().close();
     })(),
   ]);
 }

@@ -1066,8 +1066,15 @@ body {
   display: none;
 }
 
+/* Save, Open and Close are their icons until the row has room for the words and the status line. */
+@media (max-width: 1179.98px) {
+  .arrangement-tools .arrangement-action-text {
+    display: none;
+  }
+}
+
 /* The phone: two rows, the status line under them (Mobile Night 4). Compose above
-   (Play, Scene, Fill, Snap), edit below (Duplicate, Delete, Undo, Redo, Save, Open).
+   (Play, Scene, Fill, Snap), edit below (Duplicate, Delete, Undo, Redo, Save, Open, Close).
    One sideways-scrolling row put Snap, Undo and Redo past the edge at 393px; a free
    wrap made three rows that covered the lanes. Snap becomes one native picker, Save
    and Open their icons, and the keyboard-shortcut help goes (no keyboard). */
@@ -1100,7 +1107,8 @@ body {
   }
 
   /* Scoped so they outrank the base rules for these, which come later in the file. */
-  .arrangement-tools .arrangement-sep-group,
+  /* No separators in the second row: its seven 44px buttons just fit a 360px phone. */
+  .arrangement-tools .arrangement-row-break ~ .arrangement-sep,
   .arrangement-tools .arrangement-snap.segmented {
     display: none;
   }
@@ -1134,7 +1142,6 @@ body {
 
   /* Snap's word goes (the menu keeps its name): Play, three inserts and Snap in 336px. */
   .arrangement-snap-compact .arrangement-snap-label,
-  .arrangement-tools .arrangement-action-text,
   .arrangement-tools .arrangement-help-toggle {
     display: none;
   }

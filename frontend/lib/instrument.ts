@@ -2268,6 +2268,11 @@ export function useInstrument() {
     [],
   );
 
+  /** The arrangement that plays is going away: the music it drives ends with it, as Stop ends it. */
+  const stopReplaced = () => {
+    if (playing && playback.status === 'playing') void togglePlay();
+  };
+
   const arrangementActions = useStable({
     /**
      * Play the working arrangement from its bar 1 on the live deck (docs/ARRANGEMENT_PLAYBACK.md):
@@ -2344,8 +2349,10 @@ export function useInstrument() {
       const { arrangement, notes } = arrangeTake(take);
       const unsaved = !openedView.opened && recorder.unsaved;
       // Notes name what couldn't be kept as it was performed: then only the take has it.
-      arrangedTake.current = unsaved && notes.length === 0 ? { take: recorder.takeId, count: recorder.count } : null;
+      // Nor has a take still being recorded all of itself in there yet.
+      arrangedTake.current = unsaved && notes.length === 0 && recorder.state === 'stopped' ? { take: recorder.takeId, count: recorder.count } : null;
       arranger.load(arrangement, notes, { unsaved });
+      stopReplaced();
       return { ok: true };
     },
     /** An empty arrangement for the current track: 16 bars, starting from the mix as it is. */
@@ -2390,11 +2397,14 @@ export function useInstrument() {
       if (!opened.ok) return { ok: false, reason: filename ? `Couldn't open ${filename}: ${opened.reason}` : opened.reason };
       arrangedTake.current = null;
       arranger.load(opened.arrangement, opened.notes);
+      stopReplaced();
       return { ok: true };
     },
+    /** Nothing open any more. A take it was made from is asked about itself again. */
     close: () => {
       arrangedTake.current = null;
       arranger.close();
+      stopReplaced();
     },
   });
 
