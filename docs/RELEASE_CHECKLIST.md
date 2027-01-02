@@ -417,5 +417,5 @@ App `05e4e88`, build `16d8cef4e928`. Details: [NIGHT32_SPEC.md](NIGHT32_SPEC.md)
 - [x] Web and Linux packages built from a clean commit; the same build ID in all of them.
 - [x] Upgrade from rc.5, remove and reinstall, back to rc.5, and 1.1 → 1.0.0 → 1.1: every project kept (virtual display).
 - [x] MCP 1.0.0 gates; its audio is byte-identical to the app's.
-- [ ] Owner: [the hands-on list](releases/1.0-hands-on.md) on 1.0.0. **NOT RUN**
+- [x] Owner: [the hands-on list](releases/1.0-hands-on.md) on 1.0.0, 01-02-2027: desktop (`.deb`) and listening, pass.
 - [ ] Owner: go, then [the runbook](releases/1.0-runbook.md).

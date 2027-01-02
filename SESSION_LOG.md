@@ -1418,3 +1418,9 @@ Details: [docs/NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md). Nothing tagged, published
 - Every command of the [1.0 runbook](docs/releases/1.0-runbook.md) was run on throwaway copies, with a local npm registry. Four things
   would have stopped it: both pull requests are drafts, step 3 needs the app's packages installed, a leftover build in `public/` fails
   the web check, and a new clone isn't linked to the Netlify site. The runbook covers them now. The packages didn't change.
+
+## The hands-on list for 1.0.0 (01-02-2027)
+
+- Chris installed the `.deb` on a real Ubuntu or Debian desktop and listened to it. Every round passed
+  ([the list](docs/releases/1.0-hands-on.md)). The tar and the phone weren't tried.
+- **Next:** Chris's go, then the [runbook](docs/releases/1.0-runbook.md).

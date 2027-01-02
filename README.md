@@ -48,7 +48,7 @@ One React UI, one Rust/WASM engine and one PHP music library, in every shell.
 | Platform | Shell | Status |
 |---|---|---|
 | Web | Static build on Netlify, no PHP at runtime | Live; 1.0.0 is built and checked, not deployed |
-| Linux desktop | NativePHP Desktop 2.4 | **1.0.0 prepared, not released**: tar and `.deb` built; the `.deb` upgraded from rc.5 and driven on a virtual display; a real-desktop install and the listening pass are pending |
+| Linux desktop | NativePHP Desktop 2.4 | **1.0.0 prepared, not released**: tar and `.deb` built; the `.deb` upgraded from rc.5 and driven on a virtual display; installed and listened to on a real Ubuntu or Debian desktop (01-02-2027) |
 | PHP hosting | `Dockerfile` (FrankenPHP, PHP 8.4), presets read-only | Image built and checked locally; not deployed ([HOSTING.md](docs/HOSTING.md)) |
 | Android | NativePHP Mobile 4.9, embedded PHP 8.4 (`mobile/`) | **Preview.** Debug APK builds; checked only in an emulated Pixel 5 browser, never on a phone ([docs/mobile/](docs/mobile/README.md)) |
 | iOS | NativePHP Mobile (`mobile/`) | Not built ([why](docs/mobile/README.md#ios)) |
@@ -58,9 +58,9 @@ One React UI, one Rust/WASM engine and one PHP music library, in every shell.
 ## Status
 
 **1.0.0 is prepared (12-31-2026) and not released.** It is rc.5 plus fixes that keep
-unsaved work and long exports from being lost, with the same engine. The automated gates pass. It waits on an
-install on a real Linux desktop, a listening pass ([the hands-on
-list](docs/releases/1.0-hands-on.md)) and the owner's approval. What's in it:
+unsaved work and long exports from being lost, with the same engine. The automated gates pass. Chris installed it on a
+real Linux desktop and listened to it on 01-02-2027 ([the hands-on
+list](docs/releases/1.0-hands-on.md)). It waits on the owner's approval. What's in it:
 **[docs/releases/1.0.0.md](docs/releases/1.0.0.md)**. How it gets released and undone:
 [the runbook](docs/releases/1.0-runbook.md). Evidence:
 [NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md).
