@@ -47,26 +47,23 @@ One React UI, one Rust/WASM engine and one PHP music library, in every shell.
 
 | Platform | Shell | Status |
 |---|---|---|
-| Web | Static build on Netlify, no PHP at runtime | Live; the 1.0 candidate is built and checked, not deployed |
-| Linux desktop | NativePHP Desktop 2.4 | **1.0.0-rc.5 candidate**: tar and `.deb` built, installed (`.deb` through apt, in a container) and driven in a virtual display; a real-desktop install and the listening pass are pending |
+| Web | Static build on Netlify, no PHP at runtime | Live; 1.0.0 is built and checked, not deployed |
+| Linux desktop | NativePHP Desktop 2.4 | **1.0.0 prepared, not released**: tar and `.deb` built; the `.deb` upgraded from rc.5 and driven on a virtual display; a real-desktop install and the listening pass are pending |
 | PHP hosting | `Dockerfile` (FrankenPHP, PHP 8.4), presets read-only | Image built and checked locally; not deployed ([HOSTING.md](docs/HOSTING.md)) |
 | Android | NativePHP Mobile 4.9, embedded PHP 8.4 (`mobile/`) | **Preview.** Debug APK builds; checked only in an emulated Pixel 5 browser, never on a phone ([docs/mobile/](docs/mobile/README.md)) |
 | iOS | NativePHP Mobile (`mobile/`) | Not built ([why](docs/mobile/README.md#ios)) |
 | Windows, macOS | NativePHP Desktop | Not built or tested |
-| MCP companion | [bckgrnd-msc-mcp](https://github.com/chrislanejones/bckgrnd-msc-mcp) 1.0.0-rc.3, the same engine in Node (its bundle is byte-identical to app rc.5's) | Candidate: saved projects, beat maps and arrangements; not on npm yet |
+| MCP companion | [bckgrnd-msc-mcp](https://github.com/chrislanejones/bckgrnd-msc-mcp) 1.0.0, the same engine in Node | Prepared: saved projects, beat maps and arrangements; not on npm yet |
 
 ## Status
 
-**1.0.0-rc.5, a release candidate (12-20-2026).** Features are frozen. rc.5 adds the
-rollback guard: 1.0 keeps any project revision a newer app (1.1) wrote. The automated
-gates pass on every layer: Rust, PHP, the browser suites, the hosting image, the
-installed Linux package in a virtual display, and the MCP companion, whose renders match
-the app's byte for byte. Version 1.0 waits on an install on a real Linux desktop, a
-listening pass ([the hands-on list](docs/releases/1.0-hands-on.md)) and the owner's
-approval. What's in it, how to install it, project migration, known issues and rollback:
-**[docs/releases/1.0.0-rc.5.md](docs/releases/1.0.0-rc.5.md)**. Evidence: the
-[release checklist](docs/RELEASE_CHECKLIST.md) and, for the rest of 1.0,
-[NIGHT21_SPEC.md](docs/NIGHT21_SPEC.md).
+**1.0.0 is prepared (12-31-2026) and not released.** It is rc.5 plus fixes that keep
+unsaved work and long exports from being lost, with the same engine. The automated gates pass. It waits on an
+install on a real Linux desktop, a listening pass ([the hands-on
+list](docs/releases/1.0-hands-on.md)) and the owner's approval. What's in it:
+**[docs/releases/1.0.0.md](docs/releases/1.0.0.md)**. How it gets released and undone:
+[the runbook](docs/releases/1.0-runbook.md). Evidence:
+[NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md).
 Pushed source is not deployment evidence, and no platform counts as verified until it
 has run there.
 

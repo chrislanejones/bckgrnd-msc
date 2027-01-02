@@ -41,7 +41,7 @@ function check(name, ok, detail) {
 
 const bundled = await build({
   stdin: {
-    contents: "export * from './frontend/lib/sidechain.ts'; export { readSnapshot } from './frontend/lib/snapshot.ts';",
+    contents: "export * from './frontend/lib/sidechain.ts'; export * from './frontend/lib/pump.ts'; export { readSnapshot } from './frontend/lib/snapshot.ts';",
     resolveDir: root,
     loader: 'ts',
   },
@@ -136,6 +136,46 @@ const watch = (page, ms) => page.evaluate((time) => new Promise((done) => {
   tick();
 }), ms);
 
+/** The dip row: its number, its words, and the curve's depth in each column of the canvas, 0 to 1. */
+const dip = (page) => page.evaluate(() => {
+  const row = document.querySelector('.pump');
+  const c = row.querySelector('canvas');
+  const d = c.width ? c.getContext('2d').getImageData(0, 0, c.width, c.height).data : [];
+  const ink = getComputedStyle(c).color;
+  const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  probe.fillStyle = ink; probe.fillRect(0, 0, 1, 1);
+  const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;
+  const depth = Array.from({ length: d.length ? c.width : 0 }, (_, x) => {
+    let n = 0;
+    for (let y = 0; y < c.height; y += 1) { const i = 4 * (y * c.width + x); if (d[i + 3] > 200 && d[i] === r && d[i + 1] === g && d[i + 2] === b) n += 1; }
+    return n / c.height;
+  });
+  return { text: row.querySelector('.comp-meter-value').textContent, label: row.getAttribute('aria-label'), depth };
+});
+
+/** The trace on its own: a known pump, whatever the readings' phase. */
+function traceAlone() {
+  const bar = 240 / 126, beat = bar / 4, part = 1664 / 48000 / 4;
+  const run = (release, from, seconds, t = new lib.PumpTrace()) => {
+    for (let at = from; at < from + seconds; at += 4 * part) {
+      const db = Array.from({ length: 4 }, (_, i) => -12 * Math.exp(-(((at + i * part) % beat) / release)));
+      t.push(db, 4 * part, Math.floor((at + 4 * part) / (beat / 4)) % 64, bar);
+    }
+    return t;
+  };
+  const t = run(0.25, 0.3, 8);
+  const want = -12 * Math.exp(-beat / 0.25);
+  check('trace: says how far down a known pump still is', Math.abs(t.stillDown - want) < 0.2, `${t.stillDown.toFixed(2)} for ${want.toFixed(2)} dB`);
+  const at = (b) => t.cells.indexOf(Math.min(...t.cells.slice(b * 40, b * 40 + 40)), b * 40) - b * 40;
+  check('trace: the kicks stand on the four beats', [0, 1, 2, 3].every((b) => at(b) <= 4), [0, 1, 2, 3].map(at).join(' '));
+  const before = Array.from(t.cells);
+  run(0.25, 8.3, 20, t);
+  const moved = Math.max(...Array.from(t.cells, (v, i) => Math.min(...[-2, -1, 0, 1, 2].map((d) => Math.abs(v - before[(i + d + 160) % 160])))));
+  check('trace: ten bars on it has not drifted', moved < 1, `${moved.toFixed(2)} dB at most`);
+  for (let i = 0; i < 130; i += 1) t.push([0, 0, 0, 0], 4 * part, -1, bar);
+  check('trace: no kick for two bars is no number, and a flat line', t.stillDown === null && t.cells.every((v) => v === 0));
+}
+
 async function desktop() {
   const { page, errors } = await open(1440, 900);
   const c = rack(page);
@@ -160,6 +200,8 @@ async function desktop() {
   await page.waitForTimeout(800);
   const idle = await watch(page, 300);
   check('playing and bypassed: both meters show a dash', idle.grNow === '—' && idle.kickNow === '—', `${idle.kickNow} / ${idle.grNow}`);
+  const noDip = await dip(page);
+  check('and the dip is empty, with no number', noDip.text === '—' && /no reading$/.test(noDip.label) && noDip.depth.every((v) => v === 0));
 
   // A real key press: a browser sends no change for the option that is already selected.
   await c.select.focus();
@@ -192,6 +234,14 @@ async function desktop() {
   await page.waitForTimeout(300);
   const pump = await watch(page, 2000);
   check('Deep Pump: the kick is heard, and the reduction is real and within 12 dB', pump.kick > -20 && pump.gr <= -6 && pump.gr >= -12.05, `kick ${pump.kick} dB, ${pump.gr} dB`);
+  // The engine's own curve, rendered offline, says what the number should be.
+  await page.waitForTimeout(2500);
+  const shown = await dip(page);
+  const down = Number(shown.text.replace('−', '-').replace(' dB', ''));
+  check('the dip: four pumps over the bar, 12 dB deep', shown.depth.some((v) => v > 0.9)
+    && [0, 1, 2, 3].every((b) => Math.max(...shown.depth.slice(Math.floor((b * shown.depth.length) / 4), Math.floor(((b + 1) * shown.depth.length) / 4))) > 0.8));
+  check('the dip: still about 3 dB down at the next kick on Warehouse, and it says so', Math.abs(down + 2.9) < 0.5 && /still \d+\.\d dB down when the next kick lands$/.test(shown.label), `${shown.text}; ${shown.label}`);
+  if (shots) await page.screenshot({ path: join(shots, 'sidechain-dip.png') });
   await c.blur();
   await pressUntil(page, 'Control+z', () => window.__BCKGRND_PROJECT__().sidechain?.amountDb === 6);
   check('one undo returns the whole setting before the preset, and the engine follows', isDeepStrictEqual((await c.project()).sidechain, preset('kick-space'))
@@ -204,6 +254,9 @@ async function desktop() {
   await page.waitForTimeout(1500);
   const silent = await watch(page, 900);
   check('kick cut: no trigger and no reduction, but not bypassed', silent.gr === 0 && silent.grNow === '0.0 dB' && silent.kickNow === 'quiet', `${silent.kickNow} / ${silent.grNow}`);
+  await page.waitForTimeout(3000);
+  const flat = await dip(page);
+  check('kick cut: the dip is flat, with no number', flat.text === '—' && flat.depth.every((v) => v === 0) && /no dips yet$/.test(flat.label), `${flat.text}; ${flat.label}`);
   await page.getByRole('button', { name: 'Bring in Kick', exact: true }).first().click();
   await page.waitForTimeout(700);
   check('kick back: it ducks again', (await watch(page, 1500)).gr < -3);
@@ -290,6 +343,8 @@ async function desktop() {
   await page.waitForTimeout(600);
   const stopped = await watch(page, 200);
   check('stopped: no reduction is left on the meter', ['0.0 dB', '—'].includes(stopped.grNow), stopped.grNow);
+  const still = await dip(page);
+  check('stopped: the dip is empty', still.text === '—' && still.depth.every((v) => v === 0));
   const temp = mkdtempSync(join(tmpdir(), 'bckgrnd-sidechain-'));
   const projects = page.getByRole('button', { name: /^Projects ·/ });
   const status = (start) => page.waitForFunction((s) => document.querySelector('[data-testid="project-status"]')?.textContent?.startsWith(s), start, T);
@@ -404,7 +459,7 @@ async function size(w, h, touch) {
   check(`${tag}: every sidechain control is at least ${min}px`, small.length === 0, [...new Set(small)].join(', '));
   const outside = await pg.evaluate(() => {
     const box = document.querySelector('.inspector-sidechain').getBoundingClientRect();
-    return [...document.querySelectorAll('.inspector-sidechain .knob, .inspector-sidechain .comp-head, .inspector-sidechain .comp-meter, .inspector-sidechain .sidechain-route')]
+    return [...document.querySelectorAll('.inspector-sidechain .knob, .inspector-sidechain .comp-head, .inspector-sidechain .comp-meter, .pump, .pump *, .inspector-sidechain .sidechain-route')]
       .filter((el) => el.getClientRects().length)
       .filter((el) => { const b = el.getBoundingClientRect(); return b.left < box.left - 1 || b.right > box.right + 1; })
       .map((el) => el.className);
@@ -415,6 +470,7 @@ async function size(w, h, touch) {
 }
 
 try {
+  traceAlone();
   await desktop();
   for (const [w, h, touch] of [[1440, 900], [1280, 720], [1024, 768], [390, 844, true], [360, 780, true], [844, 390, true]]) await size(w, h, Boolean(touch));
 } catch (e) {

@@ -1,5 +1,6 @@
 import { BrowserProjectStore, type ProjectStore } from './project-store';
 import { isDesktop, isMobileShell, mobileRoom, MobileProjectStore, NativeProjectStore, nativeAction } from './native-projects';
+import { SCRATCH_GRACE_MS } from './scratch';
 import type { Snapshot } from './snapshot';
 
 /**
@@ -38,9 +39,11 @@ export interface Platform {
   checkRoom(bytes: number): Promise<void>;
   /**
    * Hand a finished file (a WAV, or a ZIP of stems) to the user. Aborting stops it until the
-   * system's own Save dialog is up, and leaves nothing behind.
+   * system's own Save dialog is up, and leaves nothing behind. `release` is called once
+   * nothing reads `data` any more: at once after an upload, after a while for a download,
+   * which never says when it is done. On an error it's the caller's to call.
    */
-  saveFile(data: Blob | ArrayBuffer, name: string, type: string, signal: AbortSignal): Promise<{ cancelled: boolean }>;
+  saveFile(data: Blob | ArrayBuffer, name: string, type: string, signal: AbortSignal, release?: () => void): Promise<{ cancelled: boolean }>;
 }
 
 export function download(data: BlobPart, name: string, type: string) {
@@ -62,7 +65,11 @@ function downloadingPlatform(kind: 'web' | 'mobile', store: ProjectStore): Platf
     async chooseProjectFile() { return { cancelled: false }; },
     async updateLinkedFile() { return null; },
     async checkRoom(bytes) { if (kind === 'mobile') await mobileRoom(bytes); },
-    async saveFile(data, name, type) { download(data, name, type); return { cancelled: false }; },
+    async saveFile(data, name, type, _signal, release) {
+      download(data, name, type);
+      if (release) setTimeout(release, SCRATCH_GRACE_MS);
+      return { cancelled: false };
+    },
   };
 }
 
@@ -79,7 +86,7 @@ function desktopPlatform(): Platform {
     async updateLinkedFile(snapshot) { const { path } = await nativeAction('update-file', { snapshot }); return { path }; },
     async checkRoom(bytes) { await nativeAction('export-room', { bytes }); },
     // In pieces: PHP takes one request whole, in memory, and stems run to hundreds of MB.
-    async saveFile(data, name, _type, signal) {
+    async saveFile(data, name, _type, signal, release) {
       const blob = data instanceof Blob ? data : new Blob([data]);
       const id = crypto.randomUUID();
       try {
@@ -92,6 +99,7 @@ function desktopPlatform(): Platform {
         await nativeAction('export-discard', { id }).catch(() => {});
         throw e;
       }
+      release?.(); // PHP has its own copy: the disk needs room for two, never three.
       const out = await nativeAction('export', { id, size: blob.size, name });
       return { cancelled: !!out.cancelled };
     },

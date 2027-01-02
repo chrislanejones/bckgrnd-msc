@@ -4,9 +4,10 @@
  * telemetry meters. Styled by the `.comp-*` rules.
  */
 
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { engine, type Telemetry } from '../lib/engine';
+import { Segmented } from './controls';
 
 /** How fast a bar falls back between readings, so a momentary dip can be seen. */
 const METER_FALL_DB_PER_S = 24;
@@ -114,6 +115,30 @@ export function SettingHead({
       >
         <RotateCcw aria-hidden="true" size={14} strokeWidth={2.25} />
       </button>
+    </div>
+  );
+}
+
+/** The two ways to set a stage's main pair (Night 29). A viewer preference, never saved in a project. */
+export type SettingView = 'knobs' | 'matrix';
+
+/** One short line (what the preset is for, or the matrix's values), and Knobs or Matrix for
+    the controls under it. */
+export function SettingNote({ children, view, onView }: { children: ReactNode; view: SettingView; onView: (view: SettingView) => void }) {
+  return (
+    <div className="setting-view">
+      <p className="comp-note">{children}</p>
+      <Segmented<SettingView>
+        radio
+        label="Set with"
+        hideLabel
+        value={view}
+        onPick={onView}
+        options={[
+          { value: 'knobs', label: 'Knobs' },
+          { value: 'matrix', label: 'Matrix' },
+        ]}
+      />
     </div>
   );
 }

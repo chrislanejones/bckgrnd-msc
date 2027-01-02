@@ -266,6 +266,10 @@ function paintMutes(mask: Mask, drums: StemId[], music: StemId[]): Record<StemId
   return flags;
 }
 
+/** Several values of one setting changed together, each kept in its range. */
+const withEach = <T, K extends string>(setting: T, values: Partial<Record<K, number>>, withValue: (s: T, id: K, v: number) => T): T =>
+  (Object.entries(values) as Array<[K, number]>).reduce((next, [id, value]) => withValue(next, id, value), setting);
+
 export function useInstrument() {
   const [library, setLibrary] = useState<LibraryResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1586,6 +1590,11 @@ export function useInstrument() {
     setDynamics(withDynamicsValue(dynamicsRef.current, key, value));
   }
 
+  /** Two or more values as one edit (a matrix cell): one state change, one message, one undo. */
+  function setDynamicsValues(values: Partial<Record<DynamicsValueKey, number>>) {
+    setDynamics(withEach(dynamicsRef.current, values, withDynamicsValue));
+  }
+
   function setDynamicsEnabled(enabled: boolean) {
     setDynamics({ ...dynamicsRef.current, enabled });
   }
@@ -1608,6 +1617,11 @@ export function useInstrument() {
 
   function setSidechainValue(key: SidechainValueKey, value: number) {
     setSidechain(withSidechainValue(sidechainRef.current, key, value));
+  }
+
+  /** Two or more values as one edit, as the compressor's. */
+  function setSidechainValues(values: Partial<Record<SidechainValueKey, number>>) {
+    setSidechain(withEach(sidechainRef.current, values, withSidechainValue));
   }
 
   function setSidechainTarget(target: SidechainTarget) {
@@ -2122,8 +2136,17 @@ export function useInstrument() {
     const t = exported ?? recorder.exportTake();
     if (!t) return false;
     saveTakeFile(t);
+    recorder.markSaved();
     return true;
   };
+  /**
+   * The live take the working arrangement was made from, whole. While that arrangement is
+   * open it holds the take's music and is asked about itself; once it is saved, so is the take.
+   */
+  const arrangedTake = useRef<{ take: number; count: number } | null>(null);
+  const takeArranged = () => arrangedTake.current?.take === recorder.takeId && arrangedTake.current.count === recorder.count;
+  /** Whether the live take has events that are nowhere else: quitting or a new take would lose them. */
+  const takeUnsaved = () => recorder.unsaved && !takeArranged();
   /**
    * Open a take file for viewing (`opened`). Never touches the live take, the transport
    * or the engine; replay is Night 13. A bad file leaves what was open as it was.
@@ -2136,7 +2159,7 @@ export function useInstrument() {
   };
   /** Close the opened take. The live take is untouched. */
   const closeOpened = () => setOpenedView({ opened: null, openedFile: null });
-  const recordingActions = useStable({ startRecording, stopRecording, clearRecording, recording, exportTake, downloadTake, openTake, closeOpened });
+  const recordingActions = useStable({ startRecording, stopRecording, clearRecording, recording, exportTake, downloadTake, takeUnsaved, openTake, closeOpened });
 
   const openedRef = useRef(openedView.opened);
   openedRef.current = openedView.opened;
@@ -2188,7 +2211,7 @@ export function useInstrument() {
   // user has moved since its sweep began, which is theirs (the engine lets go of it too).
   // As for a Rise, a value sent before that write arrived must not undo it here.
   const sweptByHand = useRef(new Set<number>());
-  useEffect(() => engine.onSceneWrite((slot) => void sweptByHand.current.add(slot)), []);
+  useEffect(() => engine.onSceneWrite((slot) => { sweptByHand.current.add(slot); swept.forget(slot); }), [swept]);
   const showControlsRef = useRef(showControls);
   showControlsRef.current = showControls;
   useEffect(
@@ -2244,6 +2267,11 @@ export function useInstrument() {
       }),
     [],
   );
+
+  /** The arrangement that plays is going away: the music it drives ends with it, as Stop ends it. */
+  const stopReplaced = () => {
+    if (playing && playback.status === 'playing') void togglePlay();
+  };
 
   const arrangementActions = useStable({
     /**
@@ -2319,12 +2347,18 @@ export function useInstrument() {
         return { ok: false, reason: 'This take has events with no onset, so they can\'t be placed.' };
       }
       const { arrangement, notes } = arrangeTake(take);
-      arranger.load(arrangement, notes);
+      const unsaved = !openedView.opened && recorder.unsaved;
+      // Notes name what couldn't be kept as it was performed: then only the take has it.
+      // Nor has a take still being recorded all of itself in there yet.
+      arrangedTake.current = unsaved && notes.length === 0 && recorder.state === 'stopped' ? { take: recorder.takeId, count: recorder.count } : null;
+      arranger.load(arrangement, notes, { unsaved });
+      stopReplaced();
       return { ok: true };
     },
     /** An empty arrangement for the current track: 16 bars, starting from the mix as it is. */
     startEmpty: (): ArrangementResult => {
       if (!track) return { ok: false, reason: 'Load a track first.' };
+      arrangedTake.current = null;
       arranger.load(emptyArrangement(track.id, bpm, { initial: initialState() }));
       return { ok: true };
     },
@@ -2354,16 +2388,24 @@ export function useInstrument() {
       if (!doc) return false;
       saveTakeFile(arrangementFile(doc));
       arranger.markSaved();
+      if (takeArranged()) recorder.markSaved();
       return true;
     },
     /** Open an arrangement file, or a take v2 file (converted). A refusal leaves what was open. */
     open: (text: string, filename?: string): ArrangementResult => {
       const opened = openArrangementText(text);
       if (!opened.ok) return { ok: false, reason: filename ? `Couldn't open ${filename}: ${opened.reason}` : opened.reason };
+      arrangedTake.current = null;
       arranger.load(opened.arrangement, opened.notes);
+      stopReplaced();
       return { ok: true };
     },
-    close: () => arranger.close(),
+    /** Nothing open any more. A take it was made from is asked about itself again. */
+    close: () => {
+      arrangedTake.current = null;
+      arranger.close();
+      stopReplaced();
+    },
   });
 
   // The developer log: `__BCKGRND_RECORDING__.table()` in the console, and the checks.
@@ -2404,10 +2446,12 @@ export function useInstrument() {
     setSwing,
     setMaster,
     setDynamicsValue,
+    setDynamicsValues,
     setDynamicsEnabled,
     applyDynamicsPreset,
     resetDynamics,
     setSidechainValue,
+    setSidechainValues,
     setSidechainTarget,
     setSidechainEnabled,
     applySidechainPreset,
@@ -2458,6 +2502,8 @@ export function useInstrument() {
     audioStalled,
     track,
     cued,
+    /** Counts source loads: a track picked (even the one already loaded), a mix handover, a project opened. */
+    sourceEpoch: historyEpoch,
     tracks,
     playing,
     songStep,

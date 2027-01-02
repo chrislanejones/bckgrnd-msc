@@ -14,6 +14,7 @@
  * Build first: `pnpm run build:netlify` (web) or `pnpm run build` (desktop).
  */
 import { spawn, spawnSync } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -33,15 +34,63 @@ function step(name, cmd, args, env = {}) {
   results.push([name, r.status === 0]);
   return r.status === 0;
 }
+const servers = new Set();
+function stop(pid) {
+  servers.delete(pid);
+  try { process.kill(-pid); } catch { /* already gone */ }
+}
+process.on('exit', () => [...servers].forEach(stop));
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(1));
+const answers = async (url) => { try { await fetch(url, { signal: AbortSignal.timeout(2000) }); return true; } catch { return false; } };
 async function withServer(cmd, args, url, fn) {
-  const server = spawn(cmd, args, { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+  // A server left over from an earlier run would answer in place of this one, with an
+  // older build or its own errors on every page.
+  if (await answers(url)) {
+    console.error(`${url} is already in use. Stop what is running there and start again.`);
+    results.push([`server on ${url}`, false]);
+    return;
+  }
+  // Its own process group: `artisan serve` starts a second PHP process, which outlives it
+  // if only artisan is stopped, and keeps the port.
+  const server = spawn(cmd, args, { cwd: root, stdio: ['ignore', 'ignore', 'inherit'], detached: true });
+  servers.add(server.pid);
   try {
     for (let i = 0; i < 100; i++) {
       try { if ((await fetch(url)).ok) break; } catch {}
       await new Promise((r) => setTimeout(r, 100));
     }
     await fn();
-  } finally { server.kill(); }
+  } finally { stop(server.pid); }
+}
+
+/**
+ * The interface check's parts, side by side, each lane with its own server: about 5 minutes
+ * instead of 13 on four cores. Up to three lanes, leaving a core free, because the checks
+ * time real audio. VERIFY_LANES=1 runs them one after another. Longest parts first.
+ */
+async function interfaceLanes() {
+  const parts = ['layout', 'fills', 'rise', 'repeat', 'recording', 'arrangement', 'drawer', 'export'];
+  const wanted = Number(process.env.VERIFY_LANES) || availableParallelism() - 1;
+  const lanes = Math.max(1, Math.min(3, wanted));
+  const locale = process.env.LANG ? {} : { LANG: 'C.UTF-8' };
+  await Promise.all(Array.from({ length: lanes }, async (_, i) => {
+    const port = 8081 + i;
+    const url = `http://127.0.0.1:${port}`;
+    await withServer('php', ['artisan', 'serve', '--host=127.0.0.1', `--port=${port}`], url, async () => {
+      for (let part = parts.shift(); part; part = parts.shift()) {
+        const started = Date.now();
+        const child = spawn('node', ['tools/verify-ui.mjs', url, '--only', part], { cwd: root, env: { ...process.env, ...locale } });
+        let out = '';
+        child.stdout.on('data', (d) => { out += d; });
+        child.stderr.on('data', (d) => { out += d; });
+        const code = await new Promise((done) => child.on('close', done));
+        console.log(`\n=== ui: ${part} (${Math.round((Date.now() - started) / 1000)} s)\n${out}`);
+        results.push([`ui: ${part}`, code === 0]);
+      }
+    });
+  }));
+  // No lane could start: the parts nobody took have not run, so they have not passed.
+  for (const part of parts) results.push([`ui: ${part} (not run)`, false]);
 }
 
 step('contract', 'node', ['tools/check-contract.mjs']);
@@ -69,20 +118,22 @@ if (target === 'web') {
     step('static browser: chords and melodic variation', 'node', ['tools/verify-ui-harmony.mjs', url]);
     step('static browser: compressor', 'node', ['tools/verify-ui-dynamics.mjs', url]);
     step('static browser: kick sidechain', 'node', ['tools/verify-ui-sidechain.mjs', url]);
+    step('static browser: matrices and held pads', 'node', ['tools/verify-ui-matrix.mjs', url]);
     step('static browser: loudness', 'node', ['tools/verify-ui-loudness.mjs', url]);
     step('static browser: stem export', 'node', ['tools/verify-ui-stems.mjs', url]);
   });
 } else {
   step('phpunit', 'php', ['vendor/bin/phpunit']);
+  await interfaceLanes();
   const url = 'http://127.0.0.1:8080';
   await withServer('php', ['artisan', 'serve', '--host=127.0.0.1', '--port=8080'], url, async () => {
-    step('ui', 'node', ['tools/verify-ui.mjs', url]);
     step('editor', 'node', ['tools/verify-editor.mjs', url]);
     step('audio', 'node', ['tools/verify-audio.mjs', url]);
     step('projects', 'node', ['tools/verify-projects.mjs', url]);
     step('chords and melodic variation', 'node', ['tools/verify-ui-harmony.mjs', url]);
     step('compressor', 'node', ['tools/verify-ui-dynamics.mjs', url]);
     step('kick sidechain', 'node', ['tools/verify-ui-sidechain.mjs', url]);
+    step('matrices and held pads', 'node', ['tools/verify-ui-matrix.mjs', url]);
     step('loudness', 'node', ['tools/verify-ui-loudness.mjs', url]);
     step('stem export', 'node', ['tools/verify-ui-stems.mjs', url]);
   });

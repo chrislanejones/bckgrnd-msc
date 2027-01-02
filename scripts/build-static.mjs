@@ -19,8 +19,6 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = resolve(root, 'dist');
-rmSync(dist, { recursive: true, force: true });
-mkdirSync(dist);
 
 function run(command, args, label) {
   process.stdout.write(`[static] ${label}\n`);
@@ -32,12 +30,22 @@ function run(command, args, label) {
 //    Only the PHP CLI is needed: the exporters autoload `App\` themselves
 //    (tools/autoload-app.php), so the web build never runs `composer install` and never
 //    installs NativePHP or its PHP platform requirement.
+//    PHP 8.4 or newer, as everywhere else: 8.3 rounds one Basement value differently and
+//    silently rewrites public/library/basement.json.
+let php;
 try {
-  execFileSync('php', ['--version'], { stdio: 'ignore' });
+  php = execFileSync('php', ['-r', 'echo PHP_VERSION;'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 } catch {
   console.error('[static] the PHP CLI is needed at build time (not at runtime) to export the library.');
   process.exit(1);
 }
+const [major, minor] = php.split('.').map(Number);
+if (!(major > 8 || (major === 8 && minor >= 4))) {
+  console.error(`[static] PHP 8.4 or newer is needed to export the library; \`php\` on PATH is ${php || 'unknown'}. Nothing was changed.`);
+  process.exit(1);
+}
+rmSync(dist, { recursive: true, force: true });
+mkdirSync(dist);
 run('php', ['tools/export-library.php', 'public/library'], 'exporting the track library');
 // 1a. The variation catalog: what POST /api/variations answers for each track as
 //     written, keyed by the source's content hash. Generated, not committed (~3 MB).

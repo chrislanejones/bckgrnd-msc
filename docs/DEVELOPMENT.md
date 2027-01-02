@@ -59,7 +59,7 @@ meter is compared with its `ebur128`, and that check fails without it.
 | `pnpm run check:contract` | The UI's project reader against the same fixtures as PHP's, scenes included. |
 | `pnpm run check:scenes` | The scene logic: the vector order, captures copied and not shared, revisions, and a settled request staying settled. |
 | `pnpm run check:editing` | Pattern editing: undo exactness, one revision per gesture, the velocity floor, paste and duplicate rules, chords, humanize determinism and locks. |
-| `pnpm run verify:ui` | The layout at five widths, keyboard focus, the stem states, the inspector, the drawer and the phone views. |
+| `pnpm run verify:ui` | The layout at five widths, keyboard focus, the stem states, the inspector, the drawer and the phone views. `--only layout,rise` runs some of its parts; `verify:desktop` runs them in up to three lanes (`VERIFY_LANES`). |
 | `pnpm run verify:editor` | The pattern editor in Chromium: edit bar 9 while bar 2 plays, undo, duplicate, a bass note, humanize and variation preview/keep/revert, scenes with lanes, the phone's eight-step view. |
 | `pnpm run verify:audio` | Drives the real worklet in Chromium and asserts audio, pattern edits landing on the bar included. |
 | `pnpm run verify:static` | The same, against the static build, plus no API calls and the variation catalog. |

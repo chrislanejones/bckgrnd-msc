@@ -1643,3 +1643,264 @@ the stacked branches are as they were. Nothing merged, tagged, published or depl
   `5c49db76952a175c09f22434aa74b0386b2cd341d0c72b8611c5ffba3e9b8ff0`, `.deb`
   `4cabb4c9ab131e4dc93c59f086c3a769e528e6603f26f94b1668aee0eab850b2`.
 - NOT RUN: listening, a real desktop session, phone, tablet, Windows, macOS, iOS.
+
+# Night 29: 1.1's open items (12-30-2026)
+
+Five of Night 28's findings, on top of app `cc11163` and MCP `48f636d`, with the
+review fixes made there since (up to `16bdcae` and `8b5532a`). Nothing tagged, published,
+deployed or merged. Details: [docs/NIGHT29_OPEN_ITEMS.md](docs/NIGHT29_OPEN_ITEMS.md).
+
+| Commit | What |
+|---|---|
+| `71eaeb6` | First kick, build id, link type |
+| `1426f50` | The Gentle Glue renders recorded again |
+| `28cbd36`, `0b98f27` | Merges of Night 28's review fixes; the second is the commit the MCP is synced from |
+| MCP | Resync; scratch folders cleaned up after a stopped or killed server; test time limit |
+| docs | Spec, this log, parking lot, checklist |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Start settled only before an engine's first sample | Nothing is sounding, so there is nothing to click. Any later change still fades |
+| Leave the built-in glue's starting level | It would change every 1.0 export |
+| Leave old hidden folders alone | They don't say whose they are, and one could be in use |
+
+## Results
+
+- Rust 477 / 1 ignored; PHPUnit 393 / 2 skipped; app, web and desktop checks 33/33; phone 51/51 and
+  WebView 56/56 (emulation); MCP vitest 135/135, parity 74/74, packed stdio test passed.
+- NOT RUN: listening, devices, the full desktop package and Docker image from this commit.
+
+## Next
+
+1. Chris: listen, then ADR-037 to ADR-041.
+2. 1.0 first, then a 1.1 release candidate.
+
+---
+
+# Night 29: performance controls and the mix matrix (12-30-2026)
+
+From Night 28's `cc11163`. Nothing tagged, published, deployed or merged. Details:
+[docs/NIGHT29_SPEC.md](docs/NIGHT29_SPEC.md).
+
+| Commit | What |
+|---|---|
+| `d18ed06` | Knobs / Matrix in Comp and Side; the Repeat pad keeps its size; `tools/verify-ui-matrix.mjs` in both suites |
+| `a1cb418`, `90663f4` | PR #46's review fixes merged in as they landed, and the matrix checks updated for them |
+| docs | Spec with before and after pictures, this log, parking lot, checklist |
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| No deck control moved | Night 21's placement holds at all six sizes |
+| A switch inside Comp and Side, not a new workspace | The matrix is another way to set the same two values |
+| Cells disabled while bypassed | The knobs are; a pick must not turn a stage on |
+| Enter picks, Space doesn't | Space is play and stop everywhere |
+| No Echo matrix, no Meters view | Echo has no 1/2 and its time is its off switch; loudness already fits |
+| Nothing pushed to the MCP | `8b5532a` already matches `90663f4`; an older resync prepared here would have put back an older engine |
+
+## Results
+
+On `90663f4`: Rust 474, PHPUnit 393 (2 skipped) and 51, every shared check, web 9 of 9 and desktop 11 of 11 browser and PHP steps,
+the new matrix suite 140, phone WebView 56 of 56 (emulated). Engine bytes the same as PR #46's.
+
+Two false starts, both in the testing. One desktop run was thrown away: an old PHP server had been left on
+the port and was writing its own errors into every page. And one new check pressed the wrong key.
+
+**Not run:** listening, an installed or packaged app, a real desktop, upgrade from rc.5, Pixel 5, Windows,
+macOS, iOS, stems in a music program.
+
+## Next
+
+1. Chris: the listening pass, now with the matrix cells, then ADR-037 to ADR-041.
+2. Night 30: hardware acceptance and release readiness.
+
+---
+
+# Night 30: release readiness (12-30-2026)
+
+PR #47 and PR #48 tested as one build, and rc.5 → 1.1 → rc.5 → 1.1 on installed apps: nothing lost.
+Details: [docs/NIGHT30_SPEC.md](docs/NIGHT30_SPEC.md).
+
+- `208afc6`: Rust 478, PHPUnit 393 (2 skipped) and 51, web 9 of 9, desktop 11 of 11, WebView 56 of 56
+  (emulated), the installed `.deb` on a virtual display.
+- Two false alarms in the upgrade test, both in the test: a killed app's child kept the debug port, and it
+  compared whole files where a project and its recovery copy share one.
+- **Not run:** listening, a real desktop, Pixel 5, Windows, macOS, iOS, stems in a music program.
+- **Next:** Chris, rc.5 first ([1.0-hands-on.md](docs/releases/1.0-hands-on.md)), then
+  [1.1-hands-on.md](docs/releases/1.1-hands-on.md).
+
+---
+
+# Night 31: known small bugs (12-30-2026)
+
+Details: [docs/NIGHT31_SPEC.md](docs/NIGHT31_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- `4aee400`: the top bar fits at 1180–1439 px on touch and with a take; `build:static` needs PHP 8.4; the
+  interface check runs in parallel; the suite stops the servers it starts.
+- The parked bug was the small half. With a mouse and a take, the bar was also too wide.
+- `verify:desktop` 33 of 33 and `verify:web` 24 of 24, each as one command; phone 51 and WebView 56 of 56
+  (emulated).
+- **Not run:** listening, a real touch screen or desktop, Pixel 5, Windows, macOS, iOS.
+- **Next:** still the two hands-on lists from Night 30.
+
+---
+
+# Stem export memory (12-31-2026)
+
+Details: [docs/STEM_EXPORT_MEMORY.md](docs/STEM_EXPORT_MEMORY.md). Nothing tagged, published, deployed or merged.
+
+- Ten minutes of stems peaked at 1,995 MB of browser memory and now peaks at 447 MB. The set waits on disk.
+  The ZIP is the same to the byte.
+- App and web checks 35 of 35, PHPUnit 393 (2 skipped) and 51, WebView 56 of 56 (emulated).
+- **Not run:** a real phone, an installed desktop app, Safari, Firefox, Windows, macOS, iOS, listening.
+
+---
+
+# Night 32: prepare 1.0.0 (12-31-2026)
+
+Details: [docs/NIGHT32_SPEC.md](docs/NIGHT32_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- 1.0.0 is `main` plus the version number (`05e4e88`, build `16d8cef4e928`), packaged, and checked as an upgrade from
+  rc.5 and as a rollback from 1.1.
+- The MCP's 1.0.0 is prepared on its own branch (`d6a9da7`).
+- New: the 1.0.0 release notes and a runbook with the undo steps. The hands-on list is now for this build.
+- **Next:** Chris's hands-on list, then the runbook.
+
+# Night 34: a close review of 1.0.0 (12-31-2026)
+
+Details: [docs/NIGHT34_SPEC.md](docs/NIGHT34_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- Five bugs that could lose work or a long export, each reproduced on the Night 32 build, are fixed. 1.0.0 is now
+  `9c69dd4`, build `b644ba037b66`; the Night 32 packages must not be released.
+- The MCP's 1.0.0 is paired with the new build.
+- **Next:** Chris's hands-on list with the Night 34 release folder, then the runbook.
+
+---
+
+# Night 35: five more bugs in 1.1 (12-31-2026)
+
+Details: [docs/NIGHT35_BUGS.md](docs/NIGHT35_BUGS.md). Nothing tagged, published, deployed or merged.
+
+- Night 34's fixes are in 1.1. Five more bugs are fixed, the worst a hand edit during a sweep that Save left out.
+- Three small ones are in 1.0.0 as well, which was not changed.
+- **Not run:** listening, a packaged app, any real device.
+- **Next:** Chris's hands-on list for 1.0.0. The `1.1.0-dev.33` and `dev.35` test builds have none of these five fixes.
+
+# Night 35: the 1.0 fixes in 1.1, and a review of 1.1 (12-31-2026)
+
+Details: [docs/NIGHT35_SPEC.md](docs/NIGHT35_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+
+- 1.1 had the same save bugs Night 34 fixed in 1.0.0. The 1.0 branch is merged in (`4c784b2`).
+- The review of 1.1's new code found no new bug that loses work. The web suite never ran the new save checks; it does now.
+- New test build: `1.1.0-dev.35`, with PR #49. Installed upgrade and rollback: nothing lost.
+- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+- **Next:** Chris's hands-on lists, 1.0.0 first.
+
+# Night 36: the last save gaps in 1.1 (12-31-2026)
+
+Details: [docs/NIGHT36_SPEC.md](docs/NIGHT36_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+
+- Work is kept when its track is replaced: just before a switch, during a mix, and when the same track is picked again. Quitting asks
+  about a recorded take that isn't in a file (`2be594e`).
+- New test build: `1.1.0-dev.36`, with PR #49.
+- **1.0.0 has the first three problems too.** Fixed there on Night 37.
+- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+
+# Night 37: 1.1 brought up to date (01-01-2027)
+
+Details: [docs/NIGHT37_TEST_BUILD.md](docs/NIGHT37_TEST_BUILD.md). Nothing tagged, published, deployed or merged into `main`.
+
+- Every 1.1 fix is on one branch (PR #52), and in one test build, `1.1.0-dev.38`. `dev.36` and `dev.37` each lacked some.
+  Installed, upgraded and rolled back: nothing lost.
+- The MCP's 1.1 has 1.0.0's Night 36 fixes (its PR #23).
+- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+- **Next:** Chris's hands-on lists, 1.0.0 first.
+
+# Night 37: the save fixes in 1.0.0 (01-01-2027)
+
+Details: [docs/NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- 1.0.0 now keeps work when its track is replaced, and asks about a recorded take on quit.
+- A 30-minute desktop export could still run out of memory after the whole render (Night 34's fix wasn't enough). The
+  file is now copied straight to disk.
+- 1.0.0 is now `b445d9e`, build
+  `0d8c218892b3`; the Night 32 and Night 34 packages must not be released.
+- The MCP's 1.0.0 is paired with the new build.
+- **Next:** Chris's hands-on list with the Night 37 release folder, then the runbook.
+
+## The MCP's 1.0.0 repacked (01-01-2027)
+
+- Seven fixes to the MCP server's own code, from its Night 36 review (chrislanejones/bckgrnd-msc-mcp#22), are in its 1.0.0
+  (`91d6e5f`). Only the MCP package changed: `e6cf2d8d…` is now `410a3cbf…`. The app's files are the same.
+
+## The runbook rehearsed (Night 40, 01-02-2027)
+
+- Every command of the [1.0 runbook](docs/releases/1.0-runbook.md) was run on throwaway copies, with a local npm registry. Four things
+  would have stopped it: both pull requests are drafts, step 3 needs the app's packages installed, a leftover build in `public/` fails
+  the web check, and a new clone isn't linked to the Netlify site. The runbook covers them now. The packages didn't change.
+
+# Night 38: recorded takes, and the small leftovers in 1.1 (01-01-2027)
+
+Details: [docs/NIGHT38_SPEC.md](docs/NIGHT38_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+
+- Recording over a take that is in no file asks first. A take made into an arrangement is asked about once, and not at all when that is
+  saved (`aebd267`).
+- New test build: `1.1.0-dev.38`, with PR #49. 1.0.0 isn't touched.
+- 1.1's MCP needs a resync before 1.1 is released.
+- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+
+# Night 39: 1.1 on one branch again (01-01-2027)
+
+Details: [docs/NIGHT39_SPEC.md](docs/NIGHT39_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+
+- #47 now has every 1.1 fix: #49, #51 and #52 are merged into its branch (`fc506ec`). 1.1 work goes there only.
+- New test build: `1.1.0-dev.39`. It replaces both builds called `dev.38`, which each lacked some fixes.
+- The MCP's 1.1 is resynced on its own branch.
+- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+- **Next:** Chris's hands-on lists, 1.0.0 first.
+
+# Night 40: the release rehearsed (01-02-2027)
+
+Details: [docs/NIGHT40_SPEC.md](docs/NIGHT40_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+
+- The 1.0 runbook ran from start to finish on throwaway copies, after corrections. The 1.0.0 packages didn't change.
+- 1.1 lands on a released 1.0 without conflicts, in both repos. The order is in the record.
+- **Next:** Chris's 1.0 hands-on list, then the runbook.
+
+# Night 41: a new take while an arrangement is open (01-02-2027)
+
+Details: [docs/NIGHT41_SPEC.md](docs/NIGHT41_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+
+- A new take can be arranged while an arrangement is open, and an arrangement can be closed. Both ask before unsaved work goes.
+- Closing or replacing an arrangement that plays stops the music (`898aed0`).
+- New test build: `1.1.0-dev.40`. It replaces `dev.39`. 1.0.0 and the MCP aren't touched.
+- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+- **Next:** Chris's hands-on lists, 1.0.0 first.
+
+# Night 42: 1.1's release papers (01-02-2027)
+
+Details: [docs/NIGHT42_SPEC.md](docs/NIGHT42_SPEC.md). Documents only. Nothing tagged, published, deployed or merged into `main`.
+
+- Drafts of 1.1's release notes and runbook, and the MCP's 1.1 record. What needs the real build says `FILL-IN`.
+- New check: a website that goes back from 1.1 to 1.0.0 loses no work.
+- `1.1.0-dev.40` is still the test build.
+- **Next:** Chris's hands-on lists, 1.0.0 first.
+
+## Sidechain listening kit (Night 43, 01-02-2027)
+
+`tools/make-sidechain-listening.mjs` makes one offline page for choosing the sidechain's presets
+by ear: three tracks, Off, the four presets and three Deep Pump candidates, equally loud. The
+first version used a stretch where Warehouse has no kick for half the clip; the tool now refuses
+such a stretch. No change to the app, engine or presets. Not listened to yet.
+[NIGHT43_SPEC.md](docs/NIGHT43_SPEC.md).
+
+## The sidechain's dip, drawn (Night 44, 01-02-2027)
+
+The Side tab has a Dip row: one bar of the gain the engine reports, and how far the music is still
+down when the next kick lands (3.0 dB for Deep Pump on Warehouse, as measured offline). The audio
+thread sends four readings a frame instead of one; the engine is the same, so the MCP needs nothing.
+Test build `1.1.0-dev.41` replaces `dev.40`. Presets wait for the owner's picks.
+[NIGHT44_SPEC.md](docs/NIGHT44_SPEC.md).

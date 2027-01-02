@@ -39,6 +39,7 @@ import { ControlLabel, Fader, PerformancePad, Segmented, StatusIndicator, useRan
 import { CompressorRack } from './CompressorRack';
 import { Knob } from './Knob';
 import { LoudnessReadout } from './LoudnessReadout';
+import type { SettingView } from './settingRack';
 import { SidechainRack } from './SidechainRack';
 import { useKnobDragSetting, type KnobDrag } from './knobPrefs';
 
@@ -62,6 +63,8 @@ const OUTPUT_KEY = 'bckgrnd-msc:output-open';
 /** The compressor's Advanced row: a viewer preference too, folded until chosen. */
 const COMP_ADVANCED_KEY = 'bckgrnd-msc:compressor-advanced-open';
 const SIDECHAIN_ADVANCED_KEY = 'bckgrnd-msc:sidechain-advanced-open';
+/** Comp and Side set their main pair with knobs until the matrix is chosen; one choice for both. */
+const MATRIX_KEY = 'bckgrnd-msc:mix-matrix-open';
 
 function readOpen(key: string): boolean {
   try {
@@ -112,6 +115,8 @@ export function Inspector({
   const [outputOpen, setOutputOpen] = useRememberedOpen(OUTPUT_KEY);
   const [compAdvancedOpen, setCompAdvancedOpen] = useRememberedOpen(COMP_ADVANCED_KEY);
   const [sidechainAdvancedOpen, setSidechainAdvancedOpen] = useRememberedOpen(SIDECHAIN_ADVANCED_KEY);
+  const [matrixOpen, setMatrixOpen] = useRememberedOpen(MATRIX_KEY);
+  const settingView = { view: matrixOpen ? 'matrix' : 'knobs', onView: (v: SettingView) => setMatrixOpen(v === 'matrix') } as const;
   return (
     <div className="inspector-body">
       {/* The tabs, then the panel's one setting as a header action, so the rack below
@@ -135,11 +140,11 @@ export function Inspector({
         <MasterRack inst={inst} outputOpen={outputOpen} onOutputOpen={setOutputOpen} />
       ) : tab === 'dynamics' ? (
         <>
-          <CompressorRack inst={inst} advancedOpen={compAdvancedOpen} onAdvancedOpen={setCompAdvancedOpen} />
+          <CompressorRack inst={inst} advancedOpen={compAdvancedOpen} onAdvancedOpen={setCompAdvancedOpen} {...settingView} />
           <LoudnessReadout />
         </>
       ) : tab === 'sidechain' ? (
-        <SidechainRack inst={inst} advancedOpen={sidechainAdvancedOpen} onAdvancedOpen={setSidechainAdvancedOpen} />
+        <SidechainRack inst={inst} advancedOpen={sidechainAdvancedOpen} onAdvancedOpen={setSidechainAdvancedOpen} {...settingView} />
       ) : (
         <StemControls
           stem={stem}

@@ -22,6 +22,8 @@ export type RecordingControls = {
   startRecording: () => void;
   stopRecording: () => void;
   clearRecording: () => void;
+  /** The last take has events that are nowhere else. Absent: never asked about. */
+  takeUnsaved?: () => boolean;
 };
 
 const events = (n: number) => `${n} event${n === 1 ? '' : 's'}`;
@@ -41,6 +43,10 @@ export function RecordToggle({ recording, children }: { recording: RecordingCont
       : state === 'stopped'
         ? `Take stopped · ${events(count)} · press to record a new take`
         : 'Record the performance: scenes, fills and Rises as applied';
+  const start = () => {
+    if (recording.takeUnsaved?.() && !window.confirm(`Your last take (${events(count)}) isn't saved as a file.\n\nRecord a new take anyway and lose it? Choose Cancel, then Export in Take events, to keep it.`)) return;
+    recording.startRecording();
+  };
   return (
     <div className="record" data-state={state}>
       <button
@@ -49,7 +55,7 @@ export function RecordToggle({ recording, children }: { recording: RecordingCont
         aria-pressed={state === 'recording'}
         aria-label={name}
         title={title}
-        onClick={state === 'recording' ? recording.stopRecording : recording.startRecording}
+        onClick={state === 'recording' ? recording.stopRecording : start}
       >
         <span className="record-dot" aria-hidden="true" />
         <span className="record-word" aria-hidden="true">

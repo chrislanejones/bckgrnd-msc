@@ -1066,8 +1066,15 @@ body {
   display: none;
 }
 
+/* Save, Open and Close are their icons until the row has room for the words and the status line. */
+@media (max-width: 1179.98px) {
+  .arrangement-tools .arrangement-action-text {
+    display: none;
+  }
+}
+
 /* The phone: two rows, the status line under them (Mobile Night 4). Compose above
-   (Play, Scene, Fill, Snap), edit below (Duplicate, Delete, Undo, Redo, Save, Open).
+   (Play, Scene, Fill, Snap), edit below (Duplicate, Delete, Undo, Redo, Save, Open, Close).
    One sideways-scrolling row put Snap, Undo and Redo past the edge at 393px; a free
    wrap made three rows that covered the lanes. Snap becomes one native picker, Save
    and Open their icons, and the keyboard-shortcut help goes (no keyboard). */
@@ -1100,7 +1107,8 @@ body {
   }
 
   /* Scoped so they outrank the base rules for these, which come later in the file. */
-  .arrangement-tools .arrangement-sep-group,
+  /* No separators in the second row: its seven 44px buttons just fit a 360px phone. */
+  .arrangement-tools .arrangement-row-break ~ .arrangement-sep,
   .arrangement-tools .arrangement-snap.segmented {
     display: none;
   }
@@ -1134,7 +1142,6 @@ body {
 
   /* Snap's word goes (the menu keeps its name): Play, three inserts and Snap in 336px. */
   .arrangement-snap-compact .arrangement-snap-label,
-  .arrangement-tools .arrangement-action-text,
   .arrangement-tools .arrangement-help-toggle {
     display: none;
   }
@@ -2040,6 +2047,40 @@ body {
   }
 }
 
+/* The one-row bar at 1180-1439px, measured in every state: touch sizes and a finished
+   take's Clear button each need more than it has, and Panic paid for it by running off the
+   right edge. Room comes from the gaps first; with a take, the save status is its icon
+   (as at 900-1279); on touch with a take, the tempo rides under the track name too. */
+@media (min-width: 1180px) and (max-width: 1439.98px) {
+  .transport:has(.record-clear) {
+    column-gap: 0.6875rem;
+  }
+
+  .transport:has(.record-clear) .save-status-icon {
+    display: block;
+  }
+
+  .transport:has(.record-clear) .save-status .status-text {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) and (min-width: 1180px) and (max-width: 1439.98px) {
+  .transport {
+    column-gap: 0.6875rem;
+  }
+
+  .transport:has(.record-clear) .tempo-readout {
+    display: none;
+  }
+
+  .transport:has(.record-clear) .now-sub-bpm {
+    display: inline;
+    color: var(--color-fg);
+    font-weight: 600;
+  }
+}
+
 /* Inside the Record cell the chips sit closer than the cell's own gap. */
 .record {
   gap: var(--space-1);
@@ -2502,7 +2543,7 @@ body {
   box-shadow: var(--state-held-glow);
 }
 
-.pad[aria-pressed="true"] /* A label with a glyph lays out as one flex line no taller than the text, and the glyph
+/* A label with a glyph lays out as one flex line no taller than the text, and the glyph
    takes no pointer events, so a press always lands on the pad's own label. */
 .pad-label:has(.pad-icon) {
   display: inline-flex;
@@ -2522,10 +2563,6 @@ body {
   height: 0.75rem;
 }
 
-.pad-hint {
-  opacity: 0.8;
-}
-
 .pad-label {
   font-size: 0.8125rem;
   font-weight: 700;
@@ -2539,6 +2576,11 @@ body {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   opacity: 0.6;
+}
+
+/* The ink on a held pad needs more than the resting 0.6 to read. */
+.pad[aria-pressed="true"] .pad-hint {
+  opacity: 0.8;
 }
 
 /* Status: a dot and words, one per state in the stem vocabulary. */
@@ -3936,6 +3978,136 @@ body {
   line-height: 1.3;
 }
 
+/* The note, and Knobs or Matrix beside it (Night 29). The note's two lines are held, so a
+   preset change never moves the controls. */
+.setting-view {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: calc(2 * 1.3 * var(--text-label));
+}
+
+.setting-view > .segmented-block {
+  flex: none;
+}
+
+/* A matrix (Night 29): row names, then four cells across. The lit cell is filled acid with
+   a larger dot, its row and column tinted, so its place reads without the color. */
+.matrix-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.matrix-axis {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.matrix-axis-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.matrix-axis-value {
+  color: var(--color-fg);
+  font-weight: 700;
+}
+
+.matrix {
+  display: grid;
+  gap: 3px;
+}
+
+.matrix-row {
+  display: grid;
+  grid-template-columns: 3.25rem repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 3px;
+}
+
+.matrix-head,
+.matrix-corner {
+  font-size: var(--text-label);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.matrix-head {
+  color: var(--color-muted);
+}
+
+.matrix-head[role="columnheader"] {
+  text-align: center;
+}
+
+.matrix-head[data-on="yes"] {
+  color: var(--color-fg);
+  font-weight: 800;
+}
+
+.matrix-cell {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 1.75rem;
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+  color: var(--color-muted);
+}
+
+.matrix-cell[data-line="yes"] {
+  background: var(--state-active-tint);
+}
+
+.matrix-cell:not(:disabled):hover {
+  border-color: color-mix(in srgb, var(--color-acid) 40%, var(--color-line));
+}
+
+.matrix-cell[aria-selected="true"] {
+  border-color: var(--color-acid);
+  background: var(--color-acid);
+  color: var(--color-acid-ink);
+}
+
+.matrix-dot {
+  width: 0.25rem;
+  height: 0.25rem;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.matrix-cell[aria-selected="true"] > .matrix-dot {
+  width: 0.625rem;
+  height: 0.625rem;
+}
+
+.matrix[aria-disabled="true"] {
+  opacity: 0.4;
+}
+
+.matrix-cell:disabled {
+  cursor: not-allowed;
+}
+
+/* Bypassed, the pair is still shown, but nothing is on: no acid. */
+.matrix-cell:disabled[aria-selected="true"] {
+  border-color: var(--color-muted);
+  background: var(--color-muted);
+}
+
 .comp-meter {
   display: grid;
   grid-template-columns: auto 1fr 4.2rem;
@@ -4024,6 +4196,18 @@ body {
     width: var(--control-md);
     height: var(--control-md);
   }
+
+  .matrix-cell {
+    min-height: var(--control-md);
+  }
+}
+
+/* With a mouse the switch stands no taller than the note's two lines. */
+@media (pointer: fine) and (min-width: 900px) {
+  .setting-view .segment {
+    min-height: 1.5rem;
+    padding-block: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4058,8 +4242,43 @@ body {
   align-items: center;
 }
 
-.inspector-sidechain .comp-meter {
+.inspector-sidechain .comp-meter,
+.pump {
   grid-template-columns: 2.4rem 1fr 4.2rem;
+}
+
+/* The dip over one bar (Night 44), hanging from the top as the gain does: one more meter
+   row, taller. The canvas draws in its own colours: the curve, the beats, the line. */
+.pump {
+  display: grid;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.pump-trace {
+  width: 100%;
+  height: 2.25rem;
+  border: 0 solid var(--color-line);
+  border-radius: 0.35rem;
+  outline: 0 solid var(--color-fg);
+  background: color-mix(in srgb, var(--color-line) 45%, transparent);
+  color: var(--color-warn);
+}
+
+.pump-value {
+  display: grid;
+  text-align: end;
+}
+
+.pump-caption {
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.pump[data-enabled="false"] .comp-meter-value {
+  color: var(--color-muted);
 }
 
 /* Echo, with a mouse: the six divisions stand in the rack's third column, beside

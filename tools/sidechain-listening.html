@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sidechain listening</title>
+<style>
+:root { --bg:#0b0c0e; --card:#14161a; --line:#2a2d33; --text:#f1f3f0; --dim:#a3a8a0; --acid:#c6f54b; --ink:#11140a; color-scheme:dark; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 system-ui,sans-serif; }
+main { max-width:860px; margin:0 auto; padding:24px 16px 48px; }
+h1 { font-size:1.5rem; margin:0 0 4px; }
+p { margin:0; color:var(--dim); }
+button { font:inherit; color:inherit; background:none; border:1px solid var(--line); border-radius:999px; min-height:44px; padding:0 18px; cursor:pointer; }
+button:hover { border-color:var(--dim); }
+button[aria-pressed=true] { background:var(--acid); border-color:var(--acid); color:var(--ink); font-weight:600; }
+:focus-visible { outline:2px solid var(--acid); outline-offset:2px; }
+.bar { position:sticky; top:0; z-index:1; display:flex; flex-wrap:wrap; gap:8px; padding:16px 0; background:var(--bg); }
+.bar .gap { flex:1; }
+#play { min-width:96px; font-weight:600; }
+ol { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+li { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:10px 12px; }
+li.on { border-color:var(--acid); }
+.pick { display:grid; grid-template-columns:28px minmax(0,1fr); text-align:left; border:0; border-radius:10px; padding:4px; align-items:center; }
+.pick[aria-pressed=true] { background:none; color:inherit; }
+.pick b { color:var(--dim); font-weight:600; }
+.pick[aria-pressed=true] b, .pick[aria-pressed=true] .name { color:var(--acid); }
+.name { display:block; font-weight:600; }
+.about { display:block; color:var(--dim); font-size:.875rem; font-weight:400; }
+.say { display:flex; gap:6px; }
+.say button { padding:0 12px; font-size:.875rem; }
+canvas { grid-column:1/-1; width:100%; height:44px; display:block; }
+.blind canvas, .blind .about { display:none; }
+textarea { width:100%; min-height:72px; margin:6px 0 10px; padding:10px 12px; font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:12px; }
+label { display:block; margin-top:20px; font-weight:600; }
+#said { margin-left:10px; }
+@media (max-width:600px) { li { grid-template-columns:1fr; } .say button { flex:1; } .bar { padding:10px 0; } .bar .gap { display:none; } .bar button { padding:0 12px; } #tracks { order:1; width:100%; } #tracks button { flex:1; } }
+</style>
+<main>
+  <h1>Sidechain listening</h1>
+  <p>Every version is equally loud. Switch while it plays; the music keeps its place. Keys 1 to 8 pick, Space plays.</p>
+  <div class="bar"><button id="play" aria-pressed="false">Play</button><span id="tracks" role="group" aria-label="Track" style="display:flex;flex-wrap:wrap;gap:8px"></span><span class="gap"></span><button id="blind" aria-pressed="false">Hide names</button></div>
+  <ol id="list"></ol>
+  <label for="notes">Anything else you hear</label>
+  <textarea id="notes"></textarea>
+  <button id="copy">Copy my picks</button><span id="said" role="status"></span>
+</main>
+<script>
+const DATA = /*DATA*/null;
+const $ = (id) => document.getElementById(id);
+const KEY = `sidechain-listening-${DATA.engine}`;
+const WORDS = ['Good', 'Too much', 'Too little'];
+let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch {}
+const said = saved.said ?? {}; $('notes').value = saved.notes ?? '';
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ said, notes: $('notes').value })); } catch {} };
+let track = DATA.tracks[0], order = DATA.variants.map((v) => v.id), pick = 'off', blind = false, ctx = null, live = null, turn = 0;
+const buffers = {};
+
+async function load(t) {
+  return buffers[t.id] ??= Promise.all(t.clips.map((c) => ctx.decodeAudioData(Uint8Array.from(atob(c.audio), (x) => x.charCodeAt(0)).buffer)));
+}
+function halt() { if (!live) return; for (const v of Object.values(live.voices)) v.source.stop(); live = null; }
+async function start() {
+  const mine = ++turn;
+  ctx ??= new AudioContext();
+  $('said').textContent = 'Loading…';
+  try {
+    await ctx.resume();
+    const t = track, sounds = await load(t);
+    if (mine !== turn) return;
+    halt();
+    const at = ctx.currentTime + 0.05, voices = {};
+    sounds.forEach((buffer, i) => {
+      const source = new AudioBufferSourceNode(ctx, { buffer, loop: true, loopEnd: t.seconds }), gain = new GainNode(ctx, { gain: t.clips[i].id === pick ? 1 : 0 });
+      source.connect(gain).connect(ctx.destination); source.start(at); voices[t.clips[i].id] = { source, gain };
+    });
+    live = { at, voices }; $('said').textContent = ''; shown(); requestAnimationFrame(draw);
+  } catch { $('said').textContent = 'This browser can\'t play the clips. Try Firefox or Chrome.'; }
+}
+function stop() { turn++; halt(); $('said').textContent = ''; shown(); drawAll(); }
+function choose(id) {
+  pick = id;
+  if (live) for (const [k, v] of Object.entries(live.voices)) { v.gain.gain.cancelScheduledValues(ctx.currentTime); v.gain.gain.setTargetAtTime(k === id ? 1 : 0, ctx.currentTime, 0.006); }
+  shown(); drawAll();
+}
+const nameOf = (id, i) => (blind ? `Version ${String.fromCharCode(65 + i)}` : DATA.variants.find((v) => v.id === id).name);
+function button(text, pressed, run) { const b = document.createElement('button'); b.textContent = text; b.setAttribute('aria-pressed', pressed); b.onclick = run; return b; }
+function build() {
+  document.body.classList.toggle('blind', blind);
+  $('tracks').replaceChildren(...DATA.tracks.map((t) => { const b = button(t.name, t === track, () => { track = t; build(); if (live) void start(); }); return b; }));
+  $('list').replaceChildren(...order.map((id, i) => {
+    const li = document.createElement('li'); li.dataset.id = id;
+    const b = button('', false, () => choose(id)); b.className = 'pick';
+    const n = document.createElement('b'), box = document.createElement('span'), name = document.createElement('span'), about = document.createElement('span');
+    n.textContent = i + 1; name.className = 'name'; name.textContent = nameOf(id, i); about.className = 'about'; about.textContent = DATA.variants.find((v) => v.id === id).about;
+    box.append(name, about); b.append(n, box);
+    const say = document.createElement('span'); say.className = 'say'; say.setAttribute('role', 'group'); say.setAttribute('aria-label', `Your verdict on ${nameOf(id, i)}`);
+    for (const w of WORDS) say.append(button(w, false, () => { const k = `${track.id}/${id}`; if (said[k] === w) delete said[k]; else said[k] = w; save(); shown(); }));
+    li.append(b, say);
+    if (track.clips.find((c) => c.id === id).curve) { const c = document.createElement('canvas'); c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'How far the music is turned down over the clip'); li.append(c); }
+    return li;
+  }));
+  shown(); drawAll();
+}
+function shown() {
+  $('play').textContent = live ? 'Stop' : 'Play'; $('play').setAttribute('aria-pressed', !!live);
+  for (const li of $('list').children) {
+    const on = li.dataset.id === pick; li.classList.toggle('on', on); li.querySelector('.pick').setAttribute('aria-pressed', on);
+    for (const b of li.querySelectorAll('.say button')) b.setAttribute('aria-pressed', said[`${track.id}/${li.dataset.id}`] === b.textContent);
+  }
+}
+/** The gain over the clip: 0 dB along the top, 12 dB of ducking at the bottom. */
+function drawAll() {
+  if (blind) return;
+  const place = live ? Math.max(0, ctx.currentTime - live.at) % track.seconds / track.seconds : -1;
+  for (const li of $('list').children) {
+    const c = li.querySelector('canvas'); if (!c) continue;
+    const w = c.clientWidth * devicePixelRatio, h = c.clientHeight * devicePixelRatio; if (!w) continue;
+    if (c.width !== Math.round(w)) { c.width = Math.round(w); c.height = Math.round(h); }
+    const g = c.getContext('2d'), curve = track.clips.find((x) => x.id === li.dataset.id).curve, on = li.dataset.id === pick;
+    g.clearRect(0, 0, w, h); g.beginPath(); g.moveTo(0, 0);
+    curve.forEach((v, i) => g.lineTo((i + 0.5) / curve.length * w, -v / 12.5 * h));
+    g.lineTo(w, 0); g.closePath(); g.fillStyle = on ? '#c6f54b66' : '#a3a8a033'; g.fill();
+    if (on && place >= 0) { g.fillStyle = '#f1f3f0'; g.fillRect(place * w, 0, 2 * devicePixelRatio, h); }
+  }
+}
+function draw() { if (!live) return; drawAll(); requestAnimationFrame(draw); }
+$('play').onclick = () => (live ? stop() : void start());
+$('blind').onclick = () => {
+  blind = !blind; order = DATA.variants.map((v) => v.id);
+  if (blind) { for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } choose(order[0]); }
+  $('blind').textContent = blind ? 'Show names' : 'Hide names'; $('blind').setAttribute('aria-pressed', blind); build();
+};
+$('notes').oninput = save;
+$('copy').onclick = async () => {
+  const lines = ['Sidechain picks:'];
+  for (const t of DATA.tracks) { const x = DATA.variants.filter((v) => said[`${t.id}/${v.id}`]).map((v) => `${v.name}: ${said[`${t.id}/${v.id}`]}`); if (x.length) lines.push(`${t.name}. ${x.join('; ')}`); }
+  if ($('notes').value.trim()) lines.push(`Notes: ${$('notes').value.trim()}`);
+  if (lines.length === 1) { $('said').textContent = 'Nothing picked yet.'; return; }
+  try { await navigator.clipboard.writeText(lines.join('\n')); $('said').textContent = 'Copied. Paste it to Claude.'; }
+  catch { $('notes').value = lines.join('\n'); $('notes').select(); $('said').textContent = 'Couldn\'t copy. It\'s in the box above; copy it there.'; }
+};
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'TEXTAREA' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === ' ') { e.preventDefault(); $('play').click(); }
+  const n = Number(e.key); if (n >= 1 && n <= order.length) choose(order[n - 1]);
+});
+addEventListener('resize', drawAll);
+build();
+</script>
+</html>

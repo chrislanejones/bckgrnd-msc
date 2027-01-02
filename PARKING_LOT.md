@@ -279,6 +279,16 @@ not. Things to settle before or while building it:
   400 ms and is written when the page hides or goes away, but the write hashes first,
   so a browser that closes at once can cut it short. A browser crash inside the 400 ms
   loses that one edit. Saved work isn't affected.
+- **Left from the Night 34 review.** With one project in two windows, the
+  recovery copy belongs to whichever has the higher revision, and the other window is only told while it is behind. Two
+  projects saved as the same file both keep updating it (the last one is kept as `.bak`).
+- ~~**Left from the Night 38 work:** a new take couldn't be arranged while an arrangement was open, and there was no Close.~~ Done on
+  Night 41.
+- **1.0.0 only, harmless.** An arrangement export's note says "2 start settings this app doesn't know were left out", and
+  `verify-suite.mjs` leaves its PHP server on port 8080 (`pkill -f 127.0.0.1:8080` before the next run). Both are fixed in 1.1.
+- **Left from the Night 35 review.** With PR #49, a stem export's leftover files after a desktop crash are only cleaned up when
+  the app gets the same local port again (it normally does). In `engine-core/src/loudness.rs`, the comment for `read_into` sits
+  on `finish`; moving it would change nothing but the engine's hashes, so it waits for the next engine change.
 - **A file opened on desktop isn't tied to Save.** Save keeps a file current only after
   Save As. A project brought in with Import stays an app copy, and its original file is
   left alone. That matches the "Import" label, but the desktop File menu calls the same
@@ -1110,8 +1120,6 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   passed). (UI)
 - **Knob Reset was 20 px with a mouse.** It now has a 24 px hit area everywhere (invisible
   `::before`), the WCAG 2.2 minimum the 1.1 plan asks for. Its look is unchanged. (UI)
-- **`build:static` on PHP 8.3 rewrote `basement.json` again** (Night 21's item). A guard in
-  `build-static` that refuses PHP < 8.4 would end this. (build)
 - **The repository's Playwright pins a newer headless shell than the cloud image ships.**
   The checks ran with `PLAYWRIGHT_CHROMIUM=/opt/pw-browsers/chromium`; the suite already
   honours it. (environment)
@@ -1121,7 +1129,8 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **The sidechain presets have not been listened to.** They are the plan's values with a
   measured threshold. On four-to-the-floor tracks Deep Pump doesn't fully recover between kicks
   (median 1.5–3 dB down; Warehouse at times about 7.5). If that sounds held down rather than pumping,
-  shorten its release first. (sound)
+  shorten its release first. Night 43 made a page for choosing, with three shorter or lighter
+  candidates: [NIGHT43_SPEC.md](docs/NIGHT43_SPEC.md). (sound)
 - **1.1 has moved the project format twice before release** (v6, v7). The owner can fold
   both into v6 while no 1.1 file matters; after release it's too late. (release)
 - **The built-in pump has no control** and adds to the sidechain. A listener who wants only the
@@ -1129,8 +1138,6 @@ interruptions, locking and touch remain open until the Pixel 5 run.
 - **During a Beat Repeat the meters show the music underneath**, not the loop you hear. In the
   guide; a meter on the captured loop would need its own capture. (UI)
 - **The MCP has no input for the sidechain**, as for the compressor. (MCP)
-- **`verify-ui.mjs` takes about 12 minutes** and is most of the desktop suite. Splitting it by
-  screen size would let it run in parallel. (tests)
 - **`acid`, `kettle` and `warehouse`** are good tracks for the listening pass: fast, sparse and
   long-tailed kicks. (sound)
 
@@ -1176,20 +1183,49 @@ interruptions, locking and touch remain open until the Pixel 5 run.
   Off. Makeup gain would change every project that uses them. (sound, owner)
 - **Deep Pump holds the bass down between kicks** on fast tracks: about −3 dB on Ravetape, Acid Line,
   Tunnel and Warehouse. Listen before changing the release. (sound, owner)
-- **The first kick of an export ducks slightly less than it does live**, because the compressor and
-  sidechain fade in over about 10 ms on a new engine. Fixing it changes exported bytes. (engine)
-- **Ten minutes of stems takes about 2 GB of browser memory** until it is saved. A computer or phone
-  with little memory may not manage it; no phone was tried. (hardware)
-- **The menu entry of the `.deb` has an empty link type** (`MimeType=x-scheme-handler/;`), from
-  NativePHP. It works, but a stricter desktop could refuse it. `prepare-native` could remove it. (packaging)
-- **The hosting image still has no variation catalog**, so its build id differs from the packages'. As
-  in rc.5. (packaging)
-- **An MCP server that is killed outright** while writing stems leaves a hidden `.bckgrnd-` folder beside
-  the destination. Cancelling cleans up. (tools)
-- **Three MCP audio tests can time out at 5 s** on a very busy machine. (tests)
-- **On a wide touch screen the transport runs off the right edge**, by 4 px at 1180 wide and 16 px at
-  1280: the touch sizes don't quite fit the desktop row. Older than 1.1; a mouse doesn't show it. (layout)
+- Fixed 12-31-2026: ten minutes of stems took about 2 GB of browser memory. It waits on disk now
+  ([STEM_EXPORT_MEMORY.md](docs/STEM_EXPORT_MEMORY.md)). A phone still has to be tried. (hardware)
+- **A long arrangement's single WAV still waits in memory**, about 12 MB a minute. The same storage
+  would do; it was left alone. (export)
 - **`native:build` ends with an electron-builder error and still exits 0**: it writes auto-update info,
   which is off here. Both Linux files are finished by then. Read its log, not its exit code. (packaging)
 - **Two copies started in the same second can pick the same PHP port**, and one stays closed. Seen only
   with two users in a test. (desktop)
+- Fixed on Night 29: the first kick of an export, the empty link type in the `.deb`, the hosting
+  image's build id, the MCP's leftover folder and its test timeouts.
+
+## Found on Night 29: the open items (12-30-2026)
+
+- **A new engine's first kick isn't quite a long-idle one's**, by up to 0.03 of full scale, with
+  every effect off. The built-in glue starts at −120 dB and silence settles it at −180. It is 1.0's
+  sound, and changing it changes every export. (sound, no action)
+- **A fade never quite arrives.** In 32-bit numbers a glide to −30 dB stops about 0.001 dB short.
+  Fades to zero do arrive, so Off is exact. Inaudible. (engine, no action)
+- **The MCP carries the variation catalog without using or checking it.** `sync-engine` copies the
+  whole library folder, and the manifest no longer lists that part. Leave it out at a later sync.
+  (tools)
+
+## Found on Night 29: the mix matrix, 1.1 (12-30-2026)
+
+- **The matrix cells were chosen on paper.** Each is a valid setting; none was picked by ear. (sound, owner)
+- **On phones the matrix view scrolls in its sheet**, by 20 px at 390×844 and 84 px at 360×780. Smaller
+  cells would fit but miss 44 px. (UI)
+- **An Echo matrix** needs a 1/2 time in the contract, or a grid of the times that exist, and a rule for
+  Echo being off. (feature, owner)
+- **A preset's one-line note is hidden in the matrix view**, where the exact values stand instead. It is
+  back under Knobs. (UI)
+
+## Found on Night 31: small bugs (12-30-2026)
+
+- Fixed: the top bar past the right edge at 1180–1439 px (touch, or any take), `build:static` on PHP 8.3,
+  the 12-minute interface check, and PHP servers left behind by the test suite.
+- **At 900 px on a touch screen with a take, the track name is cut short.** The same squeeze as on the
+  phone. (layout)
+
+## Found on Night 35: the review of 1.1 (12-31-2026)
+
+- **Choosing another track in the middle of a sweep can leave an effect knob one sixteenth-note behind the
+  sound.** The next touch corrects it. (UI, small)
+- **Three small bugs fixed in 1.1 are still in 1.0.0**: a false "no recovery copy" warning after opening a revision
+  with the same music as the unsaved work; a name cut through an emoji at 80 characters, which the desktop refuses
+  to save; and on the phone, a long name in wide characters losing its `.wav`. (1.0, owner)

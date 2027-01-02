@@ -761,7 +761,7 @@ export function App() {
                 </div>
                 {/* Echo leads the Loop row (Night 21): a throw out of, or over, a loop.
                     Still momentary, still the same pad; Loop stays latched beside it. */}
-                <div className="deck-pad-row deck-foot">
+                <div className="deck-pad-row deck-foot" role="group" aria-label="Echo and loop">
                   <PerformancePad
                     label="Echo"
                     hint="throw"

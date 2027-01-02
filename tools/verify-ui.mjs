@@ -7,7 +7,9 @@
  * open and close, and the phone views show one view at a time. The Night 3 section holds
  * the scene strip, Fill, held effects, Compare A/B and Panic to docs/NIGHT3_PROTOCOL.md.
  *
- * Usage: node tools/verify-ui.mjs [baseUrl]
+ * Usage: node tools/verify-ui.mjs [baseUrl] [--only layout,rise,...]
+ * Everything runs by default. --only picks parts (PARTS below), so the suite can run them
+ * side by side; a name that isn't a part is an error, never a quiet pass.
  * Set PLAYWRIGHT_CHROMIUM to a Chromium binary if Playwright's own is not installed.
  */
 
@@ -26,6 +28,16 @@ const executablePath =
   process.env.PLAYWRIGHT_CHROMIUM && existsSync(process.env.PLAYWRIGHT_CHROMIUM)
     ? process.env.PLAYWRIGHT_CHROMIUM
     : undefined;
+
+const PARTS = ['layout', 'rise', 'fills', 'repeat', 'recording', 'drawer', 'arrangement', 'export'];
+const onlyAt = process.argv.indexOf('--only');
+const only = onlyAt > 0 ? (process.argv[onlyAt + 1] ?? '').split(',') : PARTS;
+const unknown = only.filter((p) => !PARTS.includes(p));
+if (unknown.length) {
+  console.error(`unknown part: ${unknown.join(', ') || '(none given)'}. Parts: ${PARTS.join(', ')}`);
+  process.exit(2);
+}
+const runs = (part) => only.includes(part);
 
 const failures = [];
 function check(name, ok, detail) {
@@ -73,6 +85,7 @@ const visible = (page, selector) =>
   }, selector);
 
 try {
+  if (runs('layout')) {
   // ---- Every width: no sideways scroll, the transport is on screen. ----------
   for (const [name, w, h] of [
     ['desktop', 1440, 900],
@@ -120,6 +133,42 @@ try {
     const toggle = page.getByRole('button', { name: 'Hide the inspector' });
     const expected = width < 1180 && width >= 900;
     check(`${width}px: the inspector toggle is ${expected ? 'there' : 'not needed'}`, (await toggle.count()) === (expected ? 1 : 0));
+    await page.close();
+  }
+
+  // The same bar in its widest states: touch sizes, and a finished take's Clear button.
+  for (const hasTouch of [false, true]) {
+    const { page } = await open(1440, 820, { hasTouch });
+    const kind = hasTouch ? 'touch' : 'mouse';
+    const fits = async (state) => {
+      const bad = [];
+      for (const width of [1600, 1440, 1439, 1380, 1366, 1365, 1300, 1280, 1279, 1240, 1200, 1180, 1179, 1024]) {
+        await page.setViewportSize({ width, height: 820 });
+        await page.waitForTimeout(60);
+        const r = await page.evaluate(() => {
+          const boxes = [...document.querySelector('.transport').children].map((el) => el.getBoundingClientRect()).filter((b) => b.width).sort((a, b) => a.left - b.left);
+          const title = document.querySelector('.now-title .truncate');
+          return {
+            past: Math.round(boxes.at(-1).right - (innerWidth - 12)),
+            overlap: boxes.some((b, i) => i > 0 && b.left < boxes[i - 1].right - 1),
+            cut: title.scrollWidth - title.clientWidth,
+          };
+        });
+        if (r.past > 0 || r.overlap || r.cut > 0) bad.push(`${width}: ${JSON.stringify(r)}`);
+      }
+      check(`${kind}, ${state}: the transport fits from 1024 to 1600px`, bad.length === 0, bad.join('; '));
+      await page.setViewportSize({ width: 1440, height: 820 });
+    };
+    await fits('idle');
+    await page.locator('.record-toggle').click();
+    await page.getByRole('button', { name: 'Play the track', exact: true }).click();
+    await page.waitForTimeout(1500);
+    await fits('recording');
+    await page.locator('.record-toggle').click();
+    await page.locator('.record-clear').waitFor();
+    await fits('with a take, playing');
+    await page.getByRole('button', { name: 'Stop the track', exact: true }).click();
+    await fits('with a take, stopped');
     await page.close();
   }
 
@@ -1379,27 +1428,30 @@ try {
     await page.close();
   }
 
+  }
+
   // ---- Rise (Night 7 timed builds), the rest of the contract: tools/verify-ui-rise.mjs.
-  await riseChecks({ open, check });
+  if (runs('rise')) await riseChecks({ open, check });
 
   // ---- Fills (Night 8: Fill at, Fill → Drop, Rise + Fill, prefs): tools/verify-ui-fills.mjs.
-  await fillChecks({ open, check });
+  if (runs('fills')) await fillChecks({ open, check });
 
   // ---- Beat Repeat (Night 10: the held pad, its releases, the division pref): tools/verify-ui-repeat.mjs.
-  await repeatChecks({ open, check });
+  if (runs('repeat')) await repeatChecks({ open, check });
 
   // ---- Performance recording (docs/PERFORMANCE_EVENTS.md): tools/verify-ui-recording.mjs.
-  await recordingChecks({ open, check });
+  if (runs('recording')) await recordingChecks({ open, check });
 
   // ---- The take's events drawer and Fill length's place (Night 11): tools/verify-ui-drawer.mjs.
-  await drawerChecks({ open, check });
+  if (runs('drawer')) await drawerChecks({ open, check });
 
   // ---- The take as a timeline (Night 11B): tools/verify-ui-arrangement.mjs.
-  await arrangementChecks({ open, check });
+  if (runs('arrangement')) await arrangementChecks({ open, check });
 
   // ---- Exporting the arrangement (Night 14): tools/verify-ui-export.mjs.
-  await exportChecks({ open, check });
+  if (runs('export')) await exportChecks({ open, check });
 
+  if (runs('layout')) {
   // ---- Tablet: the library is an overlay opened from the transport. -----------
   {
     const { page } = await open(1024, 768);
@@ -1781,6 +1833,7 @@ try {
     const tabs = await page.locator('.view-tabs').boundingBox();
     check('phone: the view tabs sit at the bottom of the screen', Boolean(tabs && tabs.y + tabs.height <= 844 && tabs.y > 700));
     await page.close();
+  }
   }
 } finally {
   await browser.close();

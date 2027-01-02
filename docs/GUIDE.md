@@ -371,6 +371,7 @@ never turns it on plays exactly as it did in 1.0.
 | Threshold | −60 to 0 dB. Louder than this gets turned down. |
 | Ratio | 1:1 (no compression) to 20:1. |
 | Attack / Release | How fast it clamps down (0.1–100 ms) and lets go (20–1000 ms). |
+| Knobs / Matrix | Set Threshold and Ratio with knobs, or together from a [grid](#knobs-or-matrix-version-11). |
 | Advanced: Knee | 0 dB is a hard knee; up to 12 dB eases in around the threshold. |
 | Advanced: Makeup | 0 to +12 dB back on after compression. The limiter still holds −0.3 dBFS. |
 | Advanced: Mix | How much of the compressed mix is blended with the dry one (Parallel uses 35%). |
@@ -407,9 +408,11 @@ exactly as before. The drums are never turned down.
 | Ducks | **Bass** alone, or **Music**: bass, stab, lead, pad and arp. |
 | Kick meter | How loud the kick reaches the detector. "quiet" when there is none. |
 | GR meter | How far the music is turned down right now. Both show **—** while bypassed. |
+| Dip | The same over one bar, as it happens: deeper is further down. **Still down** is how much of the dip is left when the next kick lands. Near 0 means the music gets all the way back up. Empty while bypassed or stopped. |
 | Amount | The most it may turn down, 0 to 24 dB. |
 | Attack / Release | How fast it dips (0.1–100 ms) and comes back (20–1000 ms). A long release under a fast kick never quite comes back. |
 | Mix | Blends the ducked signal with the original. |
+| Knobs / Matrix | Set Amount and Release with knobs, or together from a [grid](#knobs-or-matrix-version-11). |
 | Advanced: Threshold, Ratio, Knee | How loud the kick must be, and how much of the Amount it earns. |
 | Advanced: Key filter | Takes the lowest notes out of what the detector hears (20–500 Hz). You never hear this filter. |
 
@@ -432,6 +435,26 @@ exactly as before. The drums are never turned down.
 
 Like the compressor, it is saved with the project, undoes, stays when you change tracks,
 and is not changed by scenes, fills, takes or arrangements.
+
+## Knobs or Matrix (version 1.1)
+
+**Comp** and **Side** each have a **Knobs / Matrix** switch. The matrix is a grid of sixteen
+starting points for the two controls that shape the sound most:
+
+| Tab | Down the side | Across the top |
+|---|---|---|
+| Side | Amount: 2, 4, 6, 12 dB | Release: 60, 120, 180, 250 ms |
+| Comp | Threshold: −6, −12, −18, −24 dB | Ratio: 1.5, 2, 4, 8 to 1 |
+
+- Picking a cell sets both values at once, as one undo step. Everything else stays as it was,
+  and the other controls are still knobs beside it.
+- It is the same setting the knobs show. Turn a knob, pick a preset or undo, and the lit cell
+  follows. When a value isn't one of the cells, the corner says **Custom** and the exact
+  values are written beside the switch. Opening the matrix never changes them.
+- While the stage is bypassed the cells are disabled, as the knobs are. Turn it on first.
+- With a keyboard, the arrows, Home and End move between cells without changing the sound, and
+  **Enter** picks. Space is still play and stop.
+- Which view you use is remembered in this browser, for both tabs. It isn't part of a project.
 
 ## Loudness (version 1.1)
 
@@ -489,8 +512,9 @@ sound like the mix.
   the message says by how much.
 - **The desktop app checks for disk space first**, on its own disk and where you save. A long set
   needs the space twice while it saves: up to about 3.2 GB for ten minutes at 48 kHz.
-- **A browser holds the whole set in memory** until it is saved. Ten minutes at 48 kHz took about
-  2 GB in Chromium. Close other tabs first, or export at 44.1 kHz.
+- **In a browser, the set waits on your disk**, in storage only this page can see, until the
+  download has it. That copy goes half an hour later, or the next time you open the app or export
+  after that. In a private window, or with little storage left, it waits in memory instead: up to about 2 GB.
 - Files are 24-bit stereo. The limit is ten minutes of music. Stems are large, about 17 MB a
   minute each, and a phone can save up to 768 MB at once, about five minutes.
 

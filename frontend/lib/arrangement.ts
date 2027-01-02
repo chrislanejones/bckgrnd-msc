@@ -746,7 +746,7 @@ export class ArrangementEditor {
     return this.future.length > 0;
   }
 
-  /** Changed since it was made, opened or last saved. */
+  /** Has something that isn't in a file: changed since it was made, opened or last saved, or loaded as `unsaved`. */
   get dirty(): boolean {
     return this.entry !== null && this.entry.doc !== this.saved;
   }
@@ -756,12 +756,12 @@ export class ArrangementEditor {
     return () => this.listeners.delete(listener);
   }
 
-  /** Start from a document: history cleared, not dirty. */
-  load(doc: Arrangement, notes: string[] = []): void {
+  /** Start from a document: history cleared, and not dirty unless it is `unsaved`: made from work that is in no file. */
+  load(doc: Arrangement, notes: string[] = [], { unsaved = false } = {}): void {
     this.entry = { doc, selection: NONE };
     this.past = [];
     this.future = [];
-    this.saved = doc;
+    this.saved = unsaved ? null : doc;
     this.notes = notes;
     this.emit();
   }

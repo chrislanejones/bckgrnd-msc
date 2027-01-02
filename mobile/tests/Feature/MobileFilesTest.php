@@ -38,7 +38,7 @@ final class MobileFilesTest extends TestCase
 
     public function test_the_project_store_lists_writes_and_refuses_a_stale_revision(): void
     {
-        $this->postJson('/api/mobile/projects/list')->assertOk()->assertExactJson([]);
+        $this->postJson('/api/mobile/projects/list')->assertOk()->assertExactJson(['records' => [], 'unreadable' => []]);
         $this->postJson('/api/mobile/projects/write', ['snapshot' => ['id' => 'x'], 'expectedRevision' => 0])
             ->assertStatus(422);
         $this->postJson('/api/mobile/projects/nope')->assertNotFound();
@@ -135,5 +135,9 @@ final class MobileFilesTest extends TestCase
         $this->assertSame('bckgrnd-export', MobileFileController::safeName('upload.part'));
         $this->assertSame('bckgrnd-export', MobileFileController::safeName('...'));
         $this->assertSame('b-c.wav', MobileFileController::safeName('a/b"c.wav'));
+        $long = MobileFileController::safeName(str_repeat('夜', 60).'-arrangement-r12-stems.zip');
+        $this->assertStringEndsWith('.zip', $long);
+        $this->assertLessThanOrEqual(120, mb_strwidth($long));
+        $this->assertTrue(mb_check_encoding($long, 'UTF-8'));
     }
 }

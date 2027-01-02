@@ -7,6 +7,9 @@
  * works; the project is unchanged. Layout at seven sizes: nothing scrolls sideways or is
  * cut, targets are 24 px with a mouse and 44 px on touch.
  *
+ * The set waits on disk, not in memory (`frontend/lib/scratch.ts`): what is there during and
+ * after an export, a cancelled one, a page that closed, and a browser that can't.
+ *
  * Usage: node tools/verify-ui-stems.mjs [base-url] [--shots <dir>]
  */
 
@@ -138,6 +141,97 @@ async function mix() {
   await context.close();
 }
 
+/** What stem exports have on disk: each folder's files and their sizes. */
+const onDisk = (page) => page.evaluate(async () => {
+  const out = {};
+  try {
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('exports');
+    for await (const [name, dir] of root.entries()) {
+      out[name] = {};
+      for await (const [f, h] of dir.entries()) out[name][f] = (await h.getFile()).size;
+    }
+  } catch { /* no exports yet */ }
+  return out;
+});
+async function scratch() {
+  const { page, errors, context } = await open(1280, 720);
+  // A left-over folder, one from this minute, and one another open page holds.
+  const names = await page.evaluate(async () => {
+    const old = Date.now() - 3_600_000;
+    const names = { left: `${old}-left`, recent: `${Date.now()}-recent`, held: `${old}-held` };
+    const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('exports', { create: true });
+    for (const n of Object.values(names)) await (await root.getDirectoryHandle(n, { create: true })).getFileHandle('kick', { create: true });
+    return names;
+  });
+  const other = await context.newPage();
+  await other.goto(`${baseUrl}/`);
+  await other.evaluate((n) => new Promise((held) => { void navigator.locks.request(`bckgrnd-msc:exports/${n}`, () => { held(); return new Promise(() => {}); }); }), names.held);
+  await page.bringToFront();
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForSelector('article.stem');
+  await page.waitForFunction(async (n) => { const root = await (await navigator.storage.getDirectory()).getDirectoryHandle('exports'); for await (const k of root.keys()) if (k === n) return false; return true; }, names.left, T).catch(() => {});
+  const swept = await onDisk(page);
+  check('disk: opening the app removes what a closed page left, and nothing else', !swept[names.left] && !!swept[names.recent] && !!swept[names.held], Object.keys(swept).join(', '));
+
+  const group = await openExport(page);
+  await group.getByRole('radio', { name: 'Stems' }).click();
+  const mine = async () => Object.entries(await onDisk(page)).filter(([k]) => !Object.values(names).includes(k));
+  // Cancelled once its files are open.
+  await group.getByRole('button', { name: 'Export stems' }).click();
+  let during = [];
+  for (let i = 0; i < 200 && !(during[0] && Object.keys(during[0][1]).length === 9); i++) { during = await mine(); await page.waitForTimeout(20); }
+  await group.getByRole('button', { name: /^Cancel export/ }).click(T);
+  await page.waitForFunction(() => /Export cancelled/.test(document.querySelector('[data-testid="project-status"]')?.textContent ?? ''), null, T);
+  check('disk: an export writes a file for each stem', during.length === 1 && Object.keys(during[0][1]).length === 9, JSON.stringify(during));
+  check('disk: Cancel takes it away', (await mine()).length === 0, JSON.stringify(await mine()));
+
+  const set = await get(page, group, 'Export stems');
+  const wanted = readFileSync(set.path);
+  const entries = unzip(set.path);
+  const kept = await mine();
+  const audio = entries.reduce((n, e) => n + e.data.length - 44, 0);
+  const waiting = kept.length === 1 ? Object.values(kept[0][1]).reduce((a, b) => a + b, 0) : 0;
+  check('disk: the download reads its audio from those files', entries.every((e) => e.ok) && waiting >= audio && audio > 0, `${waiting} bytes on disk, ${audio} in the ZIP`);
+
+  // The same export where the browser has no such storage, or its workers can't write there.
+  const same = async (name, change) => {
+    await page.evaluate(change);
+    const before = (await mine()).length;
+    const mem = await get(page, group, 'Export stems');
+    check(`disk: ${name}, the same file comes out of memory`, readFileSync(mem.path).equals(wanted) && (await mine()).length === before, mem.notice);
+  };
+  await same('with a full quota', () => { navigator.storage.estimate = async () => ({ quota: 1000, usage: 999 }); });
+  await same('without file storage', () => { navigator.storage.estimate = undefined; });
+  await context.close();
+
+  // What the page asks its worker, changed: a folder the worker can't open, so the chunks go
+  // to the page. And a worker whose stems run hot, so the set renders twice.
+  const old = await open(1280, 720);
+  await old.page.evaluate(() => {
+    const W = window.Worker;
+    window.Worker = function f(u, o) {
+      const w = new W(u, o); const post = w.postMessage.bind(w);
+      w.postMessage = (m, t) => { if (window.__noDisk) m.folder = 'gone'; post(m, t); };
+      return w;
+    };
+    window.__noDisk = true;
+  });
+  const g = await openExport(old.page);
+  await g.getByRole('radio', { name: 'Stems' }).click();
+  const mem = await get(old.page, g, 'Export stems');
+  check('disk: with a worker that can’t write files, the same file and no folder left', readFileSync(mem.path).equals(wanted) && !Object.keys(await onDisk(old.page)).length, mem.notice);
+  await old.page.route(/export-worker/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace(/(\w+)\.stems_into\(this\.block\)/, '(() => { const n = $1.stems_into(this.block); for (let i = 0; i < n * 18; i++) this.block[i] *= 2; return n; })()') });
+  });
+  const hotMem = await get(old.page, g, 'Export stems');
+  await old.page.evaluate(() => { window.__noDisk = false; });
+  const hot = await get(old.page, g, 'Export stems');
+  check('disk: a set rendered again, turned down, is the same from disk', /All turned down/.test(hot.notice) && unzip(hot.path).every((e) => e.ok) && readFileSync(hot.path).equals(readFileSync(hotMem.path)), hot.notice);
+  check('disk: no page errors', errors.length + old.errors.length === 0, [...errors, ...old.errors].join('; '));
+  await old.context.close();
+}
+
 /** A short arrangement, started in the drawer as a person would. */
 async function startArrangement(page) {
   await page.evaluate(() => localStorage.setItem('bckgrnd-msc:arrangement-open', 'open'));
@@ -213,7 +307,7 @@ async function desktopSaving() {
     calls.push(action);
     if (action === 'export-part' && slow) await new Promise((r) => setTimeout(r, slow));
     const a = answer[action];
-    await route.fulfill(a ? { status: 422, json: { message: a } } : { json: action === 'list' ? [] : { ok: true } }).catch(() => {});
+    await route.fulfill(a ? { status: 422, json: { message: a } } : { json: action === 'list' ? { records: [], unreadable: [] } : { ok: true } }).catch(() => {});
   });
   await page.goto(`${baseUrl}/`, { waitUntil: 'networkidle' });
   await page.waitForSelector('article.stem');
@@ -242,16 +336,23 @@ async function desktopSaving() {
   });
   check('desktop: Cancel stops the upload, takes it away and opens no Save dialog', count(c, 'export-part') <= 2 && count(c, 'export-discard') === 1 && count(c, 'export') === 0, c.join(', '));
   slow = 0;
+  let atDialog = null;
+  await page.route('**/api/native/projects/export', async (route) => {
+    // The browser's copy goes while PHP saves its own.
+    for (let i = 0; i < 50 && Object.keys(atDialog = await onDisk(page)).length; i++) await page.waitForTimeout(100);
+    await route.fallback();
+  });
   c = await run('Exported');
+  check('desktop: the browser’s copy is gone by the time PHP saves its own', atDialog && !Object.keys(atDialog).length, JSON.stringify(atDialog));
   check('desktop: and the next export goes through', count(c, 'export') === 1 && count(c, 'export-part') > 2, `${count(c, 'export-part')} pieces`);
   await context.close();
 }
 
 const guard = (name, f) => f().catch((e) => check(`${name}: ran to the end`, false, String(e.message).split('\n').slice(0, 3).join(' ')));
-// Nothing here is timed, so three pages at once: each renders in its own worker.
+// Nothing here is timed, so four lanes at once: each renders in its own worker.
 const SIZES = [['1440x900', 1440, 900], ['1280x720', 1280, 720], ['1024x768', 1024, 768], ['1024x768 tablet', 1024, 768, true], ['390x844', 390, 844, true], ['360x780', 360, 780, true], ['844x390', 844, 390, true]];
 await Promise.all([
-  guard('mix', mix), guard('arrangement', arrangement), guard('desktop', desktopSaving),
+  guard('mix', mix), guard('arrangement', arrangement), guard('desktop', async () => { await scratch(); await desktopSaving(); }),
   (async () => { for (const [name, w, h, touch] of SIZES) await guard(name, () => layout(name, w, h, touch)); })(),
 ]);
 await browser.close();

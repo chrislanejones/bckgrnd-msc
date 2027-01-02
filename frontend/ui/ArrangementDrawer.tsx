@@ -30,7 +30,7 @@
  * (`inst.arrangement`, lib/arrangement), a separate document, so the take is never
  * edited; Take | Edit switches between them. A compact toolbar (no menus): insert a
  * Scene or a Fill (at bar 1, or one snap after the selection), Duplicate, Delete, Undo,
- * Redo, Snap (Bar, Beat, 1/16), Save and Open. Select is implicit. Drag a marker and a
+ * Redo, Snap (Bar, Beat, 1/16), Save, Open and Close. Select is implicit. Drag a marker and a
  * ghost follows on the snap grid; a refused drop glides back and the status line says
  * why. Keys on a marker: ← → nudge by the snap, Shift a bar, Alt ← → and Home/End move
  * between events, Delete removes, Ctrl/⌘ D duplicates; Ctrl/⌘ Z undoes, Ctrl/⌘ Shift Z
@@ -58,7 +58,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react';
-import { ChevronLeft, ChevronRight, CopyPlus, Download, FolderOpen, Minus, Play, Plus, Redo2, Square, Trash2, Undo2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CopyPlus, Download, FileX, FolderOpen, Minus, Play, Plus, Redo2, Square, Trash2, Undo2, X } from 'lucide-react';
 import { describeEvent, STEPS_PER_BAR, type InitialState, type PerformanceEvent, type PerformanceRecording } from '../lib/recording';
 import { SCENE_SLOTS } from '../lib/contract';
 import { FILL_LENGTHS, FILL_LENGTH_LABEL, FILL_STYLES, FILL_STYLE_LABEL } from '../lib/fills';
@@ -698,8 +698,10 @@ export function ArrangementDrawer({
   const suppressClick = useRef(false);
 
   // ---- Files ----
+  /** True when the working arrangement may go: it is in a file, or the user says so. */
+  const mayReplace = (what: string) => !editor?.dirty || window.confirm(`This arrangement has changes that aren't saved as a file. ${what} anyway and lose them? Choose Cancel, then Save, to keep them.`);
   const onOpenFile = async (file: File | undefined) => {
-    if (!file || !editor) return;
+    if (!file || !editor || !mayReplace(`Open ${file.name}`)) return;
     const text = await file.text();
     const r = await editor.open(text, file.name);
     if (act(r, { select: null, done: `Opened ${file.name}` })) setView('working');
@@ -714,6 +716,32 @@ export function ArrangementDrawer({
       ? take ? 'Empty take' : 'No take'
       : `${marks.length} event${marks.length === 1 ? '' : 's'} · ${bars} bar${bars === 1 ? '' : 's'}${!isOpened && state === 'recording' ? ' · recording' : ''}`;
   const noTakeReason = take && layout.placed.length ? null : 'No take to arrange yet: press Rec, then perform';
+  const arrangeTake = () => {
+    if (noTakeReason) return setStatus({ text: noTakeReason, tone: 'refused' });
+    if (!editor || !mayReplace('Arrange this take')) return;
+    if (!act(editor.fromTake(), { select: null })) return;
+    setView('working');
+    headingRef.current?.focus(); // the button is gone
+  };
+  const closeWorking = () => {
+    if (!editor || !mayReplace('Close it')) return;
+    editor.close();
+    setChosen(null);
+    setInlineRefusal(null);
+    setStatus({ text: 'Arrangement closed', tone: 'done' });
+    headingRef.current?.focus();
+  };
+  const arrangeButton = editor ? (
+    <button
+      type="button"
+      className="arrangement-action is-primary tap"
+      aria-disabled={noTakeReason ? true : undefined}
+      title={noTakeReason ?? `Make an editable arrangement from this take (the take stays as it is)${working ? ', in place of the one open' : ''}`}
+      onClick={arrangeTake}
+    >
+      Arrange this take
+    </button>
+  ) : null;
 
   return (
     <section
@@ -825,21 +853,7 @@ export function ArrangementDrawer({
               </button>
             ))}
           </div>
-        ) : editor ? (
-          <button
-            type="button"
-            className="arrangement-action is-primary tap"
-            aria-disabled={noTakeReason ? true : undefined}
-            title={noTakeReason ?? 'Make an editable arrangement from this take (the take stays as it is)'}
-            onClick={() => {
-              if (noTakeReason) return setStatus({ text: noTakeReason, tone: 'refused' });
-              act(editor.fromTake(), { select: null });
-              setView('working');
-            }}
-          >
-            Arrange this take
-          </button>
-        ) : null}
+        ) : arrangeButton}
         <div className="arrangement-zoom" role="group" aria-label="Zoom">
           <button
             type="button"
@@ -866,7 +880,7 @@ export function ArrangementDrawer({
             <Plus aria-hidden="true" size={12} strokeWidth={2.5} />
           </button>
         </div>
-        <button type="button" className="arrangement-close tap" aria-label="Close the arrangement" title="Close (Esc)" onClick={close}>
+        <button type="button" className="arrangement-close tap" aria-label="Close the drawer" title="Close the drawer (Esc)" onClick={close}>
           <X aria-hidden="true" size={14} strokeWidth={2.5} />
         </button>
       </header>
@@ -940,7 +954,7 @@ export function ArrangementDrawer({
               </label>
               {/* The phone breaks the tools into two rows here: compose above, edit below. */}
               <span className="arrangement-row-break" aria-hidden="true" />
-              <span className="arrangement-sep arrangement-sep-group" aria-hidden="true" />
+              <span className="arrangement-sep" aria-hidden="true" />
               <button type="button" className="arrangement-icon tap" aria-label="Duplicate" title="Duplicate (Ctrl or ⌘ D)"
                 aria-disabled={!sel || undefined}
                 onClick={() => (sel ? act(editor.duplicate(sel.id), { done: 'Duplicated' }) : setStatus({ text: 'Select an event to duplicate', tone: 'refused' }))}>
@@ -967,7 +981,7 @@ export function ArrangementDrawer({
                 <Download aria-hidden="true" size={12} strokeWidth={2.5} /> <span className="arrangement-action-text">Save</span>
               </button>
             </>
-          ) : null}
+          ) : working ? arrangeButton : null}
           <button type="button" className="arrangement-action tap" aria-label="Open" title="Open an arrangement file, or a take (v2)" onClick={() => fileInput.current?.click()}>
             <FolderOpen aria-hidden="true" size={12} strokeWidth={2.5} /> <span className="arrangement-action-text">Open</span>
           </button>
@@ -983,6 +997,11 @@ export function ArrangementDrawer({
               event.currentTarget.value = '';
             }}
           />
+          {editing ? (
+            <button type="button" className="arrangement-action tap" aria-label="Close this arrangement" title="Close this arrangement (the take stays)" onClick={closeWorking}>
+              <FileX aria-hidden="true" size={12} strokeWidth={2.5} /> <span className="arrangement-action-text">Close</span>
+            </button>
+          ) : null}
           {editing ? (
             <button
               type="button"

@@ -35,6 +35,34 @@ final class ProjectFilesTest extends TestCase
         $this->assertSame(1, $record->previous->revision); $this->assertSame(2, $record->current->revision);
         $this->assertFalse(isset($record->recovery));
     }
+    public function test_one_damaged_file_hides_no_other_project_and_is_never_replaced(): void
+    {
+        $store = new ProjectFiles($this->dir); $store->write($this->snapshot(1), 0);
+        $damaged = ['broken.json' => '{"current":', 'empty.json' => '', 'list.json' => '[]', 'nothing.json' => '{}', 'half.json' => '{"current":{"id":"half"}}'];
+        foreach ($damaged as $name => $bytes) file_put_contents($this->dir.'/'.$name, $bytes);
+        $listing = $store->listing();
+        $this->assertCount(1, $listing['records']);
+        $this->assertSame('release-test', $listing['records'][0]->current->id);
+        $this->assertEqualsCanonicalizing(array_keys($damaged), $listing['unreadable']);
+        $snapshot = $this->snapshot(1); $snapshot['id'] = 'broken';
+        try { $store->write($snapshot, 0); $this->fail('A damaged file was replaced'); } catch (\JsonException) {}
+        foreach ($damaged as $name => $bytes) $this->assertSame($bytes, file_get_contents($this->dir.'/'.$name));
+    }
+    /** An export of any length arrives in pieces, and each piece fits one request. */
+    public function test_a_piece_of_an_export_fits_the_desktop_request_limits(): void
+    {
+        $source = file_get_contents(__DIR__.'/../../frontend/lib/platform.ts');
+        $this->assertSame(1, preg_match('/EXPORT_PART_BYTES = (\d+) \* 1024 \* 1024;/', $source, $piece));
+        $ini = (new \App\Providers\NativeAppServiceProvider)->phpIni();
+        $max = \App\Http\Controllers\NativeProjectController::MAX_BODY;
+        $this->assertLessThanOrEqual(\App\Support\Project\ExportUpload::MAX_PART, (int) $piece[1] * 1024 * 1024);
+        $this->assertLessThan($max, \App\Support\Project\ExportUpload::MAX_PART);
+        $this->assertGreaterThanOrEqual($max, (int) $ini['post_max_size'] * 1024 * 1024);
+        $this->assertGreaterThan($max, (int) $ini['memory_limit'] * 1024 * 1024);
+        // The longest arrangement, and a minute over for its tail, fits a whole upload.
+        $this->assertSame(1, preg_match('/ARRANGEMENT_MAX_SECONDS = (\d+) \* 60;/', file_get_contents(__DIR__.'/../../frontend/lib/arrangement-renderer.ts'), $minutes));
+        $this->assertLessThan(\App\Support\Project\ExportUpload::MAX_SIZE, ((int) $minutes[1] * 60 + 60) * 48000 * 4);
+    }
     public function test_stale_save_cannot_replace_committed_revision(): void
     {
         $store = new ProjectFiles($this->dir); $store->write($this->snapshot(2), 0);

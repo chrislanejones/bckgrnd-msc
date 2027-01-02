@@ -35,6 +35,7 @@
     "verify:dynamics": "node tools/verify-ui-dynamics.mjs",
     "check:dynamics-render": "node tools/check-dynamics-render.mjs",
     "verify:sidechain": "node tools/verify-ui-sidechain.mjs",
+    "verify:matrix": "node tools/verify-ui-matrix.mjs",
     "verify:loudness": "node tools/verify-ui-loudness.mjs",
     "check:loudness": "node tools/check-loudness.mjs",
     "check:sidechain-render": "node tools/check-sidechain-render.mjs",

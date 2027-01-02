@@ -393,6 +393,52 @@ Not part of 1.0. Nights 23 to 27 on one branch; app `99a6fc0`, MCP synced from i
 - [ ] Owner: ADR-037 to ADR-041.
 - [ ] Owner: a 1.1 release candidate, after 1.0.
 
+## Night 29 — 1.1's open items (12-30-2026)
+
+Not part of 1.0. On top of Night 28; app `0b98f27`, MCP synced from it. Details:
+[NIGHT29_OPEN_ITEMS.md](NIGHT29_OPEN_ITEMS.md). Nothing published, deployed, tagged or merged.
+
+- [x] An export's first kick is ducked as live playback ducks it. Renders with neither effect are
+  byte-identical to Night 23.
+- [x] No empty link type in the `.deb`; one build id for the packages and the hosting build.
+- [x] Rust 477 / 1 ignored; PHPUnit 393 / 2 skipped; phone 51/51 and WebView 56/56 (emulation).
+- [x] App, web and desktop checks 33/33; MCP vitest 135/135, parity 74/74, packed stdio test passed.
+- [ ] The full desktop package and Docker image, rebuilt from this commit. **NOT RUN**
+- [ ] Listening and devices, as under Night 28. **NOT RUN**
+
+## Night 29 — controls and the mix matrix, version 1.1 (12-30-2026)
+
+Not part of 1.0. App `90663f4`, MCP `8b5532a`. Details: [NIGHT29_SPEC.md](NIGHT29_SPEC.md).
+Nothing published, deployed, tagged or merged.
+
+- [x] Rust 474; PHPUnit 393 and 51; shared checks and offline renders.
+- [x] Web and desktop browser steps in Chromium, the new matrix suite included (140 checks).
+- [x] Phone WebView, emulated: 56 of 56. Not device evidence.
+- [x] Same engine, contracts, library and shared runtime as PR #46, so no MCP resync.
+- [ ] Listening, now including the matrix cells. **NOT RUN**
+- [ ] Upgrade from an installed rc.5 on a real desktop; Pixel 5; Windows, macOS, iOS. **NOT RUN**
+- [ ] Stems in a music program; stem export memory on a phone. **NOT RUN**
+- [ ] Owner: ADR-037 to ADR-041; project v7 and arrangement v2.
+
+## Night 30 — release readiness (12-30-2026)
+
+App `208afc6` (PR #47 and PR #48 together), MCP `97cca49`. Details: [NIGHT30_SPEC.md](NIGHT30_SPEC.md).
+
+- [x] rc.5 rebuilt from source: the released build id and engine.
+- [x] Both Night 29 pull requests in one build: every automated check.
+- [x] rc.5 → 1.1 → rc.5 → 1.1 with installed `.deb` files, on a virtual display. No save lost.
+- [ ] 1.0: [hands-on list](releases/1.0-hands-on.md), B2 or B, and C. **NOT RUN**
+- [ ] 1.1: [hands-on list](releases/1.1-hands-on.md). **NOT RUN**
+- [ ] Owner: ship 1.0; ADR-037 to ADR-041; then a 1.1 release candidate.
+
+## Night 31 — known small bugs (12-30-2026)
+
+App `4aee400`. Details: [NIGHT31_SPEC.md](NIGHT31_SPEC.md).
+
+- [x] `verify:desktop` 33 of 33 and `verify:web` 24 of 24, each as one command; phone 51 and WebView 56 of 56
+  (emulated).
+- [ ] The top bar on a real touch screen. **NOT RUN**
+
 ## 1.0 rollback guard (12-19-2026)
 
 Owner decision (Chris, 12-19-2026): before 1.0 ships, make it safe to roll back from 1.1 to 1.0
@@ -501,3 +547,12 @@ Candidate `148f81a` (version `c0273e0`, build fixes `4c081cf` and `148f81a`). Re
 - [x] Owner: tag `v1.0.0-rc.5` pushed (Chris, 12-21-2026): annotated, tag object `70b133b`, on
   `148f81a`. Checked against GitHub. Nothing published or deployed.
 
+## 1.0.0 prepared (Night 32, 12-31-2026)
+
+App `05e4e88`, build `16d8cef4e928`. Details: [NIGHT32_SPEC.md](NIGHT32_SPEC.md).
+
+- [x] Web and Linux packages built from a clean commit; the same build ID in all of them.
+- [x] Upgrade from rc.5, remove and reinstall, back to rc.5, and 1.1 → 1.0.0 → 1.1: every project kept (virtual display).
+- [x] MCP 1.0.0 gates; its audio is byte-identical to the app's.
+- [ ] Owner: [the hands-on list](releases/1.0-hands-on.md) on 1.0.0. **NOT RUN**
+- [ ] Owner: go, then [the runbook](releases/1.0-runbook.md).
