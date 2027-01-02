@@ -1896,3 +1896,11 @@ by ear: three tracks, Off, the four presets and three Deep Pump candidates, equa
 first version used a stretch where Warehouse has no kick for half the clip; the tool now refuses
 such a stretch. No change to the app, engine or presets. Not listened to yet.
 [NIGHT43_SPEC.md](docs/NIGHT43_SPEC.md).
+
+## The sidechain's dip, drawn (Night 44, 01-02-2027)
+
+The Side tab has a Dip row: one bar of the gain the engine reports, and how far the music is still
+down when the next kick lands (3.0 dB for Deep Pump on Warehouse, as measured offline). The audio
+thread sends four readings a frame instead of one; the engine is the same, so the MCP needs nothing.
+Test build `1.1.0-dev.41` replaces `dev.40`. Presets wait for the owner's picks.
+[NIGHT44_SPEC.md](docs/NIGHT44_SPEC.md).
