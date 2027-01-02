@@ -13,11 +13,36 @@ final class ProjectFiles
 
     public function records(): array
     {
-        $out = [];
+        return $this->listing()['records'];
+    }
+
+    /**
+     * Every project record, and the names of the files that couldn't be read as one. A
+     * damaged file never hides the other projects; it stays where it is, and write()
+     * still refuses to replace it.
+     *
+     * @return array{records: list<\stdClass>, unreadable: list<string>}
+     */
+    public function listing(): array
+    {
+        $records = $unreadable = [];
         foreach (glob($this->root.'/*.json') ?: [] as $path) {
-            $out[] = json_decode(file_get_contents($path), false, flags: JSON_THROW_ON_ERROR);
+            $bytes = @file_get_contents($path);
+            $record = $bytes === false ? null : json_decode($bytes, false);
+            if (self::listable($record)) $records[] = $record;
+            else $unreadable[] = basename($path);
         }
-        return $out;
+        return ['records' => $records, 'unreadable' => $unreadable];
+    }
+
+    /** What a row in Projects needs: a saved or recovery copy, and a project in every copy. */
+    private static function listable(mixed $record): bool
+    {
+        if (!$record instanceof \stdClass || !(isset($record->current) || isset($record->recovery))) return false;
+        foreach (['current', 'previous', 'recovery'] as $slot) {
+            if (isset($record->{$slot}) && !(($record->{$slot}->project ?? null) instanceof \stdClass && is_string($record->{$slot}->id ?? null))) return false;
+        }
+        return true;
     }
 
     /**
@@ -163,6 +188,19 @@ final class ProjectFiles
         self::atomicWrite($path, $bytes, is_file($path) ? null : 0666 & ~umask());
     }
 
+    /**
+     * The same, from a stream of `$size` bytes too large to hold in memory.
+     *
+     * @param  resource  $in
+     */
+    public static function copyToChosenFile($in, int $size, string $path): void
+    {
+        if (is_link($path) && ($target = realpath($path)) !== false) $path = $target;
+        self::replaceFile($path, is_file($path) ? null : 0666 & ~umask(), function ($file) use ($in, $size) {
+            if (stream_copy_to_stream($in, $file) !== $size) throw new RuntimeException('Write failed. Previous file preserved.');
+        });
+    }
+
     /** Save As ties a project to its file, so a later Save can keep that file current. */
     public function linkFile(string $id, string $path): void
     {
@@ -211,6 +249,19 @@ final class ProjectFiles
      */
     public static function atomicWrite(string $path, string $bytes, ?int $mode = null): void
     {
+        self::replaceFile($path, $mode, function ($file) use ($bytes) {
+            $done = 0;
+            while ($done < strlen($bytes)) {
+                $n = fwrite($file, substr($bytes, $done));
+                if (!$n) throw new RuntimeException('Write failed. Previous file preserved.');
+                $done += $n;
+            }
+        });
+    }
+
+    /** Write a temporary file beside `$path`, then put it in its place whole. */
+    private static function replaceFile(string $path, ?int $mode, callable $write): void
+    {
         $temp = tempnam(dirname($path), '.bckgrnd-');
         if (!$temp) throw new RuntimeException('Cannot create a temporary output file.');
         try {
@@ -219,12 +270,7 @@ final class ProjectFiles
             $file = fopen($temp, 'wb');
             if (!$file) throw new RuntimeException('Cannot open output file.');
             try {
-                $done = 0;
-                while ($done < strlen($bytes)) {
-                    $n = fwrite($file, substr($bytes, $done));
-                    if (!$n) throw new RuntimeException('Write failed. Previous file preserved.');
-                    $done += $n;
-                }
+                $write($file);
                 if (!fflush($file) || !fsync($file)) throw new RuntimeException('Cannot confirm output write.');
             } finally { fclose($file); }
             if (!rename($temp, $path)) throw new RuntimeException('Cannot commit output. Previous file preserved.');

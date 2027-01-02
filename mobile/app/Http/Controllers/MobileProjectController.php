@@ -31,7 +31,7 @@ final class MobileProjectController
         try {
             switch ($action) {
                 case 'list':
-                    return response()->json($files->records());
+                    return response()->json($files->listing());
                 case 'write':
                     $data = $request->validate(['snapshot' => 'required|array', 'expectedRevision' => 'required|integer|min:0']);
                     $files->write($data['snapshot'], $data['expectedRevision']);

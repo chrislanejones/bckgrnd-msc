@@ -35,6 +35,30 @@ final class ProjectFilesTest extends TestCase
         $this->assertSame(1, $record->previous->revision); $this->assertSame(2, $record->current->revision);
         $this->assertFalse(isset($record->recovery));
     }
+    public function test_one_damaged_file_hides_no_other_project_and_is_never_replaced(): void
+    {
+        $store = new ProjectFiles($this->dir); $store->write($this->snapshot(1), 0);
+        $damaged = ['broken.json' => '{"current":', 'empty.json' => '', 'list.json' => '[]', 'nothing.json' => '{}', 'half.json' => '{"current":{"id":"half"}}'];
+        foreach ($damaged as $name => $bytes) file_put_contents($this->dir.'/'.$name, $bytes);
+        $listing = $store->listing();
+        $this->assertCount(1, $listing['records']);
+        $this->assertSame('release-test', $listing['records'][0]->current->id);
+        $this->assertEqualsCanonicalizing(array_keys($damaged), $listing['unreadable']);
+        $snapshot = $this->snapshot(1); $snapshot['id'] = 'broken';
+        try { $store->write($snapshot, 0); $this->fail('A damaged file was replaced'); } catch (\JsonException) {}
+        foreach ($damaged as $name => $bytes) $this->assertSame($bytes, file_get_contents($this->dir.'/'.$name));
+    }
+    /** The longest arrangement the app renders has to fit the desktop's one-request export. */
+    public function test_the_longest_export_fits_the_desktop_request_limits(): void
+    {
+        $source = file_get_contents(__DIR__.'/../../frontend/lib/arrangement-renderer.ts');
+        $this->assertSame(1, preg_match('/ARRANGEMENT_MAX_SECONDS = (\d+) \* 60;/', $source, $minutes));
+        $longest = ((int) $minutes[1] * 60 + 60) * 48000 * 4; // and a minute over for its tail
+        $ini = (new \App\Providers\NativeAppServiceProvider)->phpIni();
+        $this->assertGreaterThan($longest, \App\Http\Controllers\NativeProjectController::MAX_BODY);
+        $this->assertGreaterThanOrEqual(\App\Http\Controllers\NativeProjectController::MAX_BODY, (int) $ini['post_max_size'] * 1024 * 1024);
+        $this->assertGreaterThan(\App\Http\Controllers\NativeProjectController::MAX_BODY, (int) $ini['memory_limit'] * 1024 * 1024);
+    }
     public function test_stale_save_cannot_replace_committed_revision(): void
     {
         $store = new ProjectFiles($this->dir); $store->write($this->snapshot(2), 0);

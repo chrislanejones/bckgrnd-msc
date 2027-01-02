@@ -4,6 +4,8 @@ import { asCurrentVersion, canonical, type Snapshot } from './snapshot';
 export type ProjectRecord = { current?: Snapshot; previous?: Snapshot; recovery?: Snapshot };
 export interface ProjectStore {
   list(): Promise<ProjectRecord[]>;
+  /** Files the last `list()` couldn't read as a project, by name. They are left where they are. */
+  readonly unreadable?: readonly string[];
   write(snapshot: Snapshot, expectedRevision: number): Promise<void>;
   /**
    * Keep unsaved work as the recovery copy. True when the store holds this snapshot's work
@@ -94,7 +96,7 @@ export class BrowserProjectStore implements ProjectStore {
     let kept = true;
     await this.update(copy.id, (record) => {
       if (fromNewerApp(record.recovery)) throw new Error(NEWER_RECOVERY);
-      if ((record.current?.revision ?? 0) >= copy.revision || (record.recovery?.revision ?? 0) > copy.revision) {
+      if ((record.current?.revision ?? 0) >= copy.revision || (record.recovery?.revision ?? 0) >= copy.revision) {
         kept = holds(record, copy);
         return record;
       }

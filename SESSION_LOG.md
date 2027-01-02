@@ -1376,3 +1376,51 @@ the code and fixed on the guard branch (PR #40), after the rc.5 candidate:
   object `70b133b`) and points at `148f81a`, checked with `git ls-remote`.
 - Nothing published or deployed. The packages are still only in this session's scratch
   folder.
+
+# Night 32: prepare 1.0.0 (12-31-2026)
+
+Details: [docs/NIGHT32_SPEC.md](docs/NIGHT32_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- 1.0.0 is `main` plus the version number (`05e4e88`, build `16d8cef4e928`), packaged, and checked as an upgrade from
+  rc.5 and as a rollback from 1.1.
+- The MCP's 1.0.0 is prepared on its own branch (`d6a9da7`).
+- New: the 1.0.0 release notes and a runbook with the undo steps. The hands-on list is now for this build.
+- **Next:** Chris's hands-on list, then the runbook.
+
+# Night 34: a close review of 1.0.0 (12-31-2026)
+
+Details: [docs/NIGHT34_SPEC.md](docs/NIGHT34_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- Five bugs that could lose work or a long export, each reproduced on the Night 32 build, are fixed. 1.0.0 is now
+  `9c69dd4`, build `b644ba037b66`; the Night 32 packages must not be released.
+- The MCP's 1.0.0 is paired with the new build.
+- **Next:** Chris's hands-on list with the Night 34 release folder, then the runbook.
+
+# Night 37: the save fixes in 1.0.0 (01-01-2027)
+
+Details: [docs/NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md). Nothing tagged, published, deployed or merged.
+
+- 1.0.0 now keeps work when its track is replaced, and asks about a recorded take on quit.
+- A 30-minute desktop export could still run out of memory after the whole render (Night 34's fix wasn't enough). The
+  file is now copied straight to disk.
+- 1.0.0 is now `b445d9e`, build
+  `0d8c218892b3`; the Night 32 and Night 34 packages must not be released.
+- The MCP's 1.0.0 is paired with the new build.
+- **Next:** Chris's hands-on list with the Night 37 release folder, then the runbook.
+
+## The MCP's 1.0.0 repacked (01-01-2027)
+
+- Seven fixes to the MCP server's own code, from its Night 36 review (chrislanejones/bckgrnd-msc-mcp#22), are in its 1.0.0
+  (`91d6e5f`). Only the MCP package changed: `e6cf2d8d…` is now `410a3cbf…`. The app's files are the same.
+
+## The runbook rehearsed (Night 40, 01-02-2027)
+
+- Every command of the [1.0 runbook](docs/releases/1.0-runbook.md) was run on throwaway copies, with a local npm registry. Four things
+  would have stopped it: both pull requests are drafts, step 3 needs the app's packages installed, a leftover build in `public/` fails
+  the web check, and a new clone isn't linked to the Netlify site. The runbook covers them now. The packages didn't change.
+
+## The hands-on list for 1.0.0 (01-02-2027)
+
+- Chris installed the `.deb` on a real Ubuntu or Debian desktop and listened to it. Every round passed
+  ([the list](docs/releases/1.0-hands-on.md)). The tar and the phone weren't tried.
+- **Next:** Chris's go, then the [runbook](docs/releases/1.0-runbook.md).

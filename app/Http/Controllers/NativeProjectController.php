@@ -9,20 +9,24 @@ use Illuminate\Http\Request;
 use Native\Desktop\Dialog;
 use Native\Desktop\Facades\Shell;
 
-final class NativeProjectController
+class NativeProjectController
 {
+    /** The longest export (30 minutes and its tail, 48 kHz 16-bit stereo) is about 347 MB. */
+    public const MAX_BODY = 384 * 1024 * 1024;
+
     public function handle(Request $request, string $action)
     {
         abort_unless(config('nativephp-internal.running'), 404);
         $secret = (string) config('nativephp-internal.secret');
         abort_unless($secret !== '' && hash_equals(hash_hmac('sha256', 'bckgrnd-projects', $secret), (string) $request->header('X-Bckgrnd-Token')), 403);
         if ($request->header('Origin')) abort_unless($request->header('Origin') === $request->getSchemeAndHttpHost(), 403);
-        abort_if(strlen($request->getContent()) > 128 * 1024 * 1024, 413);
+        $size = (int) $request->header('Content-Length');
+        abort_if($size > self::MAX_BODY, 413);
         $root = storage_path('app/projects');
         $files = new ProjectFiles($root);
         try {
             switch ($action) {
-                case 'list': return response()->json($files->records());
+                case 'list': return response()->json($files->listing());
                 case 'write':
                     $data = $request->validate(['snapshot' => 'required|array', 'expectedRevision' => 'required|integer|min:0']);
                     $files->write($data['snapshot'], $data['expectedRevision']);
@@ -50,11 +54,14 @@ final class NativeProjectController
                     $data = $request->validate(['snapshot' => 'required|array']);
                     return response()->json(['path' => $files->updateLinkedFile($data['snapshot'])]);
                 case 'export':
-                    $wav = $request->getContent();
-                    abort_unless(substr($wav, 0, 4) === 'RIFF' && substr($wav, 8, 4) === 'WAVE', 422);
-                    $path = Dialog::new()->asSheet('main')->title('Export WAV')->filter('WAV audio', ['wav'])->save();
+                    // Copied from the request to the file: reading a long export whole can run out of memory.
+                    $wav = $request->getContent(true);
+                    $head = (string) fread($wav, 12);
+                    abort_unless(substr($head, 0, 4) === 'RIFF' && substr($head, 8, 4) === 'WAVE', 422);
+                    $path = $this->askWhereToExport();
                     if (!$path) return response()->json(['cancelled' => true]);
-                    ProjectFiles::writeChosenFile($path, $wav);
+                    rewind($wav);
+                    ProjectFiles::copyToChosenFile($wav, $size, $path);
                     ProjectFiles::atomicWrite(storage_path('app/last-export.json'), json_encode(['path' => $path], JSON_THROW_ON_ERROR));
                     return response()->json(['path' => $path]);
                 case 'reveal':
@@ -71,5 +78,12 @@ final class NativeProjectController
                 default: abort(404);
             }
         } catch (\Throwable $e) { return response()->json(['message' => $e->getMessage()], 422); }
+    }
+
+    protected function askWhereToExport(): ?string
+    {
+        $path = Dialog::new()->asSheet('main')->title('Export WAV')->filter('WAV audio', ['wav'])->save();
+
+        return is_string($path) && $path !== '' ? $path : null;
     }
 }
