@@ -1831,6 +1831,17 @@ Details: [docs/NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md). Nothing tagged, published
 - The MCP's 1.0.0 is paired with the new build.
 - **Next:** Chris's hands-on list with the Night 37 release folder, then the runbook.
 
+## The MCP's 1.0.0 repacked (01-01-2027)
+
+- Seven fixes to the MCP server's own code, from its Night 36 review (chrislanejones/bckgrnd-msc-mcp#22), are in its 1.0.0
+  (`91d6e5f`). Only the MCP package changed: `e6cf2d8d…` is now `410a3cbf…`. The app's files are the same.
+
+## The runbook rehearsed (Night 40, 01-02-2027)
+
+- Every command of the [1.0 runbook](docs/releases/1.0-runbook.md) was run on throwaway copies, with a local npm registry. Four things
+  would have stopped it: both pull requests are drafts, step 3 needs the app's packages installed, a leftover build in `public/` fails
+  the web check, and a new clone isn't linked to the Netlify site. The runbook covers them now. The packages didn't change.
+
 # Night 38: recorded takes, and the small leftovers in 1.1 (01-01-2027)
 
 Details: [docs/NIGHT38_SPEC.md](docs/NIGHT38_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
@@ -1850,3 +1861,11 @@ Details: [docs/NIGHT39_SPEC.md](docs/NIGHT39_SPEC.md). Nothing tagged, published
 - The MCP's 1.1 is resynced on its own branch.
 - **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
 - **Next:** Chris's hands-on lists, 1.0.0 first.
+
+# Night 40: the release rehearsed (01-02-2027)
+
+Details: [docs/NIGHT40_SPEC.md](docs/NIGHT40_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+
+- The 1.0 runbook ran from start to finish on throwaway copies, after corrections. The 1.0.0 packages didn't change.
+- 1.1 lands on a released 1.0 without conflicts, in both repos. The order is in the record.
+- **Next:** Chris's 1.0 hands-on list, then the runbook.
