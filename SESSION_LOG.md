@@ -1888,3 +1888,11 @@ Details: [docs/NIGHT42_SPEC.md](docs/NIGHT42_SPEC.md). Documents only. Nothing t
 - New check: a website that goes back from 1.1 to 1.0.0 loses no work.
 - `1.1.0-dev.40` is still the test build.
 - **Next:** Chris's hands-on lists, 1.0.0 first.
+
+## Sidechain listening kit (Night 43, 01-02-2027)
+
+`tools/make-sidechain-listening.mjs` makes one offline page for choosing the sidechain's presets
+by ear: three tracks, Off, the four presets and three Deep Pump candidates, equally loud. The
+first version used a stretch where Warehouse has no kick for half the clip; the tool now refuses
+such a stretch. No change to the app, engine or presets. Not listened to yet.
+[NIGHT43_SPEC.md](docs/NIGHT43_SPEC.md).
