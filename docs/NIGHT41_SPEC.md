@@ -20,3 +20,32 @@ its separators: seven 44px buttons fit at 360px. At 320px the tools take three r
 
 The code is in `frontend/ui/ArrangementDrawer.tsx`, `frontend/lib/instrument.ts` and `frontend/styles.css`. The engine, the contracts
 and the shared runtime are unchanged, so the MCP needs nothing.
+
+## Checks, on `898aed0`
+
+| Check | Result |
+|---|---|
+| The web and desktop suites and the checks beside them, run one by one | 38 of 38. New checks for every row above except the take still being recorded |
+| PHPUnit, app / phone | 395 (2 skipped) / 51 |
+| Phone WebView, **emulated** | 56 of 56 |
+
+Rust wasn't run: the engine didn't change.
+
+## The test build, `1.1.0-dev.40`
+
+Built from `898aed0`. Replaces `dev.39`. Installed on a virtual display:
+
+| Check | Result |
+|---|---|
+| Replacing and closing an arrangement, playing and stopped, then quitting, `.deb` | Pass |
+| Import, save, export, stems, failed save, quit, `.deb` | Pass |
+| An edit just before a track switch; a hand edit after a sweep, `.deb` | Pass |
+| 1.0.0 → dev.40 → 1.0.0 → dev.40, `.deb` | No save lost. With Night 34's 1.0.0, not the one to be released |
+| The tar | The same app files as the `.deb`. Not started |
+
+The upgrade check first failed on a profile other tests had used: the Take events panel was remembered as open and lay over the
+**Side** tab the script clicks. On a clean profile all four steps pass.
+
+Installing it over `dev.39` wasn't tried; that package isn't on this machine.
+
+**Not run:** listening, a real desktop or touch screen, any phone, Safari, Firefox, Windows, macOS, iOS.

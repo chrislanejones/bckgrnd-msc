@@ -1869,3 +1869,13 @@ Details: [docs/NIGHT40_SPEC.md](docs/NIGHT40_SPEC.md). Nothing tagged, published
 - The 1.0 runbook ran from start to finish on throwaway copies, after corrections. The 1.0.0 packages didn't change.
 - 1.1 lands on a released 1.0 without conflicts, in both repos. The order is in the record.
 - **Next:** Chris's 1.0 hands-on list, then the runbook.
+
+# Night 41: a new take while an arrangement is open (01-02-2027)
+
+Details: [docs/NIGHT41_SPEC.md](docs/NIGHT41_SPEC.md). Nothing tagged, published, deployed or merged into `main`.
+
+- A new take can be arranged while an arrangement is open, and an arrangement can be closed. Both ask before unsaved work goes.
+- Closing or replacing an arrangement that plays stops the music (`898aed0`).
+- New test build: `1.1.0-dev.40`. It replaces `dev.39`. 1.0.0 and the MCP aren't touched.
+- **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
+- **Next:** Chris's hands-on lists, 1.0.0 first.
