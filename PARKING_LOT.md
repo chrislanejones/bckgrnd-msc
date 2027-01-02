@@ -282,8 +282,8 @@ not. Things to settle before or while building it:
 - **Left from the Night 34 review.** With one project in two windows, the
   recovery copy belongs to whichever has the higher revision, and the other window is only told while it is behind. Two
   projects saved as the same file both keep updating it (the last one is kept as `.bak`).
-- **Left from the Night 38 work.** While an arrangement is open, a new take can't be made into another one: "Arrange this take" only
-  shows with none open, and there is no Close. Export the take, then Open it in the Arrangement drawer.
+- ~~**Left from the Night 38 work:** a new take couldn't be arranged while an arrangement was open, and there was no Close.~~ Done on
+  Night 41.
 - **1.0.0 only, harmless.** An arrangement export's note says "2 start settings this app doesn't know were left out", and
   `verify-suite.mjs` leaves its PHP server on port 8080 (`pkill -f 127.0.0.1:8080` before the next run). Both are fixed in 1.1.
 - **Left from the Night 35 review.** With PR #49, a stem export's leftover files after a desktop crash are only cleaned up when
