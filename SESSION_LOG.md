@@ -1412,3 +1412,9 @@ Details: [docs/NIGHT37_SPEC.md](docs/NIGHT37_SPEC.md). Nothing tagged, published
 
 - Seven fixes to the MCP server's own code, from its Night 36 review (chrislanejones/bckgrnd-msc-mcp#22), are in its 1.0.0
   (`91d6e5f`). Only the MCP package changed: `e6cf2d8d…` is now `410a3cbf…`. The app's files are the same.
+
+## The runbook rehearsed (Night 40, 01-02-2027)
+
+- Every command of the [1.0 runbook](docs/releases/1.0-runbook.md) was run on throwaway copies, with a local npm registry. Four things
+  would have stopped it: both pull requests are drafts, step 3 needs the app's packages installed, a leftover build in `public/` fails
+  the web check, and a new clone isn't linked to the Netlify site. The runbook covers them now. The packages didn't change.
