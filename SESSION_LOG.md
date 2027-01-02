@@ -1879,3 +1879,12 @@ Details: [docs/NIGHT41_SPEC.md](docs/NIGHT41_SPEC.md). Nothing tagged, published
 - New test build: `1.1.0-dev.40`. It replaces `dev.39`. 1.0.0 and the MCP aren't touched.
 - **Not run:** listening, a real desktop, any phone, Safari, Firefox, Windows, macOS, iOS.
 - **Next:** Chris's hands-on lists, 1.0.0 first.
+
+# Night 42: 1.1's release papers (01-02-2027)
+
+Details: [docs/NIGHT42_SPEC.md](docs/NIGHT42_SPEC.md). Documents only. Nothing tagged, published, deployed or merged into `main`.
+
+- Drafts of 1.1's release notes and runbook, and the MCP's 1.1 record. What needs the real build says `FILL-IN`.
+- New check: a website that goes back from 1.1 to 1.0.0 loses no work.
+- `1.1.0-dev.40` is still the test build.
+- **Next:** Chris's hands-on lists, 1.0.0 first.

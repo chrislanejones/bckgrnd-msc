@@ -30,6 +30,8 @@ document, a local stand-in for npm, and the real release files.
 
 ## Landing 1.1, after 1.0.0 is out
 
+**Now in the [1.1 runbook](releases/1.1-runbook.md),** which also corrects which pull requests GitHub closes.
+
 Only when the [1.1 hands-on list](releases/1.1-hands-on.md) is done and ADRs 037 to 041 are accepted. Tried on the throwaway copies:
 1.1 merges onto the released `main` without conflicts in both repos, with #53 in `main` or not. Outside the documents, the result is
 exactly #47's and MCP #20's code.
