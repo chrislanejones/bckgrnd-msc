@@ -26,6 +26,7 @@ import { Segmented } from './controls';
 import { SIDECHAIN_MATRIX } from '../lib/matrix';
 import { Knob } from './Knob';
 import { MatrixReadout, ParameterMatrix } from './ParameterMatrix';
+import { PumpTrace } from './PumpTrace';
 import { reductionMeter, SettingHead, SettingNote, StageMeter, type MeterSpec, type SettingView } from './settingRack';
 
 const MAIN: Array<[SidechainValueKey, string]> = [
@@ -143,6 +144,7 @@ export function SidechainRack({
         </div>
         <StageMeter enabled={d.enabled} meter={KICK} />
         <StageMeter enabled={d.enabled} meter={REDUCTION} />
+        <PumpTrace setting={d} bpm={inst.bpm} />
         {view === 'matrix' ? (
           <ParameterMatrix
             matrix={SIDECHAIN_MATRIX}

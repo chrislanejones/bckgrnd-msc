@@ -4242,8 +4242,43 @@ body {
   align-items: center;
 }
 
-.inspector-sidechain .comp-meter {
+.inspector-sidechain .comp-meter,
+.pump {
   grid-template-columns: 2.4rem 1fr 4.2rem;
+}
+
+/* The dip over one bar (Night 44), hanging from the top as the gain does: one more meter
+   row, taller. The canvas draws in its own colours: the curve, the beats, the line. */
+.pump {
+  display: grid;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.pump-trace {
+  width: 100%;
+  height: 2.25rem;
+  border: 0 solid var(--color-line);
+  border-radius: 0.35rem;
+  outline: 0 solid var(--color-fg);
+  background: color-mix(in srgb, var(--color-line) 45%, transparent);
+  color: var(--color-warn);
+}
+
+.pump-value {
+  display: grid;
+  text-align: end;
+}
+
+.pump-caption {
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.pump[data-enabled="false"] .comp-meter-value {
+  color: var(--color-muted);
 }
 
 /* Echo, with a mouse: the six divisions stand in the rack's third column, beside

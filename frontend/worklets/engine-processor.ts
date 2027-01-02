@@ -180,13 +180,19 @@ type DeckId = 'a' | 'b';
  * host can drop a frame measured before its newest one, `[16]` the live deck's
  * arrangement step (docs/ARRANGEMENT_PLAYBACK.md), -1 when none is playing, `[17]` the mix bus
  * compressor's deepest gain reduction since the last frame in dB, NaN while it is bypassed
- * (Night 23). One array instead of an
- * object because this crosses the thread ~30 times a second and the meters are read
+ * (Night 23), `[18]` / `[19]` the kick sidechain's deepest reduction and loudest key by the
+ * same rule (Night 24), `[20..23]` loudness (Night 25), `[24..27]` the sidechain's deepest
+ * reduction in each quarter of the interval and `[28]` the interval's length in seconds
+ * (Night 44). One array instead of an object because this crosses the thread ~30 times a second and the meters are read
  * every frame.
  *
  * Telemetry is transient: none of it is ever saved (contracts/README.md).
  */
-const TELEMETRY_LEN = 24;
+const TELEMETRY_LEN = 29;
+
+/** The sidechain's dips (Night 44): this many equal parts of the interval at `[24]`, then its length in seconds. */
+const TELEMETRY_DIPS = 24;
+const DIPS = 4;
 
 /** Stem indices, in the order of `Stem::ALL` in the engine. */
 const STEM_KICK = 0;
@@ -281,6 +287,9 @@ class EngineProcessor extends AudioWorkletProcessor {
   private dynamics = new Float32Array(8);
   private sidechain = new Float32Array(10);
   private telemetry = new Float32Array(TELEMETRY_LEN);
+  /** The live deck's deepest dip in each part of this interval, in dB; NaN while bypassed. */
+  private dips = new Float32Array(DIPS).fill(Number.NaN);
+  private dipAt = 0;
   /** Loudness of what leaves the worklet (Night 25): it reads the output, never writes it. */
   private meter: LoudnessMeter | null = null;
   private loudness = new Float32Array(5);
@@ -1367,11 +1376,22 @@ class EngineProcessor extends AudioWorkletProcessor {
     engine.set_filter(MIX_ENTRY_FILTER + (this.filterOpen - MIX_ENTRY_FILTER) * k);
   }
 
+  /** One more part of the interval's sidechain curve. Both decks are drained, as the other readings are. */
+  private takeDip(live: Engine | null): void {
+    for (const engine of [this.engines.a, this.engines.b]) {
+      const dip = engine?.take_sidechain_reduction();
+      if (engine && engine === live) this.dips[this.dipAt] = dip!;
+    }
+    this.dipAt += 1;
+  }
+
   private publishTelemetry(live: Engine | null, frames: number): void {
     // ~30 Hz. Counted down in frames rather than derived from the frame counter
     // with a modulo: the block size does not divide the period, so `frames % 1600`
     // is never within one block of zero and telemetry silently never arrives.
     this.telemetryIn -= frames;
+    const elapsed = TELEMETRY_EVERY - this.telemetryIn;
+    if (elapsed * DIPS >= (this.dipAt + 1) * TELEMETRY_EVERY) this.takeDip(live);
     if (this.telemetryIn <= 0) {
       this.telemetryIn = TELEMETRY_EVERY;
       if (live) live.levels_into(this.levels);
@@ -1390,13 +1410,20 @@ class EngineProcessor extends AudioWorkletProcessor {
       for (const engine of [this.engines.a, this.engines.b]) {
         if (!engine) continue;
         const reduction = engine.take_dynamics_reduction();
-        const ducked = engine.take_sidechain_reduction();
         const key = engine.take_sidechain_key();
         if (engine !== live) continue;
         this.telemetry[17] = reduction;
-        this.telemetry[18] = ducked;
         this.telemetry[19] = key;
       }
+      // The meter's reading is the deepest of the parts that ran; the parts draw the curve.
+      for (let i = 0; i < DIPS; i += 1) {
+        const dip = this.dips[i]!;
+        this.telemetry[TELEMETRY_DIPS + i] = dip;
+        if (!(this.telemetry[18]! <= dip) && !Number.isNaN(dip)) this.telemetry[18] = dip;
+      }
+      this.telemetry[TELEMETRY_DIPS + DIPS] = elapsed / ctxSr();
+      this.dips.fill(Number.NaN);
+      this.dipAt = 0;
       if (this.meter) {
         this.meter.read_into(this.loudness);
         for (let i = 0; i < 4; i += 1) this.telemetry[20 + i] = this.loudness[i]!;

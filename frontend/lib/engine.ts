@@ -45,6 +45,8 @@ export type Telemetry = {
   dynamicsReduction: number | null;
   /** The kick sidechain's deepest gain reduction on a target, by the same rule. */
   sidechainReduction: number | null;
+  /** The same over time (Night 44): the deepest in each equal part of the `seconds` this frame covers, or null. */
+  sidechainDips: { db: Float32Array; seconds: number } | null;
   /** The loudest kick it heard, in dBFS after the fader (-160 for silence), or null. */
   sidechainKey: number | null;
   /**
@@ -315,6 +317,7 @@ export class EngineHost {
     arrangementStep: -1,
     dynamicsReduction: null,
     sidechainReduction: null,
+    sidechainDips: null,
     sidechainKey: null,
     loudness: { momentary: null, shortTerm: null, integrated: null, truePeak: null },
   };
@@ -444,6 +447,7 @@ export class EngineHost {
         arrangementStep: f[16] ?? -1,
         dynamicsReduction: reading(f[17]),
         sidechainReduction: reading(f[18]),
+        sidechainDips: f.length > 28 && f.subarray(24, 28).every(Number.isFinite) ? { db: f.slice(24, 28), seconds: f[28]! } : null,
         sidechainKey: reading(f[19]),
         loudness: { momentary: level(f[20]), shortTerm: level(f[21]), integrated: level(f[22]), truePeak: level(f[23]) },
       };

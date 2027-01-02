@@ -408,6 +408,7 @@ exactly as before. The drums are never turned down.
 | Ducks | **Bass** alone, or **Music**: bass, stab, lead, pad and arp. |
 | Kick meter | How loud the kick reaches the detector. "quiet" when there is none. |
 | GR meter | How far the music is turned down right now. Both show **—** while bypassed. |
+| Dip | The same over one bar, as it happens: deeper is further down. **Still down** is how much of the dip is left when the next kick lands. Near 0 means the music gets all the way back up. Empty while bypassed or stopped. |
 | Amount | The most it may turn down, 0 to 24 dB. |
 | Attack / Release | How fast it dips (0.1–100 ms) and comes back (20–1000 ms). A long release under a fast kick never quite comes back. |
 | Mix | Blends the ducked signal with the original. |
